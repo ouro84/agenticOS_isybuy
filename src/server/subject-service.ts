@@ -1,5 +1,5 @@
-// Sujet local et cycle Notion côté serveur (#38, ADR-0037) : création par `agenticos sujet new` (id pris : -2 à -9),
-// état du panneau Notion d'un sujet, rattachement par `agenticos sujet lier`. Le serveur n'écrit rien dans `sujets/` : tout
+// Sujet local et cycle Notion côté serveur (#38, ADR-0037) : création par `izy-os sujet new` (id pris : -2 à -9),
+// état du panneau Notion d'un sujet, rattachement par `izy-os sujet lier`. Le serveur n'écrit rien dans `sujets/` : tout
 // passe par le CLI lancé par le launcher, sous le plafond de lancements en vol partagé (LaunchGate). Le compte rendu d'un
 // run est une donnée non fiable (ADR-0015) : une URL qu'on y lit n'est qu'une candidate, revalidée ici puis par le CLI.
 

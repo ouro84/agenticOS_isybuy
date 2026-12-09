@@ -1,5 +1,5 @@
 // Règles de l'échelle d'autonomie (issue #44, ADR-0047). Pur : aucune lecture de disque, aucune horloge.
-// Le worker (fin de run) et `agenticos continue --auto` (qui fait foi) appellent la même fonction `autoGesture`.
+// Le worker (fin de run) et `izy-os continue --auto` (qui fait foi) appellent la même fonction `autoGesture`.
 
 import type { QualityMark } from '../quality/mark.ts';
 import type { Answer } from '../runs/answers.ts';

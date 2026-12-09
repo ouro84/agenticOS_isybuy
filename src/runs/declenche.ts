@@ -1,6 +1,6 @@
 // Départs d'une sonde d'événements (issue #46, ADR-0052, D286 à D292) : en fin de run d'une action qui déclare `declenche`,
 // verdict OK ou PARTIEL, le worker lit le bloc `evenements` du message final et lance, un événement à la fois,
-// `agenticos run <action> --declencheur <id de la sonde> --evenement <clé> --detach [--param=valeur…]`.
+// `izy-os run <action> --declencheur <id de la sonde> --evenement <clé> --detach [--param=valeur…]`.
 // Tout ce que l'agent écrit (type, ref, cible) est une donnée non fiable : il ne passe que par la table de la sonde
 // (type -> action et gabarits, tirée de l'instantané posé au lancement depuis le registre), par la clé d'ADR-0050 et par
 // les gabarits que le CLI revalide. Ni la source ni la clé ne vont à l'agent déclenché. Même discipline de lancement que
@@ -32,7 +32,7 @@ export const MAX_LAUNCHES_PER_TURN = 20;
 export const TABLE_MISMATCH_REASON = 'table de la sonde différente du registre';
 
 /**
- * Noms qu'un gabarit ne peut pas alimenter : flags consommés par `agenticos run` (CLI_FLAG_NAMES) et options de
+ * Noms qu'un gabarit ne peut pas alimenter : flags consommés par `izy-os run` (CLI_FLAG_NAMES) et options de
  * `parseRunArgs` (src/cli.ts). Un `--registry=x` ou `--replay-of=…` venu d'un instantané forgé changerait le lancement.
  */
 const RUN_OPTION_NAMES: readonly string[] = [...CLI_FLAG_NAMES, 'continue-of', 'replay-of', 'questions-from'];
@@ -131,7 +131,7 @@ export function planEvents(events: readonly TriggerEvent[], rules: readonly Trig
   });
 }
 
-/** Arguments de `agenticos run` d'un départ : valeurs collées (`--nom=valeur`), jamais lues dans l'argument suivant. */
+/** Arguments de `izy-os run` d'un départ : valeurs collées (`--nom=valeur`), jamais lues dans l'argument suivant. */
 export function runArgs(sourceId: string, planned: Extract<PlannedEvent, { rule: TriggerRule }>): string[] {
   return [
     'run', planned.rule.action, '--declencheur', sourceId, '--evenement', planned.key, '--detach',

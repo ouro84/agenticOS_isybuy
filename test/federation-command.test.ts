@@ -1,5 +1,5 @@
-// `agenticos fournisseur` (#11) : décision pure, puis `runProviderDecision` contre une configuration temporaire.
-// AGENTICOS_CONFIG, AGENTICOS_STATE_DIR et AGENTICOS_LOCK_DIR pointent un dossier jetable ; jamais le poste réel.
+// `izy-os fournisseur` (#11) : décision pure, puis `runProviderDecision` contre une configuration temporaire.
+// IZY_OS_CONFIG, IZY_OS_STATE_DIR et IZY_OS_LOCK_DIR pointent un dossier jetable ; jamais le poste réel.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -15,7 +15,7 @@ import type { ConsentRead } from '../src/federation/consent-file.ts';
 const NOW = new Date('2026-12-08T10:00:00.000Z');
 const DIR = path.resolve(tmpdir(), 'racine', 'AgentQA');
 const status = (extra: Partial<ProviderStatus> = {}): ProviderStatus => ({
-  name: 'AgentQA', dir: DIR, manifest: path.join(DIR, '.agenticos', 'actions.yaml'), source: 'decouvert', state: 'en-attente', actions: [], ...extra,
+  name: 'AgentQA', dir: DIR, manifest: path.join(DIR, '.izy-os', 'actions.yaml'), source: 'decouvert', state: 'en-attente', actions: [], ...extra,
 });
 const consent = (providers: Array<{ name: string; dir: string; decision: 'accepte' | 'refuse'; at: string }> = []): ConsentRead => ({
   state: providers.length ? 'ok' : 'absent', warnings: [], file: { schemaVersion: 1, providers },
@@ -115,7 +115,7 @@ describe('runProviderDecision', () => {
   let roots: string;
   let state: string;
   const saved: Record<string, string | undefined> = {};
-  const KEYS = ['AGENTICOS_CONFIG', 'AGENTICOS_STATE_DIR', 'AGENTICOS_LOCK_DIR'];
+  const KEYS = ['IZY_OS_CONFIG', 'IZY_OS_STATE_DIR', 'IZY_OS_LOCK_DIR'];
   const write = (file: string, text: string): string => {
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, text);
@@ -135,21 +135,21 @@ describe('runProviderDecision', () => {
     for (const key of KEYS) saved[key] = process.env[key];
   });
   beforeEach(() => {
-    scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-fed-cmd-'));
+    scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-fed-cmd-'));
     roots = path.join(scratch, 'racine');
     state = path.join(scratch, 'state');
     mkdirSync(state, { recursive: true });
     mkdirSync(path.join(scratch, 'lock'));
     const registry = write(path.join(scratch, 'os', 'actions.yaml'), manifest('os-plomberie'));
-    write(path.join(roots, 'AgentQA', '.agenticos', 'actions.yaml'), manifest('qa-a'));
-    write(path.join(roots, 'AgentPO', '.agenticos', 'actions.yaml'), manifest('po-dup'));
-    write(path.join(roots, 'Renomme', '.agenticos', 'actions.yaml'), `provider: AutreNom
+    write(path.join(roots, 'AgentQA', '.izy-os', 'actions.yaml'), manifest('qa-a'));
+    write(path.join(roots, 'AgentPO', '.izy-os', 'actions.yaml'), manifest('po-dup'));
+    write(path.join(roots, 'Renomme', '.izy-os', 'actions.yaml'), `provider: AutreNom
 ${manifest('rn-a')}`);
-    const explicit = write(path.join(scratch, 'ailleurs', 'AgentPO', '.agenticos', 'actions.yaml'), manifest('po-a'));
-    process.env.AGENTICOS_CONFIG = write(path.join(scratch, 'config.yaml'),
+    const explicit = write(path.join(scratch, 'ailleurs', 'AgentPO', '.izy-os', 'actions.yaml'), manifest('po-a'));
+    process.env.IZY_OS_CONFIG = write(path.join(scratch, 'config.yaml'),
       `registry: ${quote(registry)}\nproviders: [${quote(explicit)}]\nproviderRoots: [${quote(roots)}]\n`);
-    process.env.AGENTICOS_STATE_DIR = state;
-    process.env.AGENTICOS_LOCK_DIR = path.join(scratch, 'lock');
+    process.env.IZY_OS_STATE_DIR = state;
+    process.env.IZY_OS_LOCK_DIR = path.join(scratch, 'lock');
     resetConfigCache();
   });
   afterEach(() => {
@@ -208,7 +208,7 @@ ${manifest('rn-a')}`);
   });
 
   it('dossier que le lecteur ignorerait (U+200D) : refus préfixé, fichier intact, le reste décidable', async () => {
-    write(path.join(roots, 'Agent\u200dQA', '.agenticos', 'actions.yaml'), manifest('zwj-a'));
+    write(path.join(roots, 'Agent\u200dQA', '.izy-os', 'actions.yaml'), manifest('zwj-a'));
     assert.equal((await run(path.join(roots, 'AgentQA'), 'accepte')).code, 0);
     const before = readFileSync(consentFile(), 'utf8');
     const refused = await run(path.join(roots, 'Agent\u200dQA'), 'accepte');
@@ -225,9 +225,9 @@ ${manifest('rn-a')}`);
 
   it('explicite et découvert dans le même dossier : la décision vise le découvert, comme la route', async () => {
     const registry = path.join(scratch, 'os', 'actions.yaml');
-    const explicit = write(path.join(roots, 'Double', '.agenticos', 'explicite.yaml'), manifest('double-a'));
-    write(path.join(roots, 'Double', '.agenticos', 'actions.yaml'), manifest('double-copie'));
-    write(process.env.AGENTICOS_CONFIG!, `registry: ${quote(registry)}\nproviders: [${quote(explicit)}]\nproviderRoots: [${quote(roots)}]\n`);
+    const explicit = write(path.join(roots, 'Double', '.izy-os', 'explicite.yaml'), manifest('double-a'));
+    write(path.join(roots, 'Double', '.izy-os', 'actions.yaml'), manifest('double-copie'));
+    write(process.env.IZY_OS_CONFIG!, `registry: ${quote(registry)}\nproviders: [${quote(explicit)}]\nproviderRoots: [${quote(roots)}]\n`);
     resetConfigCache();
     const result = await run(path.join(roots, 'Double'), 'refuse');
     assert.deepEqual(result.err, []);

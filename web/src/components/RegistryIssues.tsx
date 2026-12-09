@@ -41,7 +41,7 @@ export function RegistryErrors({ data }: { data: ActionsResponse }) {
         {plural(errors.length + more, 'erreur dans le registre', 'erreurs dans le registre')}
       </h2>
       <p className="regerr__lead">
-        Les actions d’un manifeste en erreur n’apparaissent plus ici ni dans la palette, comme pour <code>agenticos run</code>.
+        Les actions d’un manifeste en erreur n’apparaissent plus ici ni dans la palette, comme pour <code>izy-os run</code>.
         Après correction du fichier, la liste se met à jour seule.
       </p>
       <ul className="regerr__list">

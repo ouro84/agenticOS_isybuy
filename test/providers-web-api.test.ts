@@ -15,7 +15,7 @@ const DIR = 'C:\\dev\\AgentQA';
 const provider = (extra: Partial<ProviderStatus> = {}): ProviderStatus => ({
   name: 'AgentQA',
   dir: DIR,
-  manifest: `${DIR}\\.agenticos\\actions.yaml`,
+  manifest: `${DIR}\\.izy-os\\actions.yaml`,
   source: 'decouvert',
   state: 'en-attente',
   actions: [
@@ -68,7 +68,7 @@ describe('decideProvider', () => {
     assert.equal(calls[0]!.url, '/api/providers');
     assert.equal(calls[0]!.init?.method, 'POST');
     assert.deepEqual(JSON.parse(String(calls[0]!.init?.body)), { dir: DIR, decision: 'accepter' });
-    assert.equal((calls[0]!.init?.headers as Record<string, string>)['X-AgenticOS'], '1');
+    assert.equal((calls[0]!.init?.headers as Record<string, string>)['X-Izy-Os'], '1');
     assert.equal(list[0]!.state, 'charge');
   });
   it('refuser poste decision: refuser', async () => {
@@ -115,7 +115,7 @@ describe('providerSummary', () => {
 
 describe('splitProviderPath', () => {
   it('dossier parent, nom du fournisseur en relief, reste du manifeste', () => {
-    assert.deepEqual(splitProviderPath(DIR, `${DIR}\\.agenticos\\actions.yaml`), { head: 'C:\\dev\\', leaf: 'AgentQA', tail: '\\.agenticos\\actions.yaml' });
+    assert.deepEqual(splitProviderPath(DIR, `${DIR}\\.izy-os\\actions.yaml`), { head: 'C:\\dev\\', leaf: 'AgentQA', tail: '\\.izy-os\\actions.yaml' });
   });
   it('manifeste hors du dossier : tout en un', () => {
     assert.deepEqual(splitProviderPath(DIR, 'D:\\autre\\actions.yaml'), { head: '', leaf: '', tail: 'D:\\autre\\actions.yaml' });

@@ -40,7 +40,7 @@ Une coquille neutre : l'OS porte la plomberie (exécution, statuts, permissions,
 
 ## Brand Commitments
 
-- Nom : iZy OS (nom technique `agenticos` pour le CLI, `\AgenticOS\` pour les tâches, jusqu'à M10). Compagnon : **iZy**, entité animée qui reflète l'état du système et commente les événements dans une bulle (PRD R30).
+- Nom : iZy OS (nom technique `izy-os` pour le CLI et `\izy-os\` pour les tâches, depuis #51). Compagnon : **iZy**, entité animée qui reflète l'état du système et commente les événements dans une bulle (PRD R30).
 - Ton d'iZy : Jarvis par défaut (majordome compétent, flegme, légère ironie) ; une veine GLaDOS perce sur les pannes et les CR non lus depuis longtemps. Répliques scriptées dans `persona.yaml`, au moins 5 variantes par événement (ADR-0008).
 - Interface en français.
 - Identité visuelle : le monde « La loge » (DESIGN.md, 17 novembre 2026) a remplacé le premier jet lavande de M1 et M2. Le 20 novembre 2026, Arnaud le juge peu attirant : la direction visuelle est rouverte (grilling, puis maquettes). Aucun choix de marque visuel n'est arrêté à ce jour.

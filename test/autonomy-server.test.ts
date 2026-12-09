@@ -98,7 +98,7 @@ describe('buildAutonomyView (pur)', () => {
   });
 });
 
-describe('cliArgs et traduction de `agenticos autonomie`', () => {
+describe('cliArgs et traduction de `izy-os autonomie`', () => {
   it('niveau, accord, retrait : option collée, registre, puis `--` et l’id', () => {
     assert.deepEqual(cliArgs({ command: 'autonomy', actionId: 'spec', niveau: 'automatique', registryFile: 'r.yaml' }, 'cli.ts'),
       ['cli.ts', 'autonomie', '--niveau=automatique', '--registry', 'r.yaml', '--', 'spec']);
@@ -123,10 +123,10 @@ describe('routes /api/autonomy', () => {
   let launcher: Launcher;
   let savedState: string | undefined;
   const HOST = { host: '127.0.0.1:1' };
-  const POST_HEADERS = { ...HOST, 'content-type': 'application/json', 'x-agenticos': '1' };
+  const POST_HEADERS = { ...HOST, 'content-type': 'application/json', 'x-izy-os': '1' };
 
   before(() => {
-    root = mkdtempSync(path.join(tmpdir(), 'agenticos-autonomy-route-'));
+    root = mkdtempSync(path.join(tmpdir(), 'izy-os-autonomy-route-'));
     registryFile = path.join(root, 'actions.yaml');
     writeFileSync(registryFile, [
       'provider: Test',
@@ -135,11 +135,11 @@ describe('routes /api/autonomy', () => {
       `  - { id: script-a, label: Script, runner: script, command: ${JSON.stringify(process.execPath)}, args: ["-v"] }`,
     ].join('\n'), 'utf8');
     writeFileSync(path.join(root, 'x.ps1'), 'Write-Output ok', 'utf8');
-    savedState = process.env.AGENTICOS_STATE_DIR;
-    process.env.AGENTICOS_STATE_DIR = root;
+    savedState = process.env.IZY_OS_STATE_DIR;
+    process.env.IZY_OS_STATE_DIR = root;
   });
   after(() => {
-    if (savedState === undefined) delete process.env.AGENTICOS_STATE_DIR; else process.env.AGENTICOS_STATE_DIR = savedState;
+    if (savedState === undefined) delete process.env.IZY_OS_STATE_DIR; else process.env.IZY_OS_STATE_DIR = savedState;
     rmSync(root, { recursive: true, force: true });
   });
   beforeEach(() => {
@@ -250,8 +250,8 @@ describe('routes /api/autonomy', () => {
   it('entrée mal formée : avertissement dans la santé ; le vrai CLI refuse d’écrire, fichier intact', async () => {
     const config = path.join(root, 'config.yaml');
     writeFileSync(config, '', 'utf8');
-    const savedConfig = process.env.AGENTICOS_CONFIG;
-    process.env.AGENTICOS_CONFIG = config;
+    const savedConfig = process.env.IZY_OS_CONFIG;
+    process.env.IZY_OS_CONFIG = config;
     const text = JSON.stringify({ schemaVersion: 1, pause: null, actions: { spec: { niveau: 'toujours' } } });
     writeFileSync(path.join(root, 'autonomie.json'), text, 'utf8');
     try {
@@ -263,15 +263,15 @@ describe('routes /api/autonomy', () => {
       assert.match(res.json.reason, /entrée de spec ignorée/);
       assert.equal(readFileSync(path.join(root, 'autonomie.json'), 'utf8'), text);
     } finally {
-      if (savedConfig === undefined) delete process.env.AGENTICOS_CONFIG; else process.env.AGENTICOS_CONFIG = savedConfig;
+      if (savedConfig === undefined) delete process.env.IZY_OS_CONFIG; else process.env.IZY_OS_CONFIG = savedConfig;
     }
   });
 
   it('bout en bout par le vrai CLI : le niveau s’écrit dans autonomie.json', async () => {
     const config = path.join(root, 'config.yaml');
     writeFileSync(config, '', 'utf8');
-    const savedConfig = process.env.AGENTICOS_CONFIG;
-    process.env.AGENTICOS_CONFIG = config;
+    const savedConfig = process.env.IZY_OS_CONFIG;
+    process.env.IZY_OS_CONFIG = config;
     try {
       const res = await post(makeApp((request) => launchByCli(request)), '/api/autonomy/spec', { niveau: 'automatique' });
       assert.equal(res.status, 200, JSON.stringify(res.json));
@@ -280,7 +280,7 @@ describe('routes /api/autonomy', () => {
       const written = JSON.parse(readFileSync(path.join(root, 'autonomie.json'), 'utf8'));
       assert.equal(written.actions.spec.niveau, 'automatique');
     } finally {
-      if (savedConfig === undefined) delete process.env.AGENTICOS_CONFIG; else process.env.AGENTICOS_CONFIG = savedConfig;
+      if (savedConfig === undefined) delete process.env.IZY_OS_CONFIG; else process.env.IZY_OS_CONFIG = savedConfig;
     }
   });
 });

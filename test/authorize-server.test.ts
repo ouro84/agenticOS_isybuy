@@ -22,7 +22,7 @@ const T2 = 'mcp__claude_ai_Atlassian_MCP__addOrEditJiraIssueComment';
 const T3 = 'mcp__claude_ai_Atlassian_MCP__transitionJiraIssue';
 const T4 = 'mcp__claude_ai_Atlassian_MCP__deleteJiraIssue';
 
-const ENV_NAMES = ['AGENTICOS_RUNS_DIR', 'AGENTICOS_STATE_DIR', 'AGENTICOS_LOCK_DIR', 'CLAUDE_CONFIG_DIR'];
+const ENV_NAMES = ['IZY_OS_RUNS_DIR', 'IZY_OS_STATE_DIR', 'IZY_OS_LOCK_DIR', 'CLAUDE_CONFIG_DIR'];
 const savedEnv: Record<string, string | undefined> = {};
 
 let root: string;
@@ -64,10 +64,10 @@ function send(target: string, options: { method?: string; headers?: Record<strin
   });
 }
 
-const WRITE = { 'x-agenticos': '1', 'content-type': 'application/json' };
+const WRITE = { 'x-izy-os': '1', 'content-type': 'application/json' };
 const post = (target: string, body?: unknown, headers: Record<string, string> = WRITE) =>
   send(target, { method: 'POST', headers, body: body === undefined ? undefined : typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body) });
-const del = (target: string, headers: Record<string, string> = { 'x-agenticos': '1' }) => send(target, { method: 'DELETE', headers });
+const del = (target: string, headers: Record<string, string> = { 'x-izy-os': '1' }) => send(target, { method: 'DELETE', headers });
 /**
  * POST /authorize. Un corps objet avec `allow` et sans `expect` reçoit l'empreinte que l'écran aurait lue dans le détail
  * (`proposals.fingerprint`), ou une empreinte quelconque si le détail n'en sert pas : les tests du contrat `expect` lui-même
@@ -136,7 +136,7 @@ const AUTH = (allowed: number[], tools: string[], refused: number[] = []) => ({ 
 
 before(async () => {
   for (const name of ENV_NAMES) savedEnv[name] = process.env[name];
-  root = mkdtempSync(path.join(tmpdir(), 'agenticos-authorize-'));
+  root = mkdtempSync(path.join(tmpdir(), 'izy-os-authorize-'));
   runsDir = path.join(root, 'runs');
   work = path.join(root, 'work');
   const config = path.join(root, 'config');
@@ -157,9 +157,9 @@ before(async () => {
     '',
   ].join('\n'));
   Object.assign(process.env, {
-    AGENTICOS_RUNS_DIR: runsDir,
-    AGENTICOS_STATE_DIR: path.join(root, 'state'),
-    AGENTICOS_LOCK_DIR: path.join(root, 'verrou'),
+    IZY_OS_RUNS_DIR: runsDir,
+    IZY_OS_STATE_DIR: path.join(root, 'state'),
+    IZY_OS_LOCK_DIR: path.join(root, 'verrou'),
     CLAUDE_CONFIG_DIR: config,
   });
   server = await startServer({
@@ -188,7 +188,7 @@ describe('POST /api/runs/:id/authorize — lancement', () => {
   it('202 { id } : numéros triés, précision sur le lanceur, registre du serveur ; parent décidé, hors de la boîte ; meta.json du parent intact', async () => {
     const parent = await writeRun({ proposals: [proposal(1, T1), proposal(2, T1, { issue: 'x' }), proposal(3, T2)] });
     // Run déjà lu : il reste pourtant dans la boîte tant qu'il n'est pas décidé.
-    assert.equal((await post(`/api/runs/${parent}/read`, undefined, { 'x-agenticos': '1' })).status, 200);
+    assert.equal((await post(`/api/runs/${parent}/read`, undefined, { 'x-izy-os': '1' })).status, 200);
     assert.ok((await inboxIds()).includes(parent), 'A_VALIDER lu mais non décidé : dans la boîte');
     const before = readFileSync(metaFile(parent), 'utf8');
     let child = '';
@@ -316,7 +316,7 @@ describe('POST /api/runs/:id/authorize — refus avant tout spawn', () => {
     assert.equal(calls.length, 0);
   });
 
-  it('gardes : Host étranger, Origin étranger, X-AgenticOS absent → 403 ; autre type de contenu → 415', async () => {
+  it('gardes : Host étranger, Origin étranger, X-Izy-Os absent → 403 ; autre type de contenu → 415', async () => {
     const parent = await writeRun();
     calls.length = 0;
     const url = `/api/runs/${parent}/authorize`;
@@ -324,8 +324,8 @@ describe('POST /api/runs/:id/authorize — refus avant tout spawn', () => {
     assert.equal((await send(url, { method: 'POST', headers: { ...WRITE, host: 'evil.example' }, body })).status, 403);
     assert.equal((await send(url, { method: 'POST', headers: { ...WRITE, origin: 'http://evil.example' }, body })).status, 403);
     assert.equal((await send(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body })).status, 403);
-    assert.equal((await send(url, { method: 'POST', headers: { 'x-agenticos': '1', 'content-type': 'text/plain' }, body })).status, 415);
-    assert.equal((await send(url, { method: 'POST', headers: { 'x-agenticos': '1' }, body })).status, 415);
+    assert.equal((await send(url, { method: 'POST', headers: { 'x-izy-os': '1', 'content-type': 'text/plain' }, body })).status, 415);
+    assert.equal((await send(url, { method: 'POST', headers: { 'x-izy-os': '1' }, body })).status, 415);
     assert.equal(calls.length, 0);
   });
 
@@ -407,7 +407,7 @@ describe('/api/runs/:id/decision — refuser, annuler', () => {
     const parent = await writeRun({ proposals: [proposal(1, T1)] });
     const before = readFileSync(metaFile(parent), 'utf8');
     assert.ok((await inboxIds()).includes(parent));
-    assert.equal((await post(`/api/runs/${parent}/read`, undefined, { 'x-agenticos': '1' })).status, 200);
+    assert.equal((await post(`/api/runs/${parent}/read`, undefined, { 'x-izy-os': '1' })).status, 200);
     assert.ok((await inboxIds()).includes(parent), 'lu mais non décidé : reste');
 
     const refused = await decision(parent);
@@ -442,14 +442,14 @@ describe('/api/runs/:id/decision — refuser, annuler', () => {
     const parent = await writeRun({ proposals: [proposal(1, T1)] });
     assert.equal((await decision(parent)).status, 200);
     assert.ok((await inboxIds()).includes(parent));
-    await post(`/api/runs/${parent}/read`, undefined, { 'x-agenticos': '1' });
+    await post(`/api/runs/${parent}/read`, undefined, { 'x-izy-os': '1' });
     assert.ok(!(await inboxIds()).includes(parent));
   });
 
   it('un run A_VALIDER sans proposition suit la règle normale : lu, il sort', async () => {
     const parent = await writeRun({ proposals: [] });
     assert.ok((await inboxIds()).includes(parent));
-    await post(`/api/runs/${parent}/read`, undefined, { 'x-agenticos': '1' });
+    await post(`/api/runs/${parent}/read`, undefined, { 'x-izy-os': '1' });
     assert.ok(!(await inboxIds()).includes(parent));
   });
 
@@ -483,9 +483,9 @@ describe('/api/runs/:id/decision — refuser, annuler', () => {
     assert.equal((await send(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body })).status, 403);
     assert.equal((await send(url, { method: 'POST', headers: { ...WRITE, host: 'evil.example' }, body })).status, 403);
     assert.equal((await send(url, { method: 'POST', headers: { ...WRITE, origin: 'http://evil.example' }, body })).status, 403);
-    assert.equal((await send(url, { method: 'POST', headers: { 'x-agenticos': '1', 'content-type': 'text/plain' }, body })).status, 415);
+    assert.equal((await send(url, { method: 'POST', headers: { 'x-izy-os': '1', 'content-type': 'text/plain' }, body })).status, 415);
     assert.equal((await send(url, { method: 'DELETE' })).status, 403);
-    assert.equal((await send(url, { method: 'DELETE', headers: { 'x-agenticos': '1', origin: 'http://evil.example' } })).status, 403);
+    assert.equal((await send(url, { method: 'DELETE', headers: { 'x-izy-os': '1', origin: 'http://evil.example' } })).status, 403);
     assert.equal((await post(url, 'x'.repeat(2_000))).status, 400, 'JSON invalide sous la limite de 12 Ko');
     assert.equal((await post(url, JSON.stringify({ outcome: 'refused', inconnu: 'x'.repeat(2_000) }))).status, 400, 'champ inconnu');
     assert.equal((await post(url, 'x'.repeat(13 * 1024))).status, 413);
@@ -652,7 +652,7 @@ describe('boîte CR et résumés', () => {
     const failed = await writeRun({ status: 'ECHEC', cause: 'x', proposals: null });
     const partial = await writeRun({ status: 'PARTIEL', cause: 'x', proposals: null });
     for (const id of [pending, failed, partial]) assert.ok((await inboxIds()).includes(id), id);
-    for (const id of [pending, failed, partial]) await post(`/api/runs/${id}/read`, undefined, { 'x-agenticos': '1' });
+    for (const id of [pending, failed, partial]) await post(`/api/runs/${id}/read`, undefined, { 'x-izy-os': '1' });
     const ids = await inboxIds();
     assert.ok(ids.includes(pending));
     assert.ok(!ids.includes(failed) && !ids.includes(partial));
@@ -792,7 +792,7 @@ describe('Revue de sécurité M3 : empreinte, revalidation de la vue, messages s
     mkdirSync(metaFile(parent));
     for (const reply of [
       await authorize(parent, { allow: [1], expect: '0'.repeat(64) }),
-      await post(`/api/runs/${parent}/replay`, undefined, { 'x-agenticos': '1' }),
+      await post(`/api/runs/${parent}/replay`, undefined, { 'x-izy-os': '1' }),
       await decision(parent),
     ]) {
       assert.equal(reply.status, 503, reply.body);

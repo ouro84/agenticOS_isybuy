@@ -1,4 +1,4 @@
-// Garde du serveur local : Host et Origin attendus, en-tête X-AgenticOS sur toute écriture (AC-1).
+// Garde du serveur local : Host et Origin attendus, en-tête X-Izy-Os sur toute écriture (AC-1).
 // Ferme le DNS rebinding et les requêtes forgées par une page tierce ouverte dans le navigateur.
 // Sur /api/*, `Sec-Fetch-Site` (que le navigateur pose et qu'une page ne peut pas falsifier) doit valoir `same-origin` ou
 // `none` (saisie directe) ou manquer (scripts, tests, outils sans navigateur) : `cross-site` et `same-site` sont refusés,
@@ -23,7 +23,7 @@ export function createGuard(getPort: () => number): MiddlewareHandler {
 
     if (!SAFE_METHODS.has(c.req.method)) {
       const origin = c.req.header('origin')?.toLowerCase();
-      const marked = c.req.header('x-agenticos') === '1';
+      const marked = c.req.header('x-izy-os') === '1';
       if (!marked || (origin !== undefined && !hosts.some((allowed) => origin === `http://${allowed}`))) {
         return c.text('requête refusée', 403);
       }

@@ -2,6 +2,8 @@
 
 Statut : Acceptée · 9 décembre 2026
 
+Noms techniques renommés par ADR-0066 (#51) : `agenticos` → `izy-os`.
+
 Issue #223 (M10), avec #49 (installation) et #50 (mise à jour) qui s'y appuient. Décisions D412, D413, D414, D415, D416, D420, D421 et D432 du grilling du 9 décembre 2026 (`.paul/phases/11-partage/49-50-grilling.md`), précisées par D460 à D472 (`.paul/phases/11-partage/223-grilling.md`). Applique ADR-0001 (le savoir métier reste chez le fournisseur) et ADR-0062 (un fournisseur découvert ne s'exécute qu'accepté). ADR-0020 (app desktop en paquet MSIX) et ADR-0065 (valeurs de poste) en sont des entrées.
 
 ## Contexte

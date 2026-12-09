@@ -17,7 +17,7 @@ const fixtures = path.join(import.meta.dirname, 'fixtures', 'registry', 'parcour
 let root: string;
 let counter = 0;
 before(() => {
-  root = mkdtempSync(path.join(tmpdir(), 'agenticos-journeys-'));
+  root = mkdtempSync(path.join(tmpdir(), 'izy-os-journeys-'));
 });
 after(() => rmSync(root, { recursive: true, force: true }));
 
@@ -89,7 +89,7 @@ describe('fixtures parcours/', () => {
     assert.deepEqual(step('recette').params, { cle: '{{sujet.jira}}' });
   });
 
-  it('`agenticos actions` affiche les avertissements (A7)', async () => {
+  it('`izy-os actions` affiche les avertissements (A7)', async () => {
     const { spawnSync } = await import('node:child_process');
     const cli = path.join(import.meta.dirname, '..', 'src', 'cli.ts');
     const result = spawnSync(process.execPath, [cli, 'actions', '--registry', fixtures], { encoding: 'utf8' });

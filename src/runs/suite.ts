@@ -24,7 +24,7 @@ import { piecesProblem } from '../subjects/attachments.ts';
 import { readPieces } from '../subjects/pieces.ts';
 import { attachableSubject, inheritedSubject } from '../subjects/store.ts';
 
-/** Genre de suite : `agenticos continue <id>`, avec `--allow`, ou avec `--auto`. */
+/** Genre de suite : `izy-os continue <id>`, avec `--allow`, ou avec `--auto`. */
 export type SuiteKind = 'continuer' | 'autoriser' | 'auto';
 
 /** Début de tout refus d'une suite, par genre (le serveur et le worker retrouvent ces préfixes). */
@@ -253,7 +253,7 @@ export function replayedSubject(replayOf: string, warn: (line: string) => void):
   return { subjectId: inherited.subjectId, pieces: inherited.subjectId === null ? [] : readPieces(origin.subjectPieces) };
 }
 
-/** Demande d'un `agenticos run <action>` ordinaire, après le choix de l'action. */
+/** Demande d'un `izy-os run <action>` ordinaire, après le choix de l'action. */
 export interface RunRequest {
   params: ParamValues;
   cwd: string;

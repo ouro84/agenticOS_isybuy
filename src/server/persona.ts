@@ -139,9 +139,9 @@ const VARIABLE = /\{([^{}]*)\}/g;
 
 const isEventName = (key: string): key is PersonaEventName => Object.hasOwn(PERSONA_EVENTS, key);
 
-/** persona.yaml : `AGENTICOS_PERSONA_FILE` (tests), sinon `personaFile` de la configuration (ADR-0026), sinon `<racine>/persona.yaml`. */
+/** persona.yaml : `IZY_OS_PERSONA_FILE` (tests), sinon `personaFile` de la configuration (ADR-0026), sinon `<racine>/persona.yaml`. */
 export function defaultPersonaFile(): string {
-  const override = process.env.AGENTICOS_PERSONA_FILE;
+  const override = process.env.IZY_OS_PERSONA_FILE;
   return override ? path.resolve(override) : currentConfig().values.personaFile;
 }
 

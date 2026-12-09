@@ -151,7 +151,7 @@ export function HistoryView() {
   const [wanted, setWanted] = useState<string | null>(() => runFromSearch(location.search));
   /** Dernière query string connue de l'URL, écrite par nous ou lue : évite la boucle URL ↔ état. */
   const written = useRef(location.search);
-  const [view, setView] = useViewPref('agenticos:historique:vue:v1', VIEWS, 'jour');
+  const [view, setView] = useViewPref('izy-os:historique:vue:v1', VIEWS, 'jour');
   /**
    * Recul de la fenêtre de 14 jours (« Afficher 14 jours de plus », ou levée par « Tout ») : en mémoire, lié à la query
    * string où il a été posé, donc remis à zéro à chaque changement de filtre ; une navigation vers /runs sans paramètre
@@ -475,7 +475,7 @@ export function HistoryView() {
               <div className="empty">
                 <p className="empty__title">Aucun run pour l’instant.</p>
                 <p className="empty__text">
-                  Lancer une action avec <code>agenticos run &lt;action&gt;</code> : elle apparaîtra ici dans les secondes qui suivent.
+                  Lancer une action avec <code>izy-os run &lt;action&gt;</code> : elle apparaîtra ici dans les secondes qui suivent.
                 </p>
               </div>
             ) : null}

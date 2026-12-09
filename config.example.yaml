@@ -1,44 +1,44 @@
-# Configuration par utilisateur d'AgenticOS (ADR-0026).
+# Configuration par utilisateur d'iZy OS (ADR-0026).
 #
-# Copier ce fichier dans %USERPROFILE%\.agenticos\config.yaml, puis décommenter les seules clés à changer.
+# Copier ce fichier dans %USERPROFILE%\.izy-os\config.yaml, puis décommenter les seules clés à changer.
 # Une clé absente prend son défaut ; sans fichier, tout reste à sa place (défauts ci-dessous).
-# Priorité : variable AGENTICOS_* ou option du CLI > ce fichier > défaut.
+# Priorité : variable IZY_OS_* ou option du CLI > ce fichier > défaut.
 # Une clé invalide est ignorée (défaut + avertissement), un fichier illisible donne tous les défauts (erreur) :
 # les deux se lisent dans le bandeau du dashboard et dans /api/health. Le serveur lit ce fichier à son démarrage :
 # après une modification, redémarrer la tâche du serveur.
 #
 # Chemins : absolus et complets (lettre de lecteur ou \\serveur\partage). Entre apostrophes, une barre oblique
-# inverse reste telle quelle en YAML : 'C:\Donnees\runs'. <racine> = dossier du code d'AgenticOS.
+# inverse reste telle quelle en YAML : 'C:\Donnees\runs'. <racine> = dossier du code d'iZy OS.
 # Plusieurs copies du code sur le poste lisent ce même fichier : un chemin écrit ici vaut pour toutes.
 
-# Dossier des runs. Défaut : <racine>\runs. Variable prioritaire : AGENTICOS_RUNS_DIR.
-# runsDir: 'C:\Donnees\AgenticOS\runs'
+# Dossier des runs. Défaut : <racine>\runs. Variable prioritaire : IZY_OS_RUNS_DIR.
+# runsDir: 'C:\Donnees\izy-os\runs'
 
-# Dossier d'état du serveur. Défaut : <racine>\state. Variable prioritaire : AGENTICOS_STATE_DIR.
-# stateDir: 'C:\Donnees\AgenticOS\state'
+# Dossier d'état du serveur. Défaut : <racine>\state. Variable prioritaire : IZY_OS_STATE_DIR.
+# stateDir: 'C:\Donnees\izy-os\state'
 
 # Registre racine des actions (.yaml ou .yml). Défaut : <racine>\actions.yaml. Option prioritaire : --registry.
-# registry: 'C:\Donnees\AgenticOS\actions.yaml'
+# registry: 'C:\Donnees\izy-os\actions.yaml'
 
-# Répliques d'iZy (.yaml ou .yml). Défaut : <racine>\persona.yaml. Variable prioritaire : AGENTICOS_PERSONA_FILE.
-# personaFile: 'C:\Donnees\AgenticOS\persona.yaml'
+# Répliques d'iZy (.yaml ou .yml). Défaut : <racine>\persona.yaml. Variable prioritaire : IZY_OS_PERSONA_FILE.
+# personaFile: 'C:\Donnees\izy-os\persona.yaml'
 
 # Port du dashboard, sur 127.0.0.1 seulement, entier de 1024 à 65535. Défaut : 4680. Option prioritaire : --port.
 # Le lien des toasts Windows suit ce port.
 # port: 4680
 
 # claude.exe à essayer avant la recherche habituelle (dossier npm global, %USERPROFILE%\.local\bin, PATH).
-# Un .exe seulement, jamais claude.cmd ni .bat. Défaut : aucun. Variable prioritaire : AGENTICOS_CLAUDE.
+# Un .exe seulement, jamais claude.cmd ni .bat. Défaut : aucun. Variable prioritaire : IZY_OS_CLAUDE.
 # claudePath: 'C:\Users\moi\.local\bin\claude.exe'
 
 # Manifestes de fournisseurs (.yaml) ajoutés au registre : liste de chemins absolus, 32 au plus. Défaut : liste vide.
 # Aucune variable d'environnement. Citer un manifeste ici vaut accord (D387) : il se charge sans passer par l'encart
 # « Fournisseurs à accepter ».
-# providers: ['C:\Projets\AgentPO\.agenticos\actions.yaml']
+# providers: ['C:\Projets\AgentPO\.izy-os\actions.yaml']
 
-# Dossiers parcourus pour trouver <dossier>\*\.agenticos\actions.yaml : liste de chemins absolus, 32 au plus, hors
+# Dossiers parcourus pour trouver <dossier>\*\.izy-os\actions.yaml : liste de chemins absolus, 32 au plus, hors
 # racine de volume. Défaut : le dossier qui contient la racine du code, sauf si c'est une racine de volume (code
-# dans C:\AgenticOS : aucun). Aucune variable d'environnement.
+# dans C:\izy-os : aucun). Aucune variable d'environnement.
 # Un manifeste trouvé n'est pris en compte qu'une fois accordé.
 # providerRoots: ['C:\Projets']
 
@@ -51,23 +51,23 @@
 # poste: { AgentPO: { codeIsybuy: 'D:\dev\isybuy\ibatsolution', python: 'D:\Outils\Python312\python.exe' } }
 
 # Dossiers du Planificateur de tâches Windows lus pour l'écran Actions (forme \Nom\, 8 au plus ; [] : aucun).
-# Défaut : ['\AgenticOS\']. Variable prioritaire : AGENTICOS_TASK_FOLDERS (séparés par ;).
-# taskFolders: ['\AgenticOS\']
+# Défaut : ['\izy-os\']. Variable prioritaire : IZY_OS_TASK_FOLDERS (séparés par ;).
+# taskFolders: ['\izy-os\']
 
-# Dossier où « agenticos schedule » écrit les tâches planifiées depuis la fiche d'une action (#75, ADR-0051).
+# Dossier où « izy-os schedule » écrit les tâches planifiées depuis la fiche d'une action (#75, ADR-0051).
 # Forme \Nom\ (jamais la racine), et il doit figurer dans taskFolders : sinon la planification est indisponible.
 # Seules les tâches de ce dossier, nommées comme une action du registre, se modifient depuis l'écran ; les autres
 # dossiers de taskFolders restent en lecture seule (le bouton « Reprendre » recrée la tâche ici, puis désactive l'ancienne).
 # Les scripts Install-StartupTask.ps1 et Install-RoutineTask.ps1 posent aussi leurs tâches ici (#224).
-# Défaut : \AgenticOS\.
-# scheduleFolder: '\AgenticOS\'
+# Défaut : \izy-os\.
+# scheduleFolder: '\izy-os\'
 
 # Nom de la personne qui répond aux questions et autorise les propositions, cité dans les consignes envoyées à
 # claude (« Réponses de… », « Précision de… »), et nom par lequel iZy salue le matin (« Bonjour Camille. ») ; sans
 # nom réglé, ces répliques-là ne sont pas servies (#224). Une ligne, 60 caractères au plus. Défaut : l'utilisateur.
 # operatorName: "l'utilisateur"
 
-# Rétention des runs (ADR-0028), appliquée chaque nuit par l'action prune-runs (« agenticos prune »).
+# Rétention des runs (ADR-0028), appliquée chaque nuit par l'action prune-runs (« izy-os prune »).
 # Âge compté depuis la fin du run, en jours entiers de 1 à 3650. report.md, meta.json et marks.json sont gardés à vie.
 # Compression (gzip) du transcript et des fichiers du dossier préparé. Défaut : 7.
 # retentionCompressAfterDays: 7
@@ -75,8 +75,8 @@
 # retentionDeleteAfterDays: 90
 
 # Dossier des sujets (ADR-0029) : un sous-dossier par sujet, avec son sujet.yaml. Défaut : <racine>\sujets.
-# Variable prioritaire : AGENTICOS_SUBJECTS_DIR. Deux copies du code ont chacune leur dossier tant que cette clé manque.
-# subjectsDir: 'C:\Donnees\AgenticOS\sujets'
+# Variable prioritaire : IZY_OS_SUBJECTS_DIR. Deux copies du code ont chacune leur dossier tant que cette clé manque.
+# subjectsDir: 'C:\Donnees\izy-os\sujets'
 
 # Préfixe d'adresse d'un ticket Jira, http ou https : le lien d'une clé est ce préfixe suivi de la clé.
 # Défaut : aucun, les clés s'affichent en texte.
@@ -95,7 +95,7 @@
 # Défaut : sonnet.
 # defaultModel: haiku
 
-# Plafond des départs automatiques d'événement par jour (#45, ADR-0050) : `agenticos run <action> --declencheur <source>
+# Plafond des départs automatiques d'événement par jour (#45, ADR-0050) : `izy-os run <action> --declencheur <source>
 # --evenement <clé>` est refusé (code 5) quand ce nombre de runs de déclencheur est atteint dans la journée locale du poste
 # (minuit à minuit). Entier de 0 à 100 ; 0 coupe tout départ de déclencheur. Un run manuel ou planifié n'est jamais compté.
 # Le CLI relit la clé à chaque départ ; le serveur, qui affiche le plafond, la prend au redémarrage. Défaut : 10.
@@ -107,7 +107,7 @@
 # Page de dépôt (adresse claude.ai d'un artefact privé). Sans elle, le déport est coupé : ni paquet, ni rapatriement.
 # cloudDropPage: 'https://claude.ai/artifact/AbCdEf123456'
 # Chemin du dossier d'état vu depuis la racine du OneDrive, tel que la routine le lit. Défaut : déduit de stateDir.
-# cloudDrivePath: 'Documents/AgenticOS/state'
+# cloudDrivePath: 'Documents/izy-os/state'
 # Connecteurs claude.ai attachés aux routines, par nom d'outil (mcp__claude_ai_<Nom>__…) : uuid et adresse.
 # cloudConnectors: { Notion: { uuid: 00000000-0000-0000-0000-000000000000, url: 'https://mcp.notion.com/mcp' } }
 # Environnement claude.ai des routines (env_…). Obligatoire pour préparer une routine : claude.ai refuse une routine sans lui.

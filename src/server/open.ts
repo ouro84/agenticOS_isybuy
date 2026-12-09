@@ -9,7 +9,7 @@ import { closeSync, fstatSync, lstatSync, openSync, readlinkSync, realpathSync, 
 import path from 'node:path';
 import { isInside } from '../paths.ts';
 import type { Action } from '../registry/schema.ts';
-import { AGENTICOS_ROOT, type RunMeta } from '../runs/store.ts';
+import { IZY_OS_ROOT, type RunMeta } from '../runs/store.ts';
 // Une seule définition de la forme d'une entrée de `meta.outputs`, partagée avec le calcul des documents (ADR-0033).
 import { isOutputPathShape, MAX_OUTPUT_PATH } from '../subjects/documents.ts';
 
@@ -267,18 +267,18 @@ export function launchScript(script: string, variable: string, file: string, spa
   const system = process.env.SystemRoot || process.env.SYSTEMROOT || 'C:\\Windows';
   const child = spawnFn(
     path.win32.join(system, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
-    ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.win32.join(AGENTICOS_ROOT, 'scripts', script)],
+    ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.win32.join(IZY_OS_ROOT, 'scripts', script)],
     { env: { ...process.env, ...extraEnv, [variable]: file }, windowsHide: true, stdio: 'ignore' },
   );
   child.on('error', () => {});
   child.unref();
 }
 
-/** Ouvreur réel : `scripts/Open-File.ps1`, le chemin dans `AGENTICOS_OPEN_PATH`. */
-export const openWithDefaultApp: FileOpener = (file) => launchScript('Open-File.ps1', 'AGENTICOS_OPEN_PATH', file);
+/** Ouvreur réel : `scripts/Open-File.ps1`, le chemin dans `IZY_OS_OPEN_PATH`. */
+export const openWithDefaultApp: FileOpener = (file) => launchScript('Open-File.ps1', 'IZY_OS_OPEN_PATH', file);
 
-/** Révélateur réel : `scripts/Show-InExplorer.ps1` sélectionne le fichier dans l'explorateur, chemin dans `AGENTICOS_REVEAL_PATH`. */
-export const revealInExplorer: FileOpener = (file, extraEnv) => launchScript('Show-InExplorer.ps1', 'AGENTICOS_REVEAL_PATH', file, spawn, extraEnv);
+/** Révélateur réel : `scripts/Show-InExplorer.ps1` sélectionne le fichier dans l'explorateur, chemin dans `IZY_OS_REVEAL_PATH`. */
+export const revealInExplorer: FileOpener = (file, extraEnv) => launchScript('Show-InExplorer.ps1', 'IZY_OS_REVEAL_PATH', file, spawn, extraEnv);
 
 /** Types servis par `GET /api/runs/:id/outputs/:n` : lisibles en ligne (texte brut, PDF, images) ou en téléchargement forcé. */
 const INLINE_TYPES: Readonly<Record<string, string>> = {

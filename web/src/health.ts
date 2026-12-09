@@ -16,7 +16,7 @@ export function failuresBeforeBanner(_kind: 'down' | 'unreadable'): number {
   return HEALTH_FAILURES_BEFORE_BANNER;
 }
 /** Relance du serveur par sa tâche planifiée (scripts/Install-StartupTask.ps1). */
-export const SERVER_TASK_FIX = "Start-ScheduledTask -TaskPath '\\AgenticOS\\' -TaskName serveur";
+export const SERVER_TASK_FIX = "Start-ScheduledTask -TaskPath '\\izy-os\\' -TaskName serveur";
 
 /** Source d'une erreur de /api/health, d'après le préfixe de son id. */
 export function healthSource(id: string): string {

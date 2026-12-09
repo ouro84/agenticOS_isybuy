@@ -54,7 +54,7 @@ const RUNNING: RunFilters = { status: ['EN_COURS'] };
 const MENU_ID = 'izy-menu';
 const SAID_MAX = 10;
 /** `cr_oublie` une fois par jour au plus, même d'un rechargement à l'autre. */
-const FORGOTTEN_KEY = 'agenticos:izy:oubli';
+const FORGOTTEN_KEY = 'izy-os:izy:oubli';
 
 const today = (): string => new Date().toDateString();
 

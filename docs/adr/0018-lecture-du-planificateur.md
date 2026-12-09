@@ -2,6 +2,8 @@
 
 Statut : Acceptée · 17 novembre 2026 · Précise ADR-0004 · Précisée par ADR-0026 (dossiers lus par défaut : `taskFolders` de la configuration, `\AgenticOS\` seul sans elle) · Précisée par ADR-0051 (déclencheur et commande lus, tâches modifiables)
 
+Noms techniques renommés par ADR-0066 (#51) : `agenticos` → `izy-os`.
+
 ## Contexte
 
 R24 demande, pour chaque action planifiée, son prochain passage et le résultat du dernier. ADR-0004 garde le Planificateur de tâches Windows comme ordonnanceur et dit que l'OS « lit les tâches », sans dire comment. Quatre tâches sous `\AgentPO\` lancent encore `Invoke-Routine.ps1` ; elles basculeront une par une vers `agenticos run`. `\AgenticOS\serveur` lance le serveur lui-même. Lire une tâche coûte un PowerShell : 1 à 5 secondes, plus au premier lancement. ADR-0015 interdit toute donnée non fiable dans une ligne de commande.

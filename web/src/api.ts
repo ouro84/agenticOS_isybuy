@@ -87,7 +87,7 @@ const runUrl = (id: string): string => `/api/runs/${encodeURIComponent(id)}`;
 const outputUrl = (id: string, n: number): string => `${runUrl(id)}/outputs/${n}`;
 const transcriptUrl = (id: string): string => `${runUrl(id)}/transcript`;
 
-/** POST d'écriture (garde : `X-AgenticOS: 1`) qui rend `{ id }` sur 202 ; status 0 : serveur injoignable. */
+/** POST d'écriture (garde : `X-Izy-Os: 1`) qui rend `{ id }` sur 202 ; status 0 : serveur injoignable. */
 async function postForId(url: string, body: unknown, signal?: AbortSignal): Promise<{ id: string }> {
   const res = await http.request('POST', url, { body, signal });
   const parsed: unknown = await res.json().catch(() => null);
@@ -213,7 +213,7 @@ export function fetchRuns(filters: RunFilters = {}, signal?: AbortSignal): Promi
 export const fetchInbox = (signal?: AbortSignal): Promise<InboxResponse> =>
   getJson<InboxResponse>('/api/inbox', signal);
 
-/** `X-AgenticOS: 1` : exigé par la garde du serveur sur toute requête non GET. */
+/** `X-Izy-Os: 1` : exigé par la garde du serveur sur toute requête non GET. */
 async function writeRead(method: 'POST' | 'DELETE', id: string): Promise<ReadMark> {
   // Écart E8 gardé : une panne réseau n'est pas transformée en ApiError(0) ici.
   return http.json<ReadMark>(method, `${runUrl(id)}/read`, { rawNetworkFailure: true });
@@ -412,7 +412,7 @@ export interface LaunchRunOptions extends LaunchRunExtras {
 }
 
 /**
- * Lancement d'une action : le serveur lance `agenticos run` et répond 202 { id } une fois le run visible.
+ * Lancement d'une action : le serveur lance `izy-os run` et répond 202 { id } une fois le run visible.
  * Rend `{ id }` ou lève une `ApiError` (status 0 : serveur injoignable ; `runId` pour un 409 ou un 500).
  */
 export async function launchRun(
@@ -773,7 +773,7 @@ export interface NotionItemView {
 }
 
 /**
- * Crée un sujet (`POST /api/subjects`, 201 `{ id }`). Le serveur lance `agenticos sujet new`, relance en -2 à -9 si l'id est pris.
+ * Crée un sujet (`POST /api/subjects`, 201 `{ id }`). Le serveur lance `izy-os sujet new`, relance en -2 à -9 si l'id est pris.
  * Erreurs en `ApiError` : 422 refus du CLI (saisie, parcours inconnu), 409 (ids pris ou aucun parcours), 429 porte pleine,
  * 503 CLI en panne, 0 serveur injoignable.
  */
@@ -847,7 +847,7 @@ export async function addSubjectLink(subjectId: string, link: { titre?: string; 
 }
 
 /**
- * Dépose un fichier (`POST /api/subjects/:id/attachments?nom=`, corps = octets, `X-AgenticOS: 1`) par `XMLHttpRequest` :
+ * Dépose un fichier (`POST /api/subjects/:id/attachments?nom=`, corps = octets, `X-Izy-Os: 1`) par `XMLHttpRequest` :
  * seul moyen de lire la progression d'un envoi. Rend le nom final (le CLI peut le nettoyer ou ajouter `-2`). Erreurs en
  * `ApiError` : 400, 404, 411, 413, 422 (`code` `cli-refused`, `error` complet), 429, 503 ; status 0 : serveur injoignable ;
  * un abandon (`signal`) rejette une `DOMException` `AbortError`.
@@ -862,7 +862,7 @@ export function uploadAttachment(
     }
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `${subjectUrl(subjectId)}/attachments?nom=${encodeURIComponent(file.name)}`);
-    xhr.setRequestHeader('X-AgenticOS', '1');
+    xhr.setRequestHeader('X-Izy-Os', '1');
     xhr.setRequestHeader('Content-Type', 'application/octet-stream');
     xhr.setRequestHeader('Accept', 'application/json');
     xhr.upload.onprogress = (event) => {
@@ -914,7 +914,7 @@ async function writeMark(method: 'POST' | 'DELETE', subjectId: string, stepId: s
 }
 
 /**
- * « Marquer fait » ou « Sans objet » (ADR-0032) : le serveur lance `agenticos sujet marquer`. 200 → `{ id, step, mark }`.
+ * « Marquer fait » ou « Sans objet » (ADR-0032) : le serveur lance `izy-os sujet marquer`. 200 → `{ id, step, mark }`.
  * 409 : `code` `closed` (sujet clos), `running` (un run tourne sur l'étape) ou `cli-refused` ; 404 `unknown-step` ; 400, 422, 429, 503.
  */
 export const markStep = (subjectId: string, stepId: string, state: MarkState, signal?: AbortSignal): Promise<StepMarkAck> =>
@@ -987,7 +987,7 @@ export type TodoView = { available: false } | TodoReadyView;
 
 export const fetchTodo = (signal?: AbortSignal): Promise<TodoView> => getJson<TodoView>('/api/todo', signal);
 
-/** POST d'écriture (garde `X-AgenticOS`) qui rend le corps JSON et le code HTTP de succès ; status 0 : serveur injoignable. */
+/** POST d'écriture (garde `X-Izy-Os`) qui rend le corps JSON et le code HTTP de succès ; status 0 : serveur injoignable. */
 async function postJson(url: string, body: unknown, signal?: AbortSignal): Promise<{ status: number; body: Record<string, unknown> }> {
   const res = await http.request('POST', url, { body, signal });
   const parsed: unknown = await res.json().catch(() => null);

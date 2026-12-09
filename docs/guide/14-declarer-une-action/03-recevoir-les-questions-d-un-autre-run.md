@@ -14,7 +14,7 @@ Les règles :
 - ses autres paramètres ont une valeur par défaut ou sont facultatifs : l'envoi ne transmet que les questions ;
 - `{{questions}}` se met dans la consigne (`prompt`, `prompt_file`, `skill_args`), jamais dans `add_dirs`. Un `{{questions}}` absent de la consigne donne un avertissement au chargement ;
 - en mode `skill:`, `{{questions}}` arrive dans `$ARGUMENTS` du skill : ne jamais placer `$ARGUMENTS` d'un tel skill dans une commande exécutée (bloc `!`), puisque ce texte vient du compte rendu d'un autre agent ;
-- l'action ne se lance que par « Envoyer à… ». Le formulaire et la palette ne la proposent pas, et `agenticos run` la refuse sans `--questions-from` ; l'inverse est refusé aussi : `--questions-from` vers une action sans ce paramètre.
+- l'action ne se lance que par « Envoyer à… ». Le formulaire et la palette ne la proposent pas, et `izy-os run` la refuse sans `--questions-from` ; l'inverse est refusé aussi : `--questions-from` vers une action sans ce paramètre.
 
 Exemple : l'action de révision de spec d'AgentPO, qui révise une spec à partir des questions reçues (le skill `product-spec` en mode révision), porte ce paramètre. Une faute de règle écarte l'action seule, avec sa ligne, comme les autres fautes de manifeste.
 

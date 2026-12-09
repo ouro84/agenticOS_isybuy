@@ -13,11 +13,11 @@ function run(...args: string[]) {
   return { code: result.status, stdout: result.stdout, stderr: result.stderr };
 }
 
-describe('agenticos actions', () => {
+describe('izy-os actions', () => {
   it('sort en 0 et liste les actions d’un registre valide', () => {
     const { code, stdout, stderr } = run('actions', '--registry', fixture('valid/actions.yaml'));
     assert.equal(code, 0, stderr);
-    assert.match(stdout, /lire-specs\s+Lire un dossier de specs\s+claude\s+AgenticOS/);
+    assert.match(stdout, /lire-specs\s+Lire un dossier de specs\s+claude\s+izy-os/);
   });
 
   it('sort en 1 et donne fichier:ligne pour un registre fautif', () => {
@@ -42,7 +42,7 @@ describe('agenticos actions', () => {
     assert.equal(registry.actions.find((action: { id: string }) => action.id === 'lire-specs').label, 'Lire un dossier de specs');
   });
 
-  it('trouve actions.yaml d’AgenticOS sans dépendre du dossier courant', () => {
+  it('trouve actions.yaml d’iZy OS sans dépendre du dossier courant', () => {
     const { stdout } = run('actions', '--json');
     const registry = JSON.parse(stdout);
     assert.ok(Array.isArray(registry.actions));

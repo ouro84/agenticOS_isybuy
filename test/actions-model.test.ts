@@ -335,8 +335,8 @@ describe('blocs d’actions (#79)', () => {
   it('Maintenance (#131) : actions d’iZy OS et lectures d’état, après Planifiées ; jamais dans À la demande', () => {
     const actions = [
       view({ id: 'travail', label: 'Travail' }),
-      view({ id: 'prune', label: 'Rétention', provider: 'AgenticOS', planned: planned() }),
-      view({ id: 'sante', label: 'Santé', provider: 'AgenticOS' }),
+      view({ id: 'prune', label: 'Rétention', provider: 'izy-os', planned: planned() }),
+      view({ id: 'sante', label: 'Santé', provider: 'izy-os' }),
       view({ id: 'etat', label: 'État', provider: 'brief', stateOf: 'brief' }),
     ];
     const blocks = actionBlocks(input({ actions }));
@@ -348,7 +348,7 @@ describe('blocs d’actions (#79)', () => {
   });
 
   it('isMaintenance : fournisseur d’iZy OS ou state_of, jamais un nom d’action', () => {
-    assert.equal(isMaintenance({ provider: 'AgenticOS', stateOf: null }), true);
+    assert.equal(isMaintenance({ provider: 'izy-os', stateOf: null }), true);
     assert.equal(isMaintenance({ provider: 'AgentPO', stateOf: 'brief-matinal' }), true);
     assert.equal(isMaintenance({ provider: 'AgentPO', stateOf: null }), false);
     assert.equal(isMaintenance({ provider: 'AgentPO', stateOf: undefined as unknown as null }), false);
@@ -383,10 +383,10 @@ describe('filtres de l’écran Actions (#79)', () => {
     assert.equal(matchesActionFilters(view({ id: 'x', label: 'Équipe' }), { ...EMPTY_ACTION_FILTERS, q: 'equipe' }), true, 'sans accents');
   });
 
-  it('cherche aussi le libellé d’affichage du fournisseur (iZy OS pour AgenticOS)', () => {
-    const os = view({ id: 'sys', label: 'Système', provider: 'AgenticOS' });
+  it('cherche aussi le libellé d’affichage du fournisseur (iZy OS pour iZy OS)', () => {
+    const os = view({ id: 'sys', label: 'Système', provider: 'izy-os' });
     assert.equal(matchesActionFilters(os, { ...EMPTY_ACTION_FILTERS, q: 'izy' }), true);
-    assert.equal(matchesActionFilters(os, { ...EMPTY_ACTION_FILTERS, q: 'agenticos' }), true);
+    assert.equal(matchesActionFilters(os, { ...EMPTY_ACTION_FILTERS, q: 'izy-os' }), true);
   });
 
   it('une action sans description se cherche comme avant (null n’est pas un mot)', () => {

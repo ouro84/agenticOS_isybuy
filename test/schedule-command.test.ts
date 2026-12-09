@@ -10,8 +10,8 @@ import type { CommandContext } from '../src/schedule/command.ts';
 import { parseTasks } from '../src/server/schedule.ts';
 import type { ScheduledTask } from '../src/server/schedule.ts';
 
-const context: CommandContext = { systemRoot: 'C:\\WINDOWS', nodePath: 'C:\\Program Files\\nodejs\\node.exe', root: 'C:\\Poste\\AgenticOS' };
-const scope = { scheduleFolder: '\\AgenticOS\\', systemRoot: context.systemRoot };
+const context: CommandContext = { systemRoot: 'C:\\WINDOWS', nodePath: 'C:\\Program Files\\nodejs\\node.exe', root: 'C:\\Poste\\izy-os' };
+const scope = { scheduleFolder: '\\izy-os\\', systemRoot: context.systemRoot };
 
 const REAL = parseTasks(readFileSync(new URL('./fixtures/schedule/real-tasks.json', import.meta.url), 'utf8'));
 const realTask = (folder: string, name: string): ScheduledTask => {
@@ -127,8 +127,8 @@ describe('construction et lecture de la commande', () => {
     assert.ok(built.ok);
     assert.deepEqual(built.command, {
       execute: 'C:\\WINDOWS\\System32\\conhost.exe',
-      arguments: '--headless "C:\\Program Files\\nodejs\\node.exe" "C:\\Poste\\AgenticOS\\src\\cli.ts" run rituel-sprint-planning --equipe=RAS --date=2026-12-09',
-      workingDirectory: 'C:\\Poste\\AgenticOS',
+      arguments: '--headless "C:\\Program Files\\nodejs\\node.exe" "C:\\Poste\\izy-os\\src\\cli.ts" run rituel-sprint-planning --equipe=RAS --date=2026-12-09',
+      workingDirectory: 'C:\\Poste\\izy-os',
     });
     const bare = buildTaskCommand(context, 'sante-connecteurs', []);
     assert.ok(bare.ok);
@@ -144,13 +144,13 @@ describe('construction et lecture de la commande', () => {
 
   it('autre emplacement de node ou du code (mise à jour, autre copie) : reconnu ; l’écriture suivante le corrige', () => {
     const plan = planifiable(simple('audit-hygiene'));
-    const args = '--headless "D:\\outils\\Node 24\\node.exe" "D:\\Copie\\AgenticOS\\src\\cli.ts" run audit-hygiene';
+    const args = '--headless "D:\\outils\\Node 24\\node.exe" "D:\\Copie\\izy-os\\src\\cli.ts" run audit-hygiene';
     assert.deepEqual(parseTaskCommand(plan, 'audit-hygiene', context, 'c:\\windows\\system32\\CONHOST.exe', args), { params: {} });
   });
 
   it('toute autre forme est refusée', () => {
     const plan = planifiable(rituel);
-    const ok = '--headless "C:\\Program Files\\nodejs\\node.exe" "C:\\Poste\\AgenticOS\\src\\cli.ts" run rituel-sprint-planning';
+    const ok = '--headless "C:\\Program Files\\nodejs\\node.exe" "C:\\Poste\\izy-os\\src\\cli.ts" run rituel-sprint-planning';
     const conhost = 'C:\\WINDOWS\\System32\\conhost.exe';
     assert.ok(parseTaskCommand(plan, rituel.id, context, conhost, ok));
     const bad: Array<[string, string]> = [
@@ -185,7 +185,7 @@ describe('construction et lecture de la commande', () => {
 
 describe('garde : périmètre modifiable (sorties réelles du poste)', () => {
   it('<scheduleFolder><action> d’une action planifiable, déclencheur reconnu, commande de la forme écrite : modifiable', () => {
-    const verdict = judgeTask(simple('sante-connecteurs'), realTask('\\AgenticOS\\', 'sante-connecteurs'), scope);
+    const verdict = judgeTask(simple('sante-connecteurs'), realTask('\\izy-os\\', 'sante-connecteurs'), scope);
     assert.ok(verdict.modifiable);
     assert.deepEqual(verdict.frequency, { type: 'quotidien', heure: '07:30' });
     assert.deepEqual(verdict.params, {});
@@ -195,14 +195,14 @@ describe('garde : périmètre modifiable (sorties réelles du poste)', () => {
     const registry = [simple('prune-runs'), simple('sante-connecteurs'), rituel];
     const find = (name: string) => registry.find((action) => action.id === name) ?? null;
     for (const name of ['serveur', 'prune']) {
-      const verdict = judgeTask(find(name), realTask('\\AgenticOS\\', name), scope);
+      const verdict = judgeTask(find(name), realTask('\\izy-os\\', name), scope);
       assert.ok(!verdict.modifiable, name);
       assert.equal(verdict.reason, 'non-planifiable');
     }
-    const stray: ScheduledTask = { ...realTask('\\AgenticOS\\', 'sante-connecteurs'), name: 'inconnue' };
+    const stray: ScheduledTask = { ...realTask('\\izy-os\\', 'sante-connecteurs'), name: 'inconnue' };
     assert.equal(judgeTask(null, stray, scope).modifiable, false);
     // Une action au nom proche ne suffit pas.
-    assert.equal(judgeTask(simple('sante-connecteur'), realTask('\\AgenticOS\\', 'sante-connecteurs'), scope).modifiable, false);
+    assert.equal(judgeTask(simple('sante-connecteur'), realTask('\\izy-os\\', 'sante-connecteurs'), scope).modifiable, false);
   });
 
   it('une tâche \\AgentPO\\ reste en lecture seule (héritée), même reconnue ; sa reprise est possible', () => {
@@ -222,8 +222,8 @@ describe('garde : périmètre modifiable (sorties réelles du poste)', () => {
   });
 
   it('hors modèles ou commande d’une autre forme : lecture seule avec la raison', () => {
-    const base = realTask('\\AgenticOS\\', 'sante-connecteurs');
-    const logon = { ...base, triggers: realTask('\\AgenticOS\\', 'serveur').triggers };
+    const base = realTask('\\izy-os\\', 'sante-connecteurs');
+    const logon = { ...base, triggers: realTask('\\izy-os\\', 'serveur').triggers };
     const horsModeles = judgeTask(simple('sante-connecteurs'), logon, scope);
     assert.ok(!horsModeles.modifiable);
     assert.equal(horsModeles.reason, 'hors-modeles');
@@ -239,17 +239,17 @@ describe('garde : périmètre modifiable (sorties réelles du poste)', () => {
     assert.ok(!none.modifiable && none.reason === 'commande');
   });
 
-  it('action non planifiable : jamais modifiable, même sous \\AgenticOS\\', () => {
-    const task = realTask('\\AgenticOS\\', 'sante-connecteurs');
+  it('action non planifiable : jamais modifiable, même sous \\izy-os\\', () => {
+    const task = realTask('\\izy-os\\', 'sante-connecteurs');
     const action = { id: 'sante-connecteurs', runner: 'claude' as const, params: [{ name: 'p', type: 'text' as const, required: true }] };
     const verdict = judgeTask(action, task, scope);
     assert.ok(!verdict.modifiable && verdict.reason === 'non-planifiable');
   });
 
   it('dossier comparé sans tenir compte de la casse ; un autre dossier de même nom de tâche reste hérité', () => {
-    const task = { ...realTask('\\AgenticOS\\', 'sante-connecteurs'), folder: '\\agenticos\\' };
+    const task = { ...realTask('\\izy-os\\', 'sante-connecteurs'), folder: '\\izy-os\\' };
     assert.ok(judgeTask(simple('sante-connecteurs'), task, scope).modifiable);
-    assert.equal(judgeTask(simple('sante-connecteurs'), { ...task, folder: '\\AgenticOS\\Sous\\' }, scope).modifiable, false);
+    assert.equal(judgeTask(simple('sante-connecteurs'), { ...task, folder: '\\izy-os\\Sous\\' }, scope).modifiable, false);
     assert.equal(judgeTask(simple('sante-connecteurs'), { ...task, folder: '\\' }, scope).modifiable, false);
   });
 
@@ -274,8 +274,8 @@ describe('lecture enrichie : parseTasks sur des sorties réelles', () => {
     assert.equal(fin.actions.length, 1);
     assert.equal(fin.actions[0]!.execute, 'C:\\WINDOWS\\System32\\conhost.exe');
     assert.match(fin.actions[0]!.arguments, /run fin-de-sprint$/);
-    assert.equal(realTask('\\AgenticOS\\', 'serveur').triggers[0]!.type, 'Logon');
-    assert.equal(realTask('\\AgenticOS\\', 'sante-connecteurs').triggers[0]!.daysInterval, 1);
+    assert.equal(realTask('\\izy-os\\', 'serveur').triggers[0]!.type, 'Logon');
+    assert.equal(realTask('\\izy-os\\', 'sante-connecteurs').triggers[0]!.daysInterval, 1);
   });
 
   it('un déclencheur ou une action de mauvaise forme est ignoré ; un objet seul vaut un tableau ; rien : listes vides', () => {

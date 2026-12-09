@@ -1,4 +1,4 @@
-// Échelle d'autonomie de bout en bout (#44, ADR-0047) : `agenticos autonomie`, geste automatique lancé par le worker,
+// Échelle d'autonomie de bout en bout (#44, ADR-0047) : `izy-os autonomie`, geste automatique lancé par le worker,
 // `continue --auto` qui fait foi. Tests de garde : aucun outil accordé sans accord enregistré ; règles d'outil passées
 // au faux claude = chaînes du registre ; action sans niveau = rien de plus dans son meta.json. Jamais de claude réel.
 import assert from 'node:assert/strict';
@@ -31,7 +31,7 @@ let out: string;
 const autonomyFile = () => path.join(stateDir, 'autonomie.json');
 
 before(() => {
-  scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-autonomy-run-'));
+  scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-autonomy-run-'));
   const regDir = path.join(scratch, 'reg');
   runsDir = path.join(scratch, 'runs');
   stateDir = path.join(scratch, 'state');
@@ -54,8 +54,8 @@ after(() => rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retry
 function env(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   return {
     ...process.env,
-    AGENTICOS_RUNS_DIR: runsDir, AGENTICOS_STATE_DIR: stateDir, AGENTICOS_LOCK_DIR: lockDir, AGENTICOS_CONFIG: configFile,
-    AGENTICOS_CLAUDE: fakeClaude, CLAUDE_CONFIG_DIR: claudeConfig, FAKE_CLAUDE_SESSION_ID: SID,
+    IZY_OS_RUNS_DIR: runsDir, IZY_OS_STATE_DIR: stateDir, IZY_OS_LOCK_DIR: lockDir, IZY_OS_CONFIG: configFile,
+    IZY_OS_CLAUDE: fakeClaude, CLAUDE_CONFIG_DIR: claudeConfig, FAKE_CLAUDE_SESSION_ID: SID,
     FAKE_CLAUDE_ARGS: path.join(out, 'args.json'), FAKE_CLAUDE_STDIN: path.join(out, 'stdin.txt'),
     ...extra,
   };
@@ -90,7 +90,7 @@ async function launch(action: string, scenario: string) {
   return result.id;
 }
 
-describe('agenticos autonomie', () => {
+describe('izy-os autonomie', () => {
   it('niveau, accord, pause écrits ; outil hors proposable_tools refusé ; fichier illisible jamais écrasé', () => {
     rmSync(autonomyFile(), { force: true });
     assert.equal(cliRun(['autonomie', 'plain', '--niveau', 'automatique', '--registry', registryFile]).code, 0);

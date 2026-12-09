@@ -22,14 +22,14 @@ function rewrite(dir: string, root: string): void {
   }
 }
 
-/** Nouvelle copie à chaque appel ; pose AGENTICOS_RUNS_DIR sur son runs/ (seule source du dossier des runs). */
+/** Nouvelle copie à chaque appel ; pose IZY_OS_RUNS_DIR sur son runs/ (seule source du dossier des runs). */
 export function copyRunsFixture(): RunsFixture {
-  const root = mkdtempSync(path.join(tmpdir(), 'agenticos-fixture-'));
+  const root = mkdtempSync(path.join(tmpdir(), 'izy-os-fixture-'));
   for (const name of ['runs', 'work', 'site', 'dehors.txt']) {
     cpSync(path.join(FIXTURE, name), path.join(root, name), { recursive: true });
   }
   rewrite(path.join(root, 'runs'), root);
-  process.env.AGENTICOS_RUNS_DIR = path.join(root, 'runs');
+  process.env.IZY_OS_RUNS_DIR = path.join(root, 'runs');
   return { root, runs: path.join(root, 'runs'), work: path.join(root, 'work'), site: path.join(root, 'site') };
 }
 

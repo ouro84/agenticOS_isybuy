@@ -52,9 +52,9 @@ export interface SubjectListing {
   issues: string[];
 }
 
-/** `AGENTICOS_SUBJECTS_DIR` résolu, sinon `subjectsDir` de la configuration. Relu à chaque appel comme runsDir(). */
+/** `IZY_OS_SUBJECTS_DIR` résolu, sinon `subjectsDir` de la configuration. Relu à chaque appel comme runsDir(). */
 export function subjectsDir(): string {
-  const override = process.env.AGENTICOS_SUBJECTS_DIR;
+  const override = process.env.IZY_OS_SUBJECTS_DIR;
   return override ? path.resolve(override) : currentConfig().values.subjectsDir;
 }
 

@@ -1,4 +1,4 @@
-// `agenticos fournisseur` lancé comme process (#11) : code de sortie, stdout et stderr. Configuration, état et verrou
+// `izy-os fournisseur` lancé comme process (#11) : code de sortie, stdout et stderr. Configuration, état et verrou
 // dans un dossier temporaire ; jamais le poste réel.
 
 import assert from 'node:assert/strict';
@@ -22,12 +22,12 @@ const write = (file: string, text: string): string => {
 const quote = (value: string): string => `'${value.replaceAll("'", "''")}'`;
 
 before(() => {
-  scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-fed-cli-'));
+  scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-fed-cli-'));
   roots = path.join(scratch, 'racine');
   state = path.join(scratch, 'state');
   for (const dir of ['runs', 'state', 'lock']) mkdirSync(path.join(scratch, dir), { recursive: true });
   const registry = write(path.join(scratch, 'os', 'actions.yaml'), 'actions:\n  - { id: simple, label: Simple, runner: claude, prompt: Bonjour. }\n');
-  write(path.join(roots, 'AgentQA', '.agenticos', 'actions.yaml'), 'actions:\n  - { id: qa-a, label: QA, runner: claude, prompt: Bonjour. }\n');
+  write(path.join(roots, 'AgentQA', '.izy-os', 'actions.yaml'), 'actions:\n  - { id: qa-a, label: QA, runner: claude, prompt: Bonjour. }\n');
   configFile = write(path.join(scratch, 'config.yaml'), `registry: ${quote(registry)}\nproviderRoots: [${quote(roots)}]\n`);
 });
 after(() => rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
@@ -36,14 +36,14 @@ function fournisseur(args: string[]) {
   const run = spawnSync(process.execPath, [cli, 'fournisseur', ...args], {
     encoding: 'utf8', timeout: 60_000,
     env: {
-      ...process.env, AGENTICOS_RUNS_DIR: path.join(scratch, 'runs'), AGENTICOS_STATE_DIR: state,
-      AGENTICOS_LOCK_DIR: path.join(scratch, 'lock'), AGENTICOS_CONFIG: configFile,
+      ...process.env, IZY_OS_RUNS_DIR: path.join(scratch, 'runs'), IZY_OS_STATE_DIR: state,
+      IZY_OS_LOCK_DIR: path.join(scratch, 'lock'), IZY_OS_CONFIG: configFile,
     },
   });
   return { code: run.status, out: run.stdout, err: run.stderr };
 }
 
-describe('agenticos fournisseur (process)', () => {
+describe('izy-os fournisseur (process)', () => {
   it('accepter : code 0, une ligne sur stdout, rien sur stderr, fichier écrit', () => {
     const result = fournisseur(['accepter', '--dossier', path.join(roots, 'AgentQA')]);
     assert.equal(result.code, 0, result.err);
@@ -72,7 +72,7 @@ describe('agenticos fournisseur (process)', () => {
     for (const args of [[], ['accepter'], ['accepter', '--dossier', 'relatif'], ['effacer', '--dossier', roots]]) {
       const result = fournisseur(args);
       assert.equal(result.code, 2, args.join(' '));
-      assert.match(result.err, /Usage : agenticos/);
+      assert.match(result.err, /Usage : izy-os/);
     }
   });
 });

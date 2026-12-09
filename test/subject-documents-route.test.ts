@@ -15,7 +15,7 @@ import { SearchIndex } from '../src/server/search.ts';
 
 const MAX = 1_048_576;
 const HOST = { host: '127.0.0.1:1' };
-const WRITE = { ...HOST, 'x-agenticos': '1' };
+const WRITE = { ...HOST, 'x-izy-os': '1' };
 
 let root: string;
 let work: string;
@@ -79,7 +79,7 @@ const post = async (app: ReturnType<typeof makeApp>, target: string, headers: Re
 };
 
 before(() => {
-  root = mkdtempSync(path.join(tmpdir(), 'agenticos-doc-route-'));
+  root = mkdtempSync(path.join(tmpdir(), 'izy-os-doc-route-'));
   work = path.join(root, 'work');
   outside = path.join(root, 'dehors');
   mkdirSync(work);
@@ -264,7 +264,7 @@ describe('POST /api/runs/:id/outputs/:n/open et /reveal', () => {
       assert.deepEqual(received, [realpathSync(target)]);
     });
 
-    it(`${verb} : 403 sans X-AgenticOS, rien d’appelé`, async () => {
+    it(`${verb} : 403 sans X-Izy-Os, rien d’appelé`, async () => {
       runs = [fakeRun('run-1', [file('ouvrir.md', 'x')])];
       const received: string[] = [];
       const reply = await post(wire((f) => received.push(f)), `/api/runs/run-1/outputs/0/${verb}`, HOST);

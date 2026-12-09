@@ -10,7 +10,7 @@ import { loadRegistry } from '../src/registry/load.ts';
 import type { ClaudeAction } from '../src/registry/schema.ts';
 
 const load = (lines: string[]) => {
-  const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-cloud-reg-'));
+  const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-cloud-reg-'));
   const file = path.join(dir, 'actions.yaml');
   writeFileSync(file, lines.join('\n') + '\n', 'utf8');
   return loadRegistry(file);

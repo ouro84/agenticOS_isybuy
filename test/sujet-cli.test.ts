@@ -1,4 +1,4 @@
-// CLI `agenticos sujet new | list` (ADR-0029, issue #36) : sorties et codes.
+// CLI `izy-os sujet new | list` (ADR-0029, issue #36) : sorties et codes.
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -15,7 +15,7 @@ let subjectsDir: string;
 let config: string;
 
 before(() => {
-  scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-sujet-cli-'));
+  scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-sujet-cli-'));
   subjectsDir = path.join(scratch, 'sujets');
   config = path.join(scratch, 'config.yaml');
   writeFileSync(config, '');
@@ -25,7 +25,7 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 function sujet(...args: string[]) {
   const result = spawnSync(process.execPath, [cli, 'sujet', ...args], {
     cwd: tmpdir(), encoding: 'utf8',
-    env: { ...process.env, AGENTICOS_CONFIG: config, AGENTICOS_SUBJECTS_DIR: subjectsDir },
+    env: { ...process.env, IZY_OS_CONFIG: config, IZY_OS_SUBJECTS_DIR: subjectsDir },
   });
   return { code: result.status, stdout: result.stdout, stderr: result.stderr };
 }
@@ -104,7 +104,7 @@ describe('sujet new', () => {
     const blocked = path.join(scratch, 'fichier');
     writeFileSync(blocked, 'x');
     const result = spawnSync(process.execPath, [cli, 'sujet', 'new', '--titre', 'T', '--parcours', 'produit', '--registry', registry], {
-      cwd: tmpdir(), encoding: 'utf8', env: { ...process.env, AGENTICOS_CONFIG: config, AGENTICOS_SUBJECTS_DIR: blocked },
+      cwd: tmpdir(), encoding: 'utf8', env: { ...process.env, IZY_OS_CONFIG: config, IZY_OS_SUBJECTS_DIR: blocked },
     });
     assert.equal(result.status, 1);
   });
@@ -115,14 +115,14 @@ describe('sujet sans sous-commande, sujet list', () => {
     for (const args of [[], ['inconnue']]) {
       const result = sujet(...args);
       assert.equal(result.code, 2);
-      assert.match(result.stderr, /Usage : agenticos/);
+      assert.match(result.stderr, /Usage : izy-os/);
     }
   });
 
   it('aucun sujet : « (aucun sujet) », code 0', () => {
     const empty = path.join(scratch, 'vide');
     const result = spawnSync(process.execPath, [cli, 'sujet', 'list'], {
-      cwd: tmpdir(), encoding: 'utf8', env: { ...process.env, AGENTICOS_CONFIG: config, AGENTICOS_SUBJECTS_DIR: empty },
+      cwd: tmpdir(), encoding: 'utf8', env: { ...process.env, IZY_OS_CONFIG: config, IZY_OS_SUBJECTS_DIR: empty },
     });
     assert.equal(result.status, 0);
     assert.equal(result.stdout.trim(), '(aucun sujet)');
@@ -276,7 +276,7 @@ describe('sujet attach (#76, ADR-0044)', () => {
   });
 
   it('l\'aide cite sujet attach', () => {
-    const help = spawnSync(process.execPath, [cli, '--help'], { cwd: tmpdir(), encoding: 'utf8', env: { ...process.env, AGENTICOS_CONFIG: config } });
+    const help = spawnSync(process.execPath, [cli, '--help'], { cwd: tmpdir(), encoding: 'utf8', env: { ...process.env, IZY_OS_CONFIG: config } });
     assert.match(`${help.stdout}${help.stderr}`, /sujet attach --url/);
   });
 });

@@ -62,7 +62,7 @@ const detail = async (app: ReturnType<typeof makeApp>, id = 'run-1') => {
 };
 
 before(() => {
-  root = mkdtempSync(path.join(tmpdir(), 'agenticos-run-detail-outputs-'));
+  root = mkdtempSync(path.join(tmpdir(), 'izy-os-run-detail-outputs-'));
   work = path.join(root, 'work');
   outside = path.join(root, 'dehors');
   mkdirSync(work);

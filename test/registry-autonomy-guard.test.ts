@@ -10,19 +10,19 @@ import { after, before, describe, it } from 'node:test';
 import { loadRegistry } from '../src/registry/load.ts';
 
 let root: string;
-const saved = { state: process.env.AGENTICOS_STATE_DIR, runs: process.env.AGENTICOS_RUNS_DIR };
+const saved = { state: process.env.IZY_OS_STATE_DIR, runs: process.env.IZY_OS_RUNS_DIR };
 
 before(() => {
-  root = mkdtempSync(path.join(tmpdir(), 'agenticos-reg-guard-'));
+  root = mkdtempSync(path.join(tmpdir(), 'izy-os-reg-guard-'));
   mkdirSync(path.join(root, 'state'));
   mkdirSync(path.join(root, 'runs'));
   mkdirSync(path.join(root, 'ailleurs'));
-  process.env.AGENTICOS_STATE_DIR = path.join(root, 'state');
-  process.env.AGENTICOS_RUNS_DIR = path.join(root, 'runs');
+  process.env.IZY_OS_STATE_DIR = path.join(root, 'state');
+  process.env.IZY_OS_RUNS_DIR = path.join(root, 'runs');
 });
 after(() => {
-  if (saved.state === undefined) delete process.env.AGENTICOS_STATE_DIR; else process.env.AGENTICOS_STATE_DIR = saved.state;
-  if (saved.runs === undefined) delete process.env.AGENTICOS_RUNS_DIR; else process.env.AGENTICOS_RUNS_DIR = saved.runs;
+  if (saved.state === undefined) delete process.env.IZY_OS_STATE_DIR; else process.env.IZY_OS_STATE_DIR = saved.state;
+  if (saved.runs === undefined) delete process.env.IZY_OS_RUNS_DIR; else process.env.IZY_OS_RUNS_DIR = saved.runs;
   rmSync(root, { recursive: true, force: true });
 });
 

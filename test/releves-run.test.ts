@@ -1,6 +1,6 @@
 // Relevés post-livraison côté run (#159, ADR-0057) : extraction du bloc `releves` en fin de run par le worker, rangement dans
 // suivi.json, `meta.releves`, et `GET /api/runs/:id` qui le porte au niveau haut. De bout en bout par le faux claude
-// (AGENTICOS_CLAUDE) : jamais de claude réel ni de dossier de sujets réel.
+// (IZY_OS_CLAUDE) : jamais de claude réel ni de dossier de sujets réel.
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -38,7 +38,7 @@ function subject(id: string): void {
 }
 
 before(() => {
-  scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-releves-run-'));
+  scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-releves-run-'));
   runsDir = path.join(scratch, 'runs');
   subjectsDir = path.join(scratch, 'sujets');
   lockDir = path.join(scratch, 'lock');
@@ -55,26 +55,26 @@ before(() => {
     '  - { id: ordinaire, label: Ordinaire, runner: claude, prompt: Bonjour. }',
     '',
   ].join('\n'));
-  savedRunsDir = process.env.AGENTICOS_RUNS_DIR;
+  savedRunsDir = process.env.IZY_OS_RUNS_DIR;
 });
 after(() => {
-  if (savedRunsDir === undefined) delete process.env.AGENTICOS_RUNS_DIR;
-  else process.env.AGENTICOS_RUNS_DIR = savedRunsDir;
+  if (savedRunsDir === undefined) delete process.env.IZY_OS_RUNS_DIR;
+  else process.env.IZY_OS_RUNS_DIR = savedRunsDir;
   rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
 function cliRun(actionId: string, extraEnv: NodeJS.ProcessEnv = {}, extraArgs: string[] = []): string {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
-    AGENTICOS_CONFIG: config,
-    AGENTICOS_RUNS_DIR: runsDir,
-    AGENTICOS_SUBJECTS_DIR: subjectsDir,
-    AGENTICOS_LOCK_DIR: lockDir,
-    AGENTICOS_CLAUDE: fakeClaude,
+    IZY_OS_CONFIG: config,
+    IZY_OS_RUNS_DIR: runsDir,
+    IZY_OS_SUBJECTS_DIR: subjectsDir,
+    IZY_OS_LOCK_DIR: lockDir,
+    IZY_OS_CLAUDE: fakeClaude,
     CLAUDE_CONFIG_DIR: claudeConfig,
     ...extraEnv,
   };
-  assert.equal(env.AGENTICOS_CLAUDE, fakeClaude, 'jamais de claude réel');
+  assert.equal(env.IZY_OS_CLAUDE, fakeClaude, 'jamais de claude réel');
   const result = spawnSync(process.execPath, [cli, 'run', actionId, '--registry', registryFile, ...extraArgs], { cwd: tmpdir(), encoding: 'utf8', env, timeout: 60_000 });
   const id = /^Run (\S+)/m.exec(result.stdout)?.[1];
   assert.ok(id, `${result.stdout}\n${result.stderr}`);
@@ -94,7 +94,7 @@ const block = (items: unknown[]) => `\`\`\`releves\n${JSON.stringify(items)}\n\`
 const result = (body: string, status = 'OK') => `STATUT: ${status}\n\n# Rapport\n\n${body}\n`;
 
 async function detailOf(id: string): Promise<Record<string, any>> {
-  process.env.AGENTICOS_RUNS_DIR = runsDir;
+  process.env.IZY_OS_RUNS_DIR = runsDir;
   const { RunIndex } = await import('../src/server/index.ts');
   const index = new RunIndex({ watch: false });
   index.start();

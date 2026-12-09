@@ -29,7 +29,7 @@ const temp = (prefix: string) => {
   roots.push(dir);
   return dir;
 };
-process.env.AGENTICOS_STATE_DIR = temp('agenticos-state-');
+process.env.IZY_OS_STATE_DIR = temp('izy-os-state-');
 
 const parse = (query: string) => parseRunQuery(new URL(`http://127.0.0.1/api/runs?${query}`));
 const filtersOf = (query: string): RunFilters => {
@@ -152,7 +152,7 @@ const search = (index: SearchIndex, q: string, candidates: SearchCandidate[]) =>
 
 describe('SearchIndex (AC-4)', () => {
   it('pending pendant le chargement ; trouvable sur label, actionId et cause avant le corps', async () => {
-    const dir = temp('agenticos-search-');
+    const dir = temp('izy-os-search-');
     const held = heldReader();
     const index = new SearchIndex({ reader: held.reader });
     const candidates = [
@@ -181,7 +181,7 @@ describe('SearchIndex (AC-4)', () => {
   });
 
   it('jeton de version : une lecture périmée est jetée et relue ; jamais trouvé sur l’ancien corps', async () => {
-    const dir = temp('agenticos-search-');
+    const dir = temp('izy-os-search-');
     const held = heldReader();
     const index = new SearchIndex({ reader: held.reader });
     let candidates = [runCandidate(dir, 'a', 'ancien')];
@@ -205,7 +205,7 @@ describe('SearchIndex (AC-4)', () => {
   });
 
   it('un run retiré pendant sa lecture n’est jamais réinséré', async () => {
-    const dir = temp('agenticos-search-');
+    const dir = temp('izy-os-search-');
     const held = heldReader();
     const index = new SearchIndex({ reader: held.reader });
     const candidates = [runCandidate(dir, 'a', 'retire')];
@@ -220,7 +220,7 @@ describe('SearchIndex (AC-4)', () => {
   });
 
   it('lecture en échec : traitée (pas pending), erreur search:<id>, retentée si la version change', async () => {
-    const dir = temp('agenticos-search-');
+    const dir = temp('izy-os-search-');
     const held = heldReader();
     const index = new SearchIndex({ reader: held.reader });
     let candidates = [runCandidate(dir, 'a', 'x')];
@@ -244,7 +244,7 @@ describe('SearchIndex (AC-4)', () => {
   });
 
   it('corps tronqué à 512 Ko avant normalisation', async () => {
-    const dir = temp('agenticos-search-');
+    const dir = temp('izy-os-search-');
     const index = new SearchIndex({ reader: async () => `debutunique ${'a'.repeat(MAX_BODY_BYTES)} finunique` });
     const candidates = [runCandidate(dir, 'a', 'x')];
     index.reconcile(candidates);
@@ -262,7 +262,7 @@ describe('SearchIndex (AC-4)', () => {
   });
 
   it('lecteur par défaut : report.md lu sans BOM ni frontmatter, accents ; report.md absent : erreur, jamais indexé', async () => {
-    const root = temp('agenticos-search-');
+    const root = temp('izy-os-search-');
     const reads: BodySource[] = [];
     const index = new SearchIndex({ reader: (source) => {
       reads.push(source);
@@ -337,7 +337,7 @@ describe('recherche — charge (AC-4)', () => {
   // Plus de borne sur la médiane (issue #32) : elle dépendait de la charge de la machine. Le test garde l'indexation
   // complète et les résultats exacts sur 200 CR de 100 Ko ; la médiane reste mesurée, en diagnostic seulement.
   it('200 CR de 100 Ko : indexation complète, recherche exacte, médiane mesurée', { timeout: 120_000 }, async (t) => {
-    const root = temp('agenticos-charge-');
+    const root = temp('izy-os-charge-');
     const runs = path.join(root, 'runs');
     mkdirSync(runs);
     const words = ['audit', 'hygiene', 'sprint', 'graphe', 'reporting', 'ticket', 'jira', 'statut', 'livraison', 'recette'];
@@ -352,7 +352,7 @@ describe('recherche — charge (AC-4)', () => {
         status: 'OK', createdAt: '2026-10-01T08:00:00.000Z', startedAt: '2026-10-01T08:00:00.000Z', endedAt: '2026-10-01T08:01:00.000Z',
       })));
     }
-    process.env.AGENTICOS_RUNS_DIR = runs;
+    process.env.IZY_OS_RUNS_DIR = runs;
     const index = new RunIndex({ watch: false });
     index.start();
     const marks = new MarksStore({ index });

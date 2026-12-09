@@ -1,4 +1,4 @@
-# Basculer les routines AgentPO vers `agenticos run`
+# Basculer les routines AgentPO vers `izy-os run`
 
 Procédure du jalon M5 (R23), écrite le 17 novembre 2026, revue le 18 après la journée carte blanche d'AgentPO (#23). Rien ici n'a été exécuté : chaque étape lance un run claude réel ou modifie une tâche planifiée, c'est donc ton geste. Une routine à la fois, dans l'ordre : `audit-hygiene`, `collecte-reporting`, `fin-de-sprint`, `veille`.
 
@@ -11,11 +11,11 @@ Ce qui a changé le 18 novembre : `collecte-reporting` et `fin-de-sprint` calcul
 Deux raisons, en plus de la roadmap :
 
 - `collecte-reporting` (jeudi 12 novembre) et `fin-de-sprint` (lundi 16 novembre) ne sont pas parties. Le Planificateur note le code `0xC000013A` et aucun run n'a suivi. C'est la panne déjà vue sur le serveur les 15 et 16 octobre : `powershell.exe` lancé sans `conhost.exe --headless` s'ouvre dans Windows Terminal et meurt avec lui. L'écran Actions le montre depuis aujourd'hui.
-- Une routine lancée par AgenticOS sait maintenant faire ce que faisait `Invoke-Routine.ps1` : extraire Jira avant claude, s'arrêter en PANNE si l'extraction échoue, tourner sans serveur MCP ni plugin (ADR-0019).
+- Une routine lancée par iZy OS sait maintenant faire ce que faisait `Invoke-Routine.ps1` : extraire Jira avant claude, s'arrêter en PANNE si l'extraction échoue, tourner sans serveur MCP ni plugin (ADR-0019).
 
 ## Étape 1 : le manifeste d'AgentPO
 
-Dans `AgentPO/.agenticos/actions.yaml`, remplacer l'action de la routine. Pour `audit-hygiene` :
+Dans `AgentPO/.izy-os/actions.yaml`, remplacer l'action de la routine. Pour `audit-hygiene` :
 
 ```yaml
   - id: audit-hygiene
@@ -47,20 +47,20 @@ Dans `AgentPO/.agenticos/actions.yaml`, remplacer l'action de la routine. Pour `
 2. si ce code vaut 0 ou 2 : `python -I scripts/routine_faits.py --profil <profil> --date <aujourd'hui> --dossier <dossier>`, la date calculée par le script, sortie validée comme JSON et écrite dans `<dossier>\_faits.json`. Un calcul en échec écrit le `_faits.json` d'échec d'`Invoke-Routine.ps1` (`etat: ECHEC`, « aucun chiffre calculé ») sans changer le code ;
 3. sort avec le code de l'extraction.
 
-Le manifeste pointe `command` vers ce script, `args: [<profil>, "{{prepare_dir}}"]`, et le `timeout` de `prepare` compte le calcul (le lanceur lui donnait 60 s). Les deux consignes lisent `_faits.json` dans le dossier préparé, au lieu du chemin que le lanceur ajoutait à la fin de la consigne ; `_extraction.md` dit « Dossier préparé » comme la ligne d'AgenticOS. Le premier run doit prouver que `Read` passe sur le dossier préparé sans règle : lire « Permissions refusées ».
+Le manifeste pointe `command` vers ce script, `args: [<profil>, "{{prepare_dir}}"]`, et le `timeout` de `prepare` compte le calcul (le lanceur lui donnait 60 s). Les deux consignes lisent `_faits.json` dans le dossier préparé, au lieu du chemin que le lanceur ajoutait à la fin de la consigne ; `_extraction.md` dit « Dossier préparé » comme la ligne d'iZy OS. Le premier run doit prouver que `Read` passe sur le dossier préparé sans règle : lire « Permissions refusées ».
 
 ### `veille`
 
 Pas d'extraction, donc pas de `prepare`. L'action existe déjà dans le manifeste, avec la liste fermée de `veille.outils` en `allowedTools`. Seule la tâche planifiée change (étape 3).
 
-`veille.md` relit la dernière veille pour ne signaler que le nouveau. Basculée, la routine n'écrit plus dans `journal/routines/`. Décision d'Arnaud du 24 novembre : une étape `prepare`, `scripts/Get-DerniereVeille.ps1` d'AgentPO, copie dans le dossier préparé la plus récente des sorties de veille (CR AgenticOS en `OK` ou `PARTIEL`, `journal/routines/veille-*.md`, `journal/sorties/product-veille/`). La routine la lit sans accès aux autres runs et sans droit d'écriture. Run de recette `20261124-143153-veille-d55c` : préparation OK en 0,6 s, la veille du 20 novembre est relue, statut `PARTIEL` pour les mêmes causes web que le 20 novembre (pages en 403, `senat.fr` hors liste), 2 min 56, 2,23 $. Tâche basculée le 24 novembre (durée maximale 1 h), premier passage par le Planificateur le 27 novembre.
+`veille.md` relit la dernière veille pour ne signaler que le nouveau. Basculée, la routine n'écrit plus dans `journal/routines/`. Décision d'Arnaud du 24 novembre : une étape `prepare`, `scripts/Get-DerniereVeille.ps1` d'AgentPO, copie dans le dossier préparé la plus récente des sorties de veille (CR iZy OS en `OK` ou `PARTIEL`, `journal/routines/veille-*.md`, `journal/sorties/product-veille/`). La routine la lit sans accès aux autres runs et sans droit d'écriture. Run de recette `20261124-143153-veille-d55c` : préparation OK en 0,6 s, la veille du 20 novembre est relue, statut `PARTIEL` pour les mêmes causes web que le 20 novembre (pages en 403, `senat.fr` hors liste), 2 min 56, 2,23 $. Tâche basculée le 24 novembre (durée maximale 1 h), premier passage par le Planificateur le 27 novembre.
 
 `rafraichissement-graphe` : run de recette `20261124-143807-rafraichissement-graphe-81c5` en OK (5 min 43, graphe publié), tâche basculée le 24 novembre, premier passage par le Planificateur le 26 novembre. Les cinq tâches de `\AgentPO\` passent toutes par `conhost.exe --headless` et `agenticos run`.
 
 Points à vérifier dans AgentPO avant de lancer :
 
 - Les arguments de `prepare` arrivent par position. `Get-JiraExtract.ps1` déclare `Profil` puis `Sortie` dans cet ordre (vérifié à la lecture, pas à l'exécution) : ne pas les inverser.
-- `audit-hygiene.md` cite le CR AgenticOS (`runs/<date>-*-audit-hygiene-*/report.md`) pour reprendre un lot, et `journal/routines/` en repli (fait le 24 novembre).
+- `audit-hygiene.md` cite le CR iZy OS (`runs/<date>-*-audit-hygiene-*/report.md`) pour reprendre un lot, et `journal/routines/` en repli (fait le 24 novembre).
 - `Stop-Panne` de `Get-JiraExtract.ps1` écrit sa cause sur la sortie d'erreur : le CR d'une panne d'extraction la garde (fait le 24 novembre).
 
 ## Étape 2 : la recette depuis le dashboard
@@ -93,9 +93,9 @@ Set-ScheduledTask -TaskPath '\AgentPO\' -TaskName 'audit-hygiene' -Action $actio
 
 Vérifier le lendemain du premier passage : la carte de l'action montre le prochain passage, le dernier résultat et aucun « lancement raté ». Un run hors `OK` t'envoie un toast Windows.
 
-### Depuis la fiche : « Reprendre sous \AgenticOS\ »
+### Depuis la fiche : « Reprendre sous \izy-os\ »
 
-Depuis le #75, le geste se fait aussi depuis la fiche de l'action (écran Actions, bloc Planification) ou en ligne de commande : `agenticos schedule reprendre <action>`. Il crée `\AgenticOS\<action>` avec le même réglage et la ligne de commande `agenticos run <action>`, la relit, puis **désactive** l'ancienne tâche de `\AgentPO\` sans la supprimer. Il ne s'applique qu'à une tâche dont le réglage est dans les quatre modèles (quotidien, jours ouvrés, hebdomadaire, toutes les N heures) et dont la commande est déjà `run <action>` ; une routine encore sous `Invoke-Routine.ps1` se bascule d'abord par les commandes ci-dessus. Pour revenir en arrière : réactiver l'ancienne tâche dans le Planificateur, désactiver ou supprimer la nouvelle depuis la fiche.
+Depuis le #75, le geste se fait aussi depuis la fiche de l'action (écran Actions, bloc Planification) ou en ligne de commande : `izy-os schedule reprendre <action>`. Il crée `\izy-os\<action>` avec le même réglage et la ligne de commande `izy-os run <action>`, la relit, puis **désactive** l'ancienne tâche de `\AgentPO\` sans la supprimer. Il ne s'applique qu'à une tâche dont le réglage est dans les quatre modèles (quotidien, jours ouvrés, hebdomadaire, toutes les N heures) et dont la commande est déjà `run <action>` ; une routine encore sous `Invoke-Routine.ps1` se bascule d'abord par les commandes ci-dessus. Pour revenir en arrière : réactiver l'ancienne tâche dans le Planificateur, désactiver ou supprimer la nouvelle depuis la fiche.
 
 ## Ce qui change par rapport à `Invoke-Routine.ps1`
 

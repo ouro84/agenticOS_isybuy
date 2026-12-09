@@ -107,7 +107,7 @@ export function continuabilityOf(view: RegistryView, meta: IndexedRun['meta']): 
   return checkContinuable(meta, { actions: view.registry.actions, host: hostname(), configDir: claudeConfigDir() });
 }
 
-/** Questions servies d'un run AgenticOS (meta.json, sinon CR) : source unique des routes de réponses et du détail. */
+/** Questions servies d'un run iZy OS (meta.json, sinon CR) : source unique des routes de réponses et du détail. */
 export function servedQuestions(index: Pick<RunIndex, 'report'>, entry: IndexedRun, meta: IndexedRun['meta']): QuestionsView | null {
   return questionsView(meta, index.report(entry.folder)?.body ?? null);
 }
@@ -567,7 +567,7 @@ export function createReading(deps: ReadingDeps): Reading {
   };
 
   /**
-   * Qualité par action (#42, ADR-0039) : l'index en mémoire (runs AgenticOS) et les marques chargées, plus, si une ligne
+   * Qualité par action (#42, ADR-0039) : l'index en mémoire (runs iZy OS) et les marques chargées, plus, si une ligne
    * d'action en a besoin, la file « À décider » de la requête. Une marque `qualite` relue est revalidée par `parseQualityMark`.
    */
   const quality = (days: 1 | 7 | 30): QualityReport => {

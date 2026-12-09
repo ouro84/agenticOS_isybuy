@@ -11,7 +11,7 @@ import { buildContinuation } from '../src/runs/continue.ts';
 import { snapshotAction } from '../src/runs/params.ts';
 
 const load = (lines: string[]) => {
-  const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-pieces-registry-'));
+  const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-pieces-registry-'));
   const file = path.join(dir, 'actions.yaml');
   writeFileSync(file, lines.join('\n') + '\n', 'utf8');
   return loadRegistry(file);

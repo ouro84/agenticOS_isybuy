@@ -1,4 +1,4 @@
-# Registre de test du runner claude (faux claude via AGENTICOS_CLAUDE).
+# Registre de test du runner claude (faux claude via IZY_OS_CLAUDE).
 actions:
   - id: agent
     label: Agent de test

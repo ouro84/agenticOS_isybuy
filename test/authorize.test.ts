@@ -1,5 +1,5 @@
-// « Autoriser et continuer » (M3 lot D, ADR-0015) : `agenticos continue <id> --allow 1,3`. Unités pures (sélection,
-// revalidation, consigne, balayage) puis CLI de bout en bout par le faux claude (AGENTICOS_CLAUDE) : jamais de claude réel.
+// « Autoriser et continuer » (M3 lot D, ADR-0015) : `izy-os continue <id> --allow 1,3`. Unités pures (sélection,
+// revalidation, consigne, balayage) puis CLI de bout en bout par le faux claude (IZY_OS_CLAUDE) : jamais de claude réel.
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -305,7 +305,7 @@ describe('buildContinuation : suite autorisée sans fiche d’agent (ADR-0023)',
 describe('sweepAuthorizedSuites et suiteBlock', () => {
   let dir: string;
   before(() => {
-    dir = mkdtempSync(path.join(tmpdir(), 'agenticos-sweep-'));
+    dir = mkdtempSync(path.join(tmpdir(), 'izy-os-sweep-'));
   });
   after(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -332,7 +332,7 @@ describe('sweepAuthorizedSuites et suiteBlock', () => {
   });
 
   it('retour à l’heure d’hiver : une suite créée dans l’heure répétée, dont l’id précède celui du parent, est vue', () => {
-    const dst = mkdtempSync(path.join(tmpdir(), 'agenticos-sweep-dst-'));
+    const dst = mkdtempSync(path.join(tmpdir(), 'izy-os-sweep-dst-'));
     try {
       // Parent à 02:30 heure d'été (00:30 UTC), suite à 02:15 heure d'hiver (01:15 UTC) le 25 octobre 2026.
       const dstParent = { id: '20261025-023000-propose-0000', actionId: 'propose', createdAt: '2026-10-25T00:30:00.000Z' };
@@ -376,14 +376,14 @@ describe('sweepAuthorizedSuites et suiteBlock', () => {
 
 describe('readRefusal', () => {
   let runs: string;
-  const previous = process.env.AGENTICOS_RUNS_DIR;
+  const previous = process.env.IZY_OS_RUNS_DIR;
   before(() => {
-    runs = mkdtempSync(path.join(tmpdir(), 'agenticos-marks-'));
-    process.env.AGENTICOS_RUNS_DIR = runs;
+    runs = mkdtempSync(path.join(tmpdir(), 'izy-os-marks-'));
+    process.env.IZY_OS_RUNS_DIR = runs;
   });
   after(() => {
-    if (previous === undefined) delete process.env.AGENTICOS_RUNS_DIR;
-    else process.env.AGENTICOS_RUNS_DIR = previous;
+    if (previous === undefined) delete process.env.IZY_OS_RUNS_DIR;
+    else process.env.IZY_OS_RUNS_DIR = previous;
     rmSync(runs, { recursive: true, force: true });
   });
   const marks = (id: string, content: string) => {
@@ -406,9 +406,9 @@ describe('readRefusal', () => {
   });
 });
 
-// --- CLI : agenticos continue --allow, avec le faux claude --------------------------------------------------------
+// --- CLI : izy-os continue --allow, avec le faux claude --------------------------------------------------------
 
-describe('agenticos continue --allow (CLI)', () => {
+describe('izy-os continue --allow (CLI)', () => {
   let scratch: string;
   let regDir: string;
   let registryFile: string;
@@ -433,7 +433,7 @@ describe('agenticos continue --allow (CLI)', () => {
   ].join('\n');
 
   before(() => {
-    scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-authorize-'));
+    scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-authorize-'));
     regDir = path.join(scratch, 'reg');
     runsDir = path.join(scratch, 'runs');
     lockDir = path.join(scratch, 'lock');
@@ -466,15 +466,15 @@ describe('agenticos continue --allow (CLI)', () => {
     if (authorizing && !hasExpect) args.push('--expect', shownFingerprint(rawArgs[1]));
     const env: NodeJS.ProcessEnv = {
       ...process.env,
-      AGENTICOS_RUNS_DIR: runsDir,
-      AGENTICOS_LOCK_DIR: lockDir,
-      AGENTICOS_CLAUDE: fakeClaude,
+      IZY_OS_RUNS_DIR: runsDir,
+      IZY_OS_LOCK_DIR: lockDir,
+      IZY_OS_CLAUDE: fakeClaude,
       CLAUDE_CONFIG_DIR: config,
       FAKE_CLAUDE_ARGS: recorded('args.json'),
       FAKE_CLAUDE_STDIN: recorded('stdin.txt'),
       ...extra,
     };
-    assert.equal(env.AGENTICOS_CLAUDE, fakeClaude, 'jamais de claude réel');
+    assert.equal(env.IZY_OS_CLAUDE, fakeClaude, 'jamais de claude réel');
     const result = spawnSync(process.execPath, [cli, ...args, '--registry', registry], {
       cwd: tmpdir(), encoding: 'utf8', env, ...(input !== undefined && { input }), timeout: 60_000,
     });
@@ -549,7 +549,7 @@ describe('agenticos continue --allow (CLI)', () => {
 
   it('sujet (ADR-0029) : la suite autorisée reprend le sujet du parent ; sujet disparu : non rattachée, avertissement, code 0', async () => {
     const subjectsDir = path.join(scratch, 'sujets');
-    const cont = { AGENTICOS_SUBJECTS_DIR: subjectsDir, FAKE_CLAUDE_SESSION_ID: SID };
+    const cont = { IZY_OS_SUBJECTS_DIR: subjectsDir, FAKE_CLAUDE_SESSION_ID: SID };
     const env = { ...cont, FAKE_CLAUDE_SCENARIO: 'a-valider' };
     for (const id of ['suivi-a', 'suivi-b']) {
       mkdirSync(path.join(subjectsDir, id), { recursive: true });
@@ -690,10 +690,10 @@ describe('agenticos continue --allow (CLI)', () => {
   });
 
   it('précision de l’utilisateur : présente (stdin ou fichier), vide acceptée, trop longue / non UTF-8 / NUL refusées', async () => {
-    // operatorName de la configuration (ADR-0026, AGENTICOS_CONFIG) : le CLI le reprend dans la consigne, élision comprise.
+    // operatorName de la configuration (ADR-0026, IZY_OS_CONFIG) : le CLI le reprend dans la consigne, élision comprise.
     const operatorConfig = path.join(scratch, 'config-operateur.yaml');
     writeFileSync(operatorConfig, 'operatorName: Arnaud\n');
-    const named = cliRun(['continue', newParent().id, '--allow', '1'], { AGENTICOS_CONFIG: operatorConfig }, 'Garde le libellé.');
+    const named = cliRun(['continue', newParent().id, '--allow', '1'], { IZY_OS_CONFIG: operatorConfig }, 'Garde le libellé.');
     assert.equal(named.code, 0, named.stderr);
     assert.ok(stdin().includes('Autorisation d’iZy OS : Arnaud a examiné les propositions'), stdin().slice(0, 400));
     assert.ok(stdin().includes('\n\nPrécision d’Arnaud :\nGarde le libellé.\n\nRappel d’iZy OS : '), stdin().slice(-200));

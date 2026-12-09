@@ -27,7 +27,7 @@ let registry: ReturnType<typeof loadRegistry>;
 const calls: LaunchRequest[] = [];
 
 const HOST = { host: '127.0.0.1:1' };
-const POST_HEADERS = { ...HOST, 'content-type': 'application/json', 'x-agenticos': '1' };
+const POST_HEADERS = { ...HOST, 'content-type': 'application/json', 'x-izy-os': '1' };
 let tick = 0;
 
 function writeSubject(id: string, lines: string[]): void {
@@ -99,7 +99,7 @@ const post = async (app: ReturnType<typeof makeApp>, body: unknown) => {
 };
 
 before(() => {
-  root = mkdtempSync(path.join(tmpdir(), 'agenticos-subjects-server-'));
+  root = mkdtempSync(path.join(tmpdir(), 'izy-os-subjects-server-'));
   subjectsDir = path.join(root, 'sujets');
   mkdirSync(subjectsDir);
   registryFile = path.join(root, 'actions.yaml');

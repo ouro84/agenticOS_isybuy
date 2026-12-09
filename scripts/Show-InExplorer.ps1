@@ -4,14 +4,14 @@ Affiche un fichier dans l'explorateur Windows, fichier selectionne (#40, panneau
 
 .DESCRIPTION
 Script fixe et versionne, lance par src/server/open.ts en process detache. Il ne recoit rien en argument : le chemin
-vient de la variable d'environnement AGENTICOS_REVEAL_PATH, parce que le nom d'un fichier produit vient d'un meta.json
+vient de la variable d'environnement IZY_OS_REVEAL_PATH, parce que le nom d'un fichier produit vient d'un meta.json
 relu, donnee non fiable (ADR-0015). Le serveur a deja borne le chemin au dossier de l'action du registre ; le script
 revalide quand meme comme Open-File.ps1 : chemin absolu local, pas de flux de donnees alterne, extension de la meme
 liste blanche, fichier ordinaire. Fins de motif en \z (un dollar laisserait passer un saut de ligne final). Rien
 d'executable ne se selectionne : une extension executable (.ps1, .exe) est refusee.
 
 Mode dossier (#76, ADR-0044) : un chemin qui finit par \pj n'est affiche que s'il a exactement la forme
-<racine>\<id>\pj, la racine des sujets venant de AGENTICOS_REVEAL_ROOT (posee par le serveur depuis sa configuration),
+<racine>\<id>\pj, la racine des sujets venant de IZY_OS_REVEAL_ROOT (posee par le serveur depuis sa configuration),
 l'id respectant le motif des sujets, sans '..'. Le dossier pj et le dossier du sujet ne doivent etre ni une jonction ni un
 lien symbolique : le test porte sur LinkType, pas sur l'attribut de point d'analyse que portent aussi les dossiers OneDrive
 Files On-Demand.
@@ -28,9 +28,9 @@ $ErrorActionPreference = 'Stop'
 
 $localPath = '\A[A-Za-z]:\\[^\x00-\x1f<>"|?*]+\z'
 
-$path = $env:AGENTICOS_REVEAL_PATH
+$path = $env:IZY_OS_REVEAL_PATH
 if ([string]::IsNullOrEmpty($path) -or $path.Length -gt 1000) {
-    [Console]::Error.WriteLine('AGENTICOS_REVEAL_PATH absent ou trop long')
+    [Console]::Error.WriteLine('IZY_OS_REVEAL_PATH absent ou trop long')
     exit 2
 }
 if ($path -notmatch $localPath) {
@@ -43,7 +43,7 @@ if ($path.IndexOf(':', 2) -ne -1) {
 }
 # Mode dossier (#76, ADR-0044) : seul <racine des sujets>\<id>\pj, vrai dossier (ni lien ni jonction), est affiche.
 if ($path -match '(?i)\\pj\z') {
-    $root = $env:AGENTICOS_REVEAL_ROOT
+    $root = $env:IZY_OS_REVEAL_ROOT
     if ([string]::IsNullOrEmpty($root) -or $root.Length -gt 1000 -or $root -notmatch $localPath -or $root.IndexOf(':', 2) -ne -1) {
         [Console]::Error.WriteLine('dossier refuse : racine des sujets absente ou illisible')
         exit 2

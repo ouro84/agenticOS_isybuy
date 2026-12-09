@@ -12,7 +12,7 @@ import { renderTemplate } from '../src/runs/declenche.ts';
 import { snapshotAction } from '../src/runs/params.ts';
 
 const load = (lines: string[]) => {
-  const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-declenche-'));
+  const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-declenche-'));
   const file = path.join(dir, 'actions.yaml');
   writeFileSync(file, lines.join('\n') + '\n', 'utf8');
   return loadRegistry(file);

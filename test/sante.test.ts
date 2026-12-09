@@ -26,14 +26,14 @@ import {
 const BOOT_RUN = '20200101-000000-avant-boot-0000';
 const OK_RUN = '20261014-100000-essai-a1b2';
 const registry = path.join(import.meta.dirname, 'fixtures', 'registry', 'serve', 'actions.yaml');
-const WRITE = { 'X-AgenticOS': '1' };
+const WRITE = { 'X-Izy-Os': '1' };
 
 const roots: string[] = [];
 let fixture: RunsFixture;
 let index: RunIndex | null = null;
 
 before(() => {
-  for (const [name, prefix] of [['AGENTICOS_STATE_DIR', 'agenticos-sante-state-'], ['AGENTICOS_LOCK_DIR', 'agenticos-sante-lock-']] as const) {
+  for (const [name, prefix] of [['IZY_OS_STATE_DIR', 'izy-os-sante-state-'], ['IZY_OS_LOCK_DIR', 'izy-os-sante-lock-']] as const) {
     const dir = mkdtempSync(path.join(tmpdir(), prefix));
     roots.push(dir);
     process.env[name] = dir;
@@ -377,7 +377,7 @@ describe('bandeau (web) — sources, réparations, serveur injoignable', () => {
     assert.equal(bannerErrors(read, '2026-11-24T10:00:00.000Z').length, 1);
     assert.equal(down.id, SERVER_UNREACHABLE_ID);
     assert.equal(down.fix, SERVER_TASK_FIX);
-    assert.equal(SERVER_TASK_FIX, String.raw`Start-ScheduledTask -TaskPath '\AgenticOS\' -TaskName serveur`);
+    assert.equal(SERVER_TASK_FIX, String.raw`Start-ScheduledTask -TaskPath '\izy-os\' -TaskName serveur`);
     assert.equal(down.at, '2026-11-24T10:00:00.000Z');
     assert.equal(fixIsCommand(down), true);
     assert.doesNotMatch(healthMessage(down), /Pour réparer/);

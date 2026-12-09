@@ -1,4 +1,4 @@
-// Marquage d'une étape d'un sujet (ADR-0032, § « La commande `agenticos sujet marquer` ») : seul écrivain de
+// Marquage d'une étape d'un sujet (ADR-0032, § « La commande `izy-os sujet marquer` ») : seul écrivain de
 // `<subjectsDir>/<id>/etapes.json` (ADR-0010). Les contrôles se font dans l'ordre de l'ADR ; rien n'est écrit au
 // premier refus. La section critique (relecture, modification, écriture atomique) tient le verrou nommé `subjects`.
 

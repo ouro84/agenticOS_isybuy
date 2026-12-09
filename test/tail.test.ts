@@ -11,7 +11,7 @@ let dir: string;
 let counter = 0;
 
 before(() => {
-  dir = mkdtempSync(path.join(tmpdir(), 'agenticos-tail-'));
+  dir = mkdtempSync(path.join(tmpdir(), 'izy-os-tail-'));
 });
 
 after(() => {

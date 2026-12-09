@@ -18,7 +18,7 @@ const CONSENT_OK: ConsentRead = { state: 'ok', file: { version: 1, decisions: []
 const SYSTEM_ROOT = 'C:\\Windows';
 
 function provider(name: string, state: ProviderStatus['state'], dir = `C:\\izy\\${name}`, reason?: string): ProviderStatus {
-  return { name, dir, manifest: `${dir}\\.agenticos\\actions.yaml`, source: 'decouvert', state, actions: [], ...(reason && { reason }) };
+  return { name, dir, manifest: `${dir}\\.izy-os\\actions.yaml`, source: 'decouvert', state, actions: [], ...(reason && { reason }) };
 }
 
 function config(issues: LoadedConfig['issues'] = []): LoadedConfig {
@@ -27,14 +27,14 @@ function config(issues: LoadedConfig['issues'] = []): LoadedConfig {
 
 const HEALTH_OK: HealthReading = { claude: { found: true, via: 'natif' }, errors: [], startedAt: '2026-12-09T08:00:00.000Z' };
 
-function task(name: string, args: string, folder = '\\AgenticOS\\'): ScheduledTask {
+function task(name: string, args: string, folder = '\\izy-os\\'): ScheduledTask {
   return {
     folder, name, state: 'Ready', nextRunAt: null, lastRunAt: null, lastResult: 0, triggers: [],
     actions: [{ execute: `${SYSTEM_ROOT}\\System32\\conhost.exe`, arguments: args }],
   };
 }
 
-const runArgs = (id: string, node = 'C:\\Program Files\\nodejs\\node.exe', cli = 'C:\\izy\\AgenticOS\\src\\cli.ts') =>
+const runArgs = (id: string, node = 'C:\\Program Files\\nodejs\\node.exe', cli = 'C:\\izy\\izy-os\\src\\cli.ts') =>
   `--headless "${node}" "${cli}" run ${id}`;
 
 describe('psQuote', () => {
@@ -72,10 +72,10 @@ describe('buildControl', () => {
 
 describe('providerControls', () => {
   it('en attente : commande du CLI, dossier entre apostrophes', () => {
-    const controls = providerControls([provider('AgentPO', 'en-attente', 'C:\\izy\\l\'AgentPO')], CONSENT_OK, 'C:\\izy\\AgenticOS\\src\\cli.ts');
+    const controls = providerControls([provider('AgentPO', 'en-attente', 'C:\\izy\\l\'AgentPO')], CONSENT_OK, 'C:\\izy\\izy-os\\src\\cli.ts');
     const control = controls.find((entry) => entry.id === 'fournisseur:AgentPO')!;
     assert.deepEqual([control.etat, control.gravite, control.correction?.code, control.correction?.mode], ['ecart', 'facultatif', 'accepter-fournisseur', 'commande']);
-    assert.equal(control.correction?.commande, 'node \'C:\\izy\\AgenticOS\\src\\cli.ts\' fournisseur accepter --dossier \'C:\\izy\\l\'\'AgentPO\'');
+    assert.equal(control.correction?.commande, 'node \'C:\\izy\\izy-os\\src\\cli.ts\' fournisseur accepter --dossier \'C:\\izy\\l\'\'AgentPO\'');
     assert.equal(controls[0]!.etat, 'avertissement', 'aucun fournisseur chargé');
   });
 
@@ -141,7 +141,7 @@ describe('tasksControl', () => {
 
 describe('serverControl', () => {
   it('serveur muet : démarrer la tâche du dossier configuré', () => {
-    assert.equal(serverControl(HEALTH_OK, 4680, '\\AgenticOS\\').etat, 'ok');
+    assert.equal(serverControl(HEALTH_OK, 4680, '\\izy-os\\').etat, 'ok');
     const control = serverControl(null, 4700, '\\iZy\\');
     assert.equal(control.etat, 'ecart');
     assert.equal(control.correction?.commande, 'Start-ScheduledTask -TaskPath \'\\iZy\\\' -TaskName \'serveur\'');
@@ -223,7 +223,7 @@ describe('diagnose', () => {
       providers: [provider('AgentPO', 'charge', 'C:\\izy\\AgentPO'), provider('Autre', 'en-attente')],
     };
     return {
-      root: 'C:\\izy\\AgenticOS', appDesktop: false, virtualClaude: false,
+      root: 'C:\\izy\\iZy OS', appDesktop: false, virtualClaude: false,
       env: { CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat01-tres-secret' }, config: config(),
       registry: () => registry, consent: () => CONSENT_OK, dashboard: () => 'ok',
       tasks: async () => { throw new Error('Planificateur indisponible'); },
@@ -237,7 +237,7 @@ describe('diagnose', () => {
   it('ordre, contexte, ids uniques, aucun secret', async () => {
     const result = await diagnose(deps());
     assert.equal(result.format, 1);
-    assert.deepEqual(result.contexte, { port: 4680, scheduleFolder: '\\AgenticOS\\', fournisseurs: [{ nom: 'AgentPO', dossier: 'C:\\izy\\AgentPO' }] });
+    assert.deepEqual(result.contexte, { port: 4680, scheduleFolder: '\\izy-os\\', fournisseurs: [{ nom: 'AgentPO', dossier: 'C:\\izy\\AgentPO' }] });
     assert.deepEqual(result.controles.map((control) => control.id), [
       'config', 'build', 'fournisseurs', 'fournisseur:AgentPO', 'fournisseur:Autre', 'valeurs-poste', 'registre', 'taches',
       'serveur', 'claude', 'login',

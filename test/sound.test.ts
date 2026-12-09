@@ -302,7 +302,7 @@ describe('quand le son joue', () => {
     assert.equal(h.ctx.oscillators.length, 0, 'pas avant la fenêtre');
     assert.equal(h.pending(), 1);
     await h.elapse();
-    assert.deepEqual(h.claims, ['agenticos:son:run-9']);
+    assert.deepEqual(h.claims, ['izy-os:son:run-9']);
     assert.deepEqual(notesPlayed(h.ctx), [MI5, DO5]);
     assert.equal(COALESCE_MS, 1500);
   });
@@ -317,7 +317,7 @@ describe('quand le son joue', () => {
     h.engine.notifyFinished('OK', 'd');
     assert.equal(h.pending(), 1, 'une seule fenêtre');
     await h.elapse();
-    assert.deepEqual(h.claims, ['agenticos:son:c'], 'à gravité égale, l’id le plus petit');
+    assert.deepEqual(h.claims, ['izy-os:son:c'], 'à gravité égale, l’id le plus petit');
     assert.deepEqual(notesPlayed(h.ctx), [MI5, DO5]);
   });
 
@@ -356,7 +356,7 @@ describe('quand le son joue', () => {
     h.engine.unlock();
     h.engine.notifyFinished('OK', 'a');
     await h.elapse();
-    assert.deepEqual(h.claims, ['agenticos:son:a']);
+    assert.deepEqual(h.claims, ['izy-os:son:a']);
     assert.equal(h.ctx.oscillators.length, 0);
   });
 

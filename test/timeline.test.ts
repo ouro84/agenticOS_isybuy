@@ -11,7 +11,7 @@ import type { StepMark } from '../src/subjects/marks.ts';
 import { subjectTimeline } from '../src/subjects/timeline.ts';
 import type { Timeline, TimelineRun, TimelineSend } from '../src/subjects/timeline.ts';
 
-// --- fixture du parcours AgentPO réel (recopié de .agenticos/actions.yaml, bloc `parcours`) ---------------------
+// --- fixture du parcours AgentPO réel (recopié de .izy-os/actions.yaml, bloc `parcours`) ---------------------
 
 const AGENTPO_ACTIONS = `actions:
   - { id: product-spec, label: Spécification, runner: script, command: ok.ps1, params: [{ name: besoin, required: true }] }
@@ -50,7 +50,7 @@ parcours:
 let root: string;
 let agentpo: { journey: Journey; actions: Action[] };
 before(() => {
-  root = mkdtempSync(path.join(tmpdir(), 'agenticos-timeline-'));
+  root = mkdtempSync(path.join(tmpdir(), 'izy-os-timeline-'));
   writeFileSync(path.join(root, 'ok.ps1'), 'exit 0', 'utf8');
   writeFileSync(path.join(root, 'actions.yaml'), AGENTPO_ACTIONS, 'utf8');
   const registry = loadRegistry(path.join(root, 'actions.yaml'));

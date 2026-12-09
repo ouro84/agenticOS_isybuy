@@ -1,5 +1,5 @@
 // Accord des fournisseurs côté serveur (#11, lot 5) : GET /api/actions rend `providers`, POST /api/providers lance
-// `agenticos fournisseur` avec le dossier de l'instantané, santé `fournisseurs`, évènement SSE `providers`.
+// `izy-os fournisseur` avec le dossier de l'instantané, santé `fournisseurs`, évènement SSE `providers`.
 
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -17,7 +17,7 @@ import { FEDERATION_PREFIX } from '../src/federation/command.ts';
 import type { ProviderStatus } from '../src/contract/providers.ts';
 
 const HOST = { host: '127.0.0.1:1' };
-const POST_HEADERS = { ...HOST, 'content-type': 'application/json', 'x-agenticos': '1' };
+const POST_HEADERS = { ...HOST, 'content-type': 'application/json', 'x-izy-os': '1' };
 
 describe('contrat du lancement `fournisseur`', () => {
   it('PROVIDER_REFUSAL est le préfixe du CLI', () => assert.equal(PROVIDER_REFUSAL, FEDERATION_PREFIX));
@@ -42,15 +42,15 @@ describe('routes /api/providers', () => {
   let savedState: string | undefined;
 
   before(() => {
-    root = mkdtempSync(path.join(tmpdir(), 'agenticos-federation-route-'));
+    root = mkdtempSync(path.join(tmpdir(), 'izy-os-federation-route-'));
     registryFile = path.join(root, 'actions.yaml');
     writeFileSync(registryFile, 'provider: Test\nactions: []\n', 'utf8');
     providerDir = path.join(root, 'Prov', 'Dir');
-    savedState = process.env.AGENTICOS_STATE_DIR;
-    process.env.AGENTICOS_STATE_DIR = root;
+    savedState = process.env.IZY_OS_STATE_DIR;
+    process.env.IZY_OS_STATE_DIR = root;
   });
   after(() => {
-    if (savedState === undefined) delete process.env.AGENTICOS_STATE_DIR; else process.env.AGENTICOS_STATE_DIR = savedState;
+    if (savedState === undefined) delete process.env.IZY_OS_STATE_DIR; else process.env.IZY_OS_STATE_DIR = savedState;
     rmSync(root, { recursive: true, force: true });
   });
   beforeEach(() => {
@@ -60,7 +60,7 @@ describe('routes /api/providers', () => {
   });
 
   const provider = (over: Partial<ProviderStatus> = {}): ProviderStatus => ({
-    name: 'p', dir: providerDir, manifest: path.join(providerDir, '.agenticos', 'actions.yaml'), source: 'decouvert', state: 'en-attente', actions: [], ...over,
+    name: 'p', dir: providerDir, manifest: path.join(providerDir, '.izy-os', 'actions.yaml'), source: 'decouvert', state: 'en-attente', actions: [], ...over,
   });
   const makeApp = (providers: ProviderStatus[] = [provider()], events?: unknown) => {
     const base = staticRegistry({ actions: [], journeys: [] })();

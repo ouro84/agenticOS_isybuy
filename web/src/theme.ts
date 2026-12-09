@@ -2,7 +2,7 @@
 //
 // Par défaut la page suit le système (`prefers-color-scheme`). Le bouton de la barre haute et la palette forcent
 // l'autre thème ; la palette permet aussi de revenir au système. Le choix est gardé dans `localStorage`
-// (`agenticos:theme`, valeur `light` ou `dark`), lu défensivement comme `prefs.ts` : stockage absent ou bloqué,
+// (`izy-os:theme`, valeur `light` ou `dark`), lu défensivement comme `prefs.ts` : stockage absent ou bloqué,
 // la page suit le système et le choix tient pour la session.
 //
 // Deux attributs sur <html> :
@@ -18,7 +18,7 @@ export type Scheme = 'light' | 'dark';
 /** `null` : suivre le système. */
 export type ThemeChoice = Scheme | null;
 
-export const THEME_KEY = 'agenticos:theme';
+export const THEME_KEY = 'izy-os:theme';
 
 const DARK_QUERY = '(prefers-color-scheme: dark)';
 const listeners = new Set<() => void>();

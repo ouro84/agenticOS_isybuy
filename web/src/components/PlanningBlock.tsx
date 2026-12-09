@@ -1,7 +1,7 @@
 // Bloc « Planification » de la fiche d'une action (#75, ADR-0051), sous « Autonomie » et avant « Paramètres » : il règle
 // la tâche du Planificateur, pas le run qu'on lance. Quatre modèles de fréquence, aperçu calculé ici, paramètres
 // facultatifs à motif, activer / désactiver, suppression à deux clics, reprise d'une tâche héritée. Toute écriture passe
-// par le serveur, qui lance `agenticos schedule` puis relit le Planificateur : le bloc n'affiche que ce qu'il rend.
+// par le serveur, qui lance `izy-os schedule` puis relit le Planificateur : le bloc n'affiche que ce qu'il rend.
 // Maquette validée : docs/design/planifier-75/maquette.html.
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';

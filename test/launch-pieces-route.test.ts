@@ -24,7 +24,7 @@ let registry: ReturnType<typeof loadRegistry>;
 const calls: LaunchRequest[] = [];
 
 const HOST = { host: '127.0.0.1:1' };
-const POST_HEADERS = { ...HOST, 'content-type': 'application/json', 'x-agenticos': '1' };
+const POST_HEADERS = { ...HOST, 'content-type': 'application/json', 'x-izy-os': '1' };
 
 function makeApp() {
   const index = { list: () => [], get: () => undefined, report: () => null, errors: () => [], epoch: 1, startedAt: 0 } as unknown as IndexReader;
@@ -42,7 +42,7 @@ const post = async (body: unknown) => {
 };
 
 before(() => {
-  root = mkdtempSync(path.join(tmpdir(), 'agenticos-launch-pieces-'));
+  root = mkdtempSync(path.join(tmpdir(), 'izy-os-launch-pieces-'));
   subjectsDir = path.join(root, 'sujets');
   mkdirSync(path.join(subjectsDir, 's1'), { recursive: true });
   writeFileSync(path.join(subjectsDir, 's1', 'sujet.yaml'), 'titre: Sujet un\nparcours: produit\nstatut: actif\ncreatedAt: 2026-11-24T10:00:00.000Z\n');

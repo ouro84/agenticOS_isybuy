@@ -181,14 +181,14 @@ describe('lecture du cache', () => {
 
 describe('todo.json réel sur disque', () => {
   let runsDir: string;
-  const saved = process.env.AGENTICOS_RUNS_DIR;
+  const saved = process.env.IZY_OS_RUNS_DIR;
   before(() => {
-    runsDir = mkdtempSync(path.join(tmpdir(), 'agenticos-todo-runs-'));
-    process.env.AGENTICOS_RUNS_DIR = runsDir;
+    runsDir = mkdtempSync(path.join(tmpdir(), 'izy-os-todo-runs-'));
+    process.env.IZY_OS_RUNS_DIR = runsDir;
   });
   after(() => {
-    if (saved === undefined) delete process.env.AGENTICOS_RUNS_DIR;
-    else process.env.AGENTICOS_RUNS_DIR = saved;
+    if (saved === undefined) delete process.env.IZY_OS_RUNS_DIR;
+    else process.env.IZY_OS_RUNS_DIR = saved;
     rmSync(runsDir, { recursive: true, force: true });
   });
 
@@ -239,9 +239,9 @@ describe('démarrage', () => {
     assert.equal(h.launches.length, 0);
   });
 
-  it('tâche sans action du même nom (\\AgenticOS\\serveur, toujours en cours) : ignorée, la lecture part tout de suite', async () => {
+  it('tâche sans action du même nom (\\izy-os\\serveur, toujours en cours) : ignorée, la lecture part tout de suite', async () => {
     const h = new Harness();
-    h.snapshot = { ...h.snapshot, tasks: [task({ folder: '\\AgenticOS\\', name: 'serveur', state: 'Running' }) as never] };
+    h.snapshot = { ...h.snapshot, tasks: [task({ folder: '\\izy-os\\', name: 'serveur', state: 'Running' }) as never] };
     await h.service().startupRefresh();
     assert.equal(h.timers.length, 0);
     assert.equal(h.launches.length, 1);
@@ -449,7 +449,7 @@ describe('suivre', () => {
 
 describe('routes /api/todo', () => {
   const HOST = { host: '127.0.0.1:1' };
-  const POST = { ...HOST, 'content-type': 'application/json', 'x-agenticos': '1' };
+  const POST = { ...HOST, 'content-type': 'application/json', 'x-izy-os': '1' };
 
   function makeApp(h: Harness, withTodo = true) {
     const index = { list: () => h.runs, get: () => undefined, report: () => null, errors: () => [], epoch: 1, startedAt: 0 } as unknown as IndexReader;
@@ -477,7 +477,7 @@ describe('routes /api/todo', () => {
     assert.equal(view.items[0].subjectId, null);
   });
 
-  it('POST /refresh : 202 puis 200 ; garde Host/Origin : 403 sans en-tête X-AgenticOS', async () => {
+  it('POST /refresh : 202 puis 200 ; garde Host/Origin : 403 sans en-tête X-Izy-Os', async () => {
     const h = new Harness();
     const app = makeApp(h);
     const first = await app.request('/api/todo/refresh', { method: 'POST', headers: POST });
@@ -495,7 +495,7 @@ describe('routes /api/todo', () => {
     h.files.set('run-1', fileOf([item('Facturation', NOTION_A)]));
     const app = makeApp(h);
     const follow = (body: unknown, headers: Record<string, string> = POST) => app.request('/api/todo/follow', { method: 'POST', headers, body: typeof body === 'string' ? body : JSON.stringify(body) });
-    assert.equal((await follow({ url: NOTION_A }, { ...HOST, 'x-agenticos': '1' })).status, 415);
+    assert.equal((await follow({ url: NOTION_A }, { ...HOST, 'x-izy-os': '1' })).status, 415);
     assert.equal((await follow('pas du json')).status, 400);
     assert.equal((await follow([NOTION_A])).status, 400);
     assert.equal((await follow({})).status, 400);
@@ -515,19 +515,19 @@ describe('routes /api/todo', () => {
 
 describe('vrai CLI : un titre en `-` reste une valeur', () => {
   const registryFile = path.join(import.meta.dirname, 'fixtures', 'registry', 'parcours', 'actions.yaml');
-  const saved = { config: process.env.AGENTICOS_CONFIG, subjects: process.env.AGENTICOS_SUBJECTS_DIR };
+  const saved = { config: process.env.IZY_OS_CONFIG, subjects: process.env.IZY_OS_SUBJECTS_DIR };
   let scratch: string;
   let subjectsDir: string;
 
   before(() => {
-    scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-todo-cli-'));
+    scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-todo-cli-'));
     subjectsDir = path.join(scratch, 'sujets');
     writeFileSync(path.join(scratch, 'config.yaml'), '');
-    process.env.AGENTICOS_CONFIG = path.join(scratch, 'config.yaml');
-    process.env.AGENTICOS_SUBJECTS_DIR = subjectsDir;
+    process.env.IZY_OS_CONFIG = path.join(scratch, 'config.yaml');
+    process.env.IZY_OS_SUBJECTS_DIR = subjectsDir;
   });
   after(() => {
-    for (const [name, value] of [['AGENTICOS_CONFIG', saved.config], ['AGENTICOS_SUBJECTS_DIR', saved.subjects]] as const) {
+    for (const [name, value] of [['IZY_OS_CONFIG', saved.config], ['IZY_OS_SUBJECTS_DIR', saved.subjects]] as const) {
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
     }
@@ -704,14 +704,14 @@ describe('cache : stat d’abord, purge des runs disparus', () => {
 
   describe('readTodoFile réel', () => {
     let runsDir: string;
-    const saved = process.env.AGENTICOS_RUNS_DIR;
+    const saved = process.env.IZY_OS_RUNS_DIR;
     before(() => {
-      runsDir = mkdtempSync(path.join(tmpdir(), 'agenticos-todo-stat-'));
-      process.env.AGENTICOS_RUNS_DIR = runsDir;
+      runsDir = mkdtempSync(path.join(tmpdir(), 'izy-os-todo-stat-'));
+      process.env.IZY_OS_RUNS_DIR = runsDir;
     });
     after(() => {
-      if (saved === undefined) delete process.env.AGENTICOS_RUNS_DIR;
-      else process.env.AGENTICOS_RUNS_DIR = saved;
+      if (saved === undefined) delete process.env.IZY_OS_RUNS_DIR;
+      else process.env.IZY_OS_RUNS_DIR = saved;
       rmSync(runsDir, { recursive: true, force: true });
     });
 
@@ -764,7 +764,7 @@ describe('plafond de lancements partagé', () => {
       index, marks, search: new SearchIndex(), distDir: tmpdir(), getPort: () => 1,
       registry: { actions: h.actions as never, journeys: h.journeys as never }, registryFile: 'actions.yaml', launch, gate, todo: service,
     });
-    const headers = { host: '127.0.0.1:1', 'content-type': 'application/json', 'x-agenticos': '1' };
+    const headers = { host: '127.0.0.1:1', 'content-type': 'application/json', 'x-izy-os': '1' };
     const pending = service.refresh();
     const res = await app.request('/api/runs', { method: 'POST', headers, body: JSON.stringify({ actionId: 'autre', params: {} }) });
     assert.equal(res.status, 429);
@@ -848,19 +848,19 @@ describe('suivre : slug de repli, verrou par page, tables de recherche', () => {
 
 describe('vrai CLI : titres nettoyés et slug de repli', () => {
   const registryFile = path.join(import.meta.dirname, 'fixtures', 'registry', 'parcours', 'actions.yaml');
-  const saved = { config: process.env.AGENTICOS_CONFIG, subjects: process.env.AGENTICOS_SUBJECTS_DIR };
+  const saved = { config: process.env.IZY_OS_CONFIG, subjects: process.env.IZY_OS_SUBJECTS_DIR };
   let scratch: string;
   let subjectsDir: string;
 
   before(() => {
-    scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-todo-cli2-'));
+    scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-todo-cli2-'));
     subjectsDir = path.join(scratch, 'sujets');
     writeFileSync(path.join(scratch, 'config.yaml'), '');
-    process.env.AGENTICOS_CONFIG = path.join(scratch, 'config.yaml');
-    process.env.AGENTICOS_SUBJECTS_DIR = subjectsDir;
+    process.env.IZY_OS_CONFIG = path.join(scratch, 'config.yaml');
+    process.env.IZY_OS_SUBJECTS_DIR = subjectsDir;
   });
   after(() => {
-    for (const [name, value] of [['AGENTICOS_CONFIG', saved.config], ['AGENTICOS_SUBJECTS_DIR', saved.subjects]] as const) {
+    for (const [name, value] of [['IZY_OS_CONFIG', saved.config], ['IZY_OS_SUBJECTS_DIR', saved.subjects]] as const) {
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
     }

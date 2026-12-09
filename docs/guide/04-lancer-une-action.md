@@ -6,9 +6,9 @@ Le bouton **Lancer** est toujours plein, même quand « Avant de lancer » signa
 
 Les **Options**, repliées, disent dans leur ligne ce qu'elles tiennent : modèle, autonomie, planification (ou routine cloud), qualité sur 30 jours, identifiant. Ouvertes, elles donnent dans cet ordre la rangée **Modèle**, le bloc Autonomie, le bloc Planification (voir « Planifier une action ») ou la routine cloud, le bloc Qualité de l'action (voir « Voir la qualité de mes agents »), puis l'identifiant de l'action en chasse fixe, son fournisseur et sa fiche d'agent.
 
-Pour une action claude, la rangée **Modèle** est préréglée sur le défaut de l'action, marqué « défaut » : le `model:` du manifeste, « Fiche d'agent » quand l'action tourne sous une fiche, sinon le modèle par défaut de la configuration (`defaultModel`, Sonnet sans réglage), ou « Claude Code » avec `defaultModel: inherit`. Haiku, Sonnet ou Opus s'y choisissent pour ce run seulement : Rejouer et les suites (Continuer, Autoriser et continuer) gardent ce choix, les runs planifiés gardent le défaut. Laisser le défaut n'envoie aucun choix. En ligne de commande : `agenticos run <action> --modele opus`.
+Pour une action claude, la rangée **Modèle** est préréglée sur le défaut de l'action, marqué « défaut » : le `model:` du manifeste, « Fiche d'agent » quand l'action tourne sous une fiche, sinon le modèle par défaut de la configuration (`defaultModel`, Sonnet sans réglage), ou « Claude Code » avec `defaultModel: inherit`. Haiku, Sonnet ou Opus s'y choisissent pour ce run seulement : Rejouer et les suites (Continuer, Autoriser et continuer) gardent ce choix, les runs planifiés gardent le défaut. Laisser le défaut n'envoie aucun choix. En ligne de commande : `izy-os run <action> --modele opus`.
 
-Pour une action qui déclare `contexte_sujet`, quand j'ai choisi un sujet, le bloc **Pièces jointes à transmettre** apparaît replié, en une ligne qui résume la sélection (« Aucune cochée sur 10 », ou « 2 cochées sur 10 : cahier.pdf, verbatims.csv ») ; « Choisir » le déplie. Il liste alors les liens puis les fichiers du sujet, chacun avec sa case, dans une liste de huit lignes environ qui défile. **Aucune case n'est cochée au départ** : rien ne part tant que je n'ai pas coché. Dès huit pièces, un champ filtre la liste par nom ou adresse (sans casse ni accents, Échap l'efface) ; les pièces cochées restent visibles, et « Tout cocher » devient « Cocher les affichées ». « Tout décocher » vide la sélection, et changer de sujet aussi. Depuis la frise d'un sujet qui a des pièces, « Lancer… » ouvre ce formulaire au lieu de lancer directement. Un sujet sans pièce le dit, avec un lien vers sa fiche. Le bloc n'existe pas pour une action sans `contexte_sujet`, ni sans sujet choisi. Si les pièces du sujet ne se lisent pas, le bloc le dit et le run part sans pièce. Au lancement, la requête ne porte la liste des pièces que si au moins une case est cochée. Rejouer reprend les pièces du run d'origine, et le formulaire ouvert depuis un run rejoué les coche d'avance : je peux les changer. Une pièce qui n'existe plus est signalée sous la liste, et pas cochée. Continuer et Autoriser et continuer reprennent les pièces du run d'origine. En ligne de commande : `agenticos run <action> --sujet <id> --piece=pj:<nom> --piece=lien:<url>`, option répétable, valeur collée.
+Pour une action qui déclare `contexte_sujet`, quand j'ai choisi un sujet, le bloc **Pièces jointes à transmettre** apparaît replié, en une ligne qui résume la sélection (« Aucune cochée sur 10 », ou « 2 cochées sur 10 : cahier.pdf, verbatims.csv ») ; « Choisir » le déplie. Il liste alors les liens puis les fichiers du sujet, chacun avec sa case, dans une liste de huit lignes environ qui défile. **Aucune case n'est cochée au départ** : rien ne part tant que je n'ai pas coché. Dès huit pièces, un champ filtre la liste par nom ou adresse (sans casse ni accents, Échap l'efface) ; les pièces cochées restent visibles, et « Tout cocher » devient « Cocher les affichées ». « Tout décocher » vide la sélection, et changer de sujet aussi. Depuis la frise d'un sujet qui a des pièces, « Lancer… » ouvre ce formulaire au lieu de lancer directement. Un sujet sans pièce le dit, avec un lien vers sa fiche. Le bloc n'existe pas pour une action sans `contexte_sujet`, ni sans sujet choisi. Si les pièces du sujet ne se lisent pas, le bloc le dit et le run part sans pièce. Au lancement, la requête ne porte la liste des pièces que si au moins une case est cochée. Rejouer reprend les pièces du run d'origine, et le formulaire ouvert depuis un run rejoué les coche d'avance : je peux les changer. Une pièce qui n'existe plus est signalée sous la liste, et pas cochée. Continuer et Autoriser et continuer reprennent les pièces du run d'origine. En ligne de commande : `izy-os run <action> --sujet <id> --piece=pj:<nom> --piece=lien:<url>`, option répétable, valeur collée.
 
 **Avant de lancer** (l'ancien pré-vol) relit la saisie à chaque frappe et ne montre que ce qui mérite attention ; quand tout va bien, la section n'apparaît pas. Il signale : un paramètre obligatoire vide, une valeur hors de son motif, un doublon (un run de l'action déjà en cours ou en file, un passage planifié dans moins de 2 h, ou, pour une action sans paramètre, un run de moins de 2 h), aucun créneau libre (« le run attendra en file ») et un passage planifié manqué (code du Planificateur, aucun run n'a suivi). Il informe sans bloquer : c'est le serveur qui refuse un doublon ou une valeur invalide.
 
@@ -19,16 +19,16 @@ Dans le groupe « Lancer », la description de l'action (si elle en a une) rempl
 Par la ligne de commande :
 
 ```powershell
-agenticos actions [--json]
-agenticos run <action> [--<param> <valeur>]... [--sujet <id>] [--piece=<pj:nom|lien:url>]... [--declencheur <source> --evenement <cle>] [--detach]
-agenticos continue <id> [--prompt-file <chemin>] [--detach]
-agenticos show <id>
-agenticos stop <id>
-agenticos serve [--port N]
-agenticos sujet new --titre <texte> --parcours <id> [--notion <URL>] [--jira <CLE>]... [--document <[titre|]URL>]... [--id <slug>]
-agenticos sujet list [--json]
-agenticos sujet marquer [--annuler] <id> <etape> [fait|sans-objet]
-agenticos sujet lier --notion <URL> <id>
+izy-os actions [--json]
+izy-os run <action> [--<param> <valeur>]... [--sujet <id>] [--piece=<pj:nom|lien:url>]... [--declencheur <source> --evenement <cle>] [--detach]
+izy-os continue <id> [--prompt-file <chemin>] [--detach]
+izy-os show <id>
+izy-os stop <id>
+izy-os serve [--port N]
+izy-os sujet new --titre <texte> --parcours <id> [--notion <URL>] [--jira <CLE>]... [--document <[titre|]URL>]... [--id <slug>]
+izy-os sujet list [--json]
+izy-os sujet marquer [--annuler] <id> <etape> [fait|sans-objet]
+izy-os sujet lier --notion <URL> <id>
 ```
 
 `run` attend la fin du run, sauf avec `--detach`. Un chemin relatif se résout depuis le dossier courant. `show` affiche `meta.json` puis le CR. Chaque commande accepte `--registry <fichier>` pour pointer un autre registre.

@@ -123,7 +123,7 @@ export class MarksStore {
     return [...this.errorMap.entries()].map(([id, error]) => ({ id, ...error }));
   }
 
-  // --- runs AgenticOS ---
+  // --- runs iZy OS ---
 
   /**
    * POST (read = true) ou DELETE (read = false) sur un run final de l'index. `autoRead` (#217, ADR-0061) : le run est lu

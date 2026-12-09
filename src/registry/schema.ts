@@ -89,7 +89,7 @@ interface ActionBase {
   echeance?: string;
   /**
    * Ce que le fournisseur suggère (ADR-0064) : cadence de la tâche, niveau et accords d'autonomie. Jamais appliqué seul :
-   * `agenticos suggestions` le présente, `agenticos schedule` et `agenticos autonomie` écrivent. Hors instantané d'un run.
+   * `izy-os suggestions` le présente, `izy-os schedule` et `izy-os autonomie` écrivent. Hors instantané d'un run.
    */
   suggestion?: ActionSuggestion;
   /**
@@ -202,7 +202,7 @@ export interface ClaudeAction extends ActionBase {
   /**
    * Corrections réinjectées (ADR-0046, clé de manifeste `corrections`) : règle de sélection des décisions des runs
    * précédents de l'action. Instantané : posé depuis le registre au lancement et au rejeu, retiré des suites. Le fichier
-   * est écrit par `agenticos run`, la ligne et le `--add-dir` ajoutés par le worker.
+   * est écrit par `izy-os run`, la ligne et le `--add-dir` ajoutés par le worker.
    */
   corrections?: CorrectionsRule;
   /**
@@ -501,11 +501,11 @@ export const ID_PATTERN = /^[a-z0-9-]+$/;
 export const PARAM_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 export const PLACEHOLDER_PATTERN = /\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g;
 
-/** Variables fournies par AgenticOS à la substitution : refusées comme noms de paramètres. */
+/** Variables fournies par iZy OS à la substitution : refusées comme noms de paramètres. */
 export const RESERVED_PARAMS = ['now'] as const;
 
 /**
- * Flags consommés par `agenticos run` lui-même : refusés comme noms de paramètre (au chargement et par le serveur).
+ * Flags consommés par `izy-os run` lui-même : refusés comme noms de paramètre (au chargement et par le serveur).
  * `replay-of`, `continue-of` et `questions-from` le sont déjà par PARAM_NAME_PATTERN (tiret). `expect` (empreinte des
  * propositions ou des questions, ADR-0015 et ADR-0031) l'est depuis #30, `modele` (choix du modèle, ADR-0042) depuis
  * #81, `declencheur` et `evenement` (départ d'un déclencheur d'événement, ADR-0050) depuis #45. Distinct de RESERVED_PARAMS, qui autorise un `{{nom}}` dans une consigne.

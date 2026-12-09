@@ -10,7 +10,7 @@ import { MAX_STEP_MARKS, MAX_STEP_MARKS_BYTES, parseStepMarks, readStepMarks, se
 let root: string;
 let counter = 0;
 before(() => {
-  root = mkdtempSync(path.join(tmpdir(), 'agenticos-marks-'));
+  root = mkdtempSync(path.join(tmpdir(), 'izy-os-marks-'));
 });
 after(() => rmSync(root, { recursive: true, force: true }));
 

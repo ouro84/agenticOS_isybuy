@@ -4,7 +4,7 @@ Appelle chacun de ces outils UNE fois, avec la requête la plus petite possible 
 
 1. Notion : `mcp__claude_ai_Notion__notion-get-self`, sans argument. Il ne rend que le compte connecté, aucune page ; il suffit qu'il réponde, ne cite ni nom ni identifiant de la réponse.
 2. Jira : `mcp__claude_ai_Atlassian_MCP__getAccessibleAtlassianResources`, sans argument. Il suffit qu'il réponde ; ne cite aucun site ni identifiant de la réponse.
-3. Outlook : `mcp__claude_ai_Microsoft_365__outlook_email_search` avec `query` = `zq9x-sonde-agenticos-vide` (un terme improbable : aucun message ne correspond), `limit` = 1. N'envoie ni `order`, ni `sender`, ni date : aucune boîte ne doit être lue.
+3. Outlook : `mcp__claude_ai_Microsoft_365__outlook_email_search` avec `query` = `zq9x-sonde-izy-os-vide` (un terme improbable : aucun message ne correspond), `limit` = 1. N'envoie ni `order`, ni `sender`, ni date : aucune boîte ne doit être lue.
 
 Règles :
 

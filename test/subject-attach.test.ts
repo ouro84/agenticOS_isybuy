@@ -17,7 +17,7 @@ let counter = 0;
 const LF = String.fromCharCode(10);
 
 before(() => {
-  scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-attach-'));
+  scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-attach-'));
   dir = path.join(scratch, 'sujets');
   sources = path.join(scratch, 'sources');
   mkdirSync(sources, { recursive: true });

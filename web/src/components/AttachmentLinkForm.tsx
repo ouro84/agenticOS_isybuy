@@ -15,7 +15,7 @@ interface AttachmentLinkFormProps {
 
 /**
  * Formulaire d'ajout d'un lien (#76, maquette « Ajout d'un lien ») : titre facultatif, adresse. Le serveur lance
- * `agenticos sujet attach --url` ; son refus (doublon, 50 liens, adresse refusée) s'écrit sous les champs, annoncé. Le focus
+ * `izy-os sujet attach --url` ; son refus (doublon, 50 liens, adresse refusée) s'écrit sous les champs, annoncé. Le focus
  * entre sur le premier champ à l'ouverture ; Échap ferme.
  */
 export function AttachmentLinkForm({ subjectId, onAdded, onClose }: AttachmentLinkFormProps) {

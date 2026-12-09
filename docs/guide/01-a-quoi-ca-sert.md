@@ -9,7 +9,7 @@ iZy OS pose par-dessus un registre des actions, un lanceur, un historique et un 
 3. relire le compte rendu (CR) ;
 4. valider, ou relancer.
 
-Lancer passe par le dashboard (formulaire ou palette) ou par la ligne de commande `agenticos run`. Les deux utilisent le même CLI (ADR-0002), donc un run lancé d'un côté se retrouve de l'autre. Valider, c'est marquer un CR comme lu, répondre à l'agent par « Continuer », ou accorder une écriture qu'il propose.
+Lancer passe par le dashboard (formulaire ou palette) ou par la ligne de commande `izy-os run`. Les deux utilisent le même CLI (ADR-0002), donc un run lancé d'un côté se retrouve de l'autre. Valider, c'est marquer un CR comme lu, répondre à l'agent par « Continuer », ou accorder une écriture qu'il propose.
 
 ---
 [Sommaire](../guide-utilisateur.md)

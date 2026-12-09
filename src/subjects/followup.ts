@@ -1,6 +1,6 @@
 // Suivi post-livraison d'un sujet (#159, ADR-0057, D370 à D386) : `<subjectsDir>/<id>/suivi.json`, un suivi par livraison
 // (fixVersion). Ce module est le SEUL écrivain du fichier (ADR-0010) : il est appelé par le worker en fin de run de
-// l'action `fournit: releves` (`recordReleves`) et par `agenticos sujet suivi clore` (`requestClose`) ; le serveur n'écrit
+// l'action `fournit: releves` (`recordReleves`) et par `izy-os sujet suivi clore` (`requestClose`) ; le serveur n'écrit
 // rien dans `sujets/`. La section critique (relecture, fusion, écriture atomique) tient le verrou nommé `subjects`.
 //
 // Le bloc `releves` d'un compte rendu et `suivi.json` sont des données NON FIABLES (ADR-0015) : la même validation sert à

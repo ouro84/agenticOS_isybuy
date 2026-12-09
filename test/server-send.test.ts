@@ -19,7 +19,7 @@ import { runMeta } from './fixtures/runs/setup.ts';
 import { waitUntil } from './helpers/wait.ts';
 
 const SID = '0f8e2c1a-3333-4222-8333-44445555dddd';
-const ENV_NAMES = ['AGENTICOS_SUBJECTS_DIR', 'AGENTICOS_RUNS_DIR', 'AGENTICOS_STATE_DIR', 'AGENTICOS_LOCK_DIR', 'CLAUDE_CONFIG_DIR'];
+const ENV_NAMES = ['IZY_OS_SUBJECTS_DIR', 'IZY_OS_RUNS_DIR', 'IZY_OS_STATE_DIR', 'IZY_OS_LOCK_DIR', 'CLAUDE_CONFIG_DIR'];
 const savedEnv: Record<string, string | undefined> = {};
 
 let root: string;
@@ -57,7 +57,7 @@ function send(target: string, options: { method?: string; headers?: Record<strin
   });
 }
 
-const WRITE = { 'x-agenticos': '1', 'content-type': 'application/json' };
+const WRITE = { 'x-izy-os': '1', 'content-type': 'application/json' };
 const post = (target: string, body: unknown) => send(target, { method: 'POST', headers: WRITE, body: JSON.stringify(body) });
 const sendQuestions = (id: string, body: unknown) => post(`/api/runs/${id}/send`, body);
 const decide = (id: string, outcome: string) => post(`/api/runs/${id}/decision`, { outcome });
@@ -124,7 +124,7 @@ const lockOf = async (id: string, locked: boolean) => waitDetail(id, (shown) => 
 
 before(async () => {
   for (const name of ENV_NAMES) savedEnv[name] = process.env[name];
-  root = mkdtempSync(path.join(tmpdir(), 'agenticos-send-'));
+  root = mkdtempSync(path.join(tmpdir(), 'izy-os-send-'));
   runsDir = path.join(root, 'runs');
   work = path.join(root, 'work');
   const config = path.join(root, 'config');
@@ -145,10 +145,10 @@ before(async () => {
     'titre: Sujet', 'parcours: produit', 'statut: actif', 'createdAt: 2026-11-24T10:00:00.000Z', '',
   ].join('\n'));
   Object.assign(process.env, {
-    AGENTICOS_SUBJECTS_DIR: path.join(root, 'sujets'),
-    AGENTICOS_RUNS_DIR: runsDir,
-    AGENTICOS_STATE_DIR: path.join(root, 'state'),
-    AGENTICOS_LOCK_DIR: path.join(root, 'verrou'),
+    IZY_OS_SUBJECTS_DIR: path.join(root, 'sujets'),
+    IZY_OS_RUNS_DIR: runsDir,
+    IZY_OS_STATE_DIR: path.join(root, 'state'),
+    IZY_OS_LOCK_DIR: path.join(root, 'verrou'),
     CLAUDE_CONFIG_DIR: config,
   });
   server = await startServer({

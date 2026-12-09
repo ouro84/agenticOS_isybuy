@@ -25,10 +25,10 @@ import { waitUntil } from './helpers/wait.ts';
 const SID = '0f8e2c1a-3333-4222-8333-44445555eeee';
 const T1 = 'mcp__claude_ai_Atlassian_MCP__editJiraIssue';
 const T2 = 'mcp__claude_ai_Atlassian_MCP__addOrEditJiraIssueComment';
-const ENV_NAMES = ['AGENTICOS_RUNS_DIR', 'AGENTICOS_STATE_DIR', 'AGENTICOS_LOCK_DIR', 'CLAUDE_CONFIG_DIR'];
+const ENV_NAMES = ['IZY_OS_RUNS_DIR', 'IZY_OS_STATE_DIR', 'IZY_OS_LOCK_DIR', 'CLAUDE_CONFIG_DIR'];
 const savedEnv: Record<string, string | undefined> = {};
 const execFileAsync = promisify(execFile);
-const WRITE = { 'x-agenticos': '1', 'content-type': 'application/json' };
+const WRITE = { 'x-izy-os': '1', 'content-type': 'application/json' };
 
 let root: string;
 let runsDir: string;
@@ -68,7 +68,7 @@ function send(target: string, options: { method?: string; headers?: Record<strin
 }
 
 const post = (target: string, body: unknown) => send(target, { method: 'POST', headers: WRITE, body: typeof body === 'string' ? body : JSON.stringify(body) });
-const del = (target: string) => send(target, { method: 'DELETE', headers: { 'x-agenticos': '1' } });
+const del = (target: string) => send(target, { method: 'DELETE', headers: { 'x-izy-os': '1' } });
 const detail = async (id: string): Promise<any> => (await send(`/api/runs/${encodeURIComponent(id)}`)).json;
 const authorize = async (id: string, body: Record<string, unknown>) => post(`/api/runs/${id}/authorize`, { expect: (await detail(id)).proposals.fingerprint, ...body });
 const answer = (id: string, body: unknown) => post(`/api/runs/${id}/answer`, body);
@@ -189,7 +189,7 @@ function assertSameResponse(out: Record<Variant, { snap: ReturnType<typeof snaps
 
 before(async () => {
   for (const name of ENV_NAMES) savedEnv[name] = process.env[name];
-  root = mkdtempSync(path.join(tmpdir(), 'agenticos-quality-record-'));
+  root = mkdtempSync(path.join(tmpdir(), 'izy-os-quality-record-'));
   runsDir = path.join(root, 'runs');
   work = path.join(root, 'work');
   const config = path.join(root, 'config');
@@ -209,8 +209,8 @@ before(async () => {
     '    prompt: "Recette."', '    allowedTools: [Read]', '    provides: recette', '',
   ].join('\n'));
   Object.assign(process.env, {
-    AGENTICOS_RUNS_DIR: runsDir, AGENTICOS_STATE_DIR: path.join(root, 'state'),
-    AGENTICOS_LOCK_DIR: path.join(root, 'verrou'), CLAUDE_CONFIG_DIR: config,
+    IZY_OS_RUNS_DIR: runsDir, IZY_OS_STATE_DIR: path.join(root, 'state'),
+    IZY_OS_LOCK_DIR: path.join(root, 'verrou'), CLAUDE_CONFIG_DIR: config,
   });
   server = await startServer({
     port: 0, distDir: site, webDir: path.join(root, 'pas-de-web'), registryFile,
@@ -486,7 +486,7 @@ describe('écriture après la réponse (D220)', () => {
       'const t = Date.now();',
       "const body = JSON.stringify({ allow: [1, 2], expect: fp, note: '' });",
       "const req = http.request({ host: '127.0.0.1', port, path: '/api/runs/' + id + '/authorize', method: 'POST',",
-      "  headers: { host: '127.0.0.1:' + port, 'x-agenticos': '1', 'content-type': 'application/json' } }, (res) => {",
+      "  headers: { host: '127.0.0.1:' + port, 'x-izy-os': '1', 'content-type': 'application/json' } }, (res) => {",
       "  res.resume(); res.on('end', () => console.log(JSON.stringify({ status: res.statusCode, ms: Date.now() - t })));",
       '});',
       'req.end(body);',
@@ -541,7 +541,7 @@ describe('application montée sans recordQuality dans MarksAccess', () => {
   };
   const viaBare = async (app: ReturnType<typeof bare>, method: string, target: string, body?: unknown): Promise<Reply> => {
     const response = await app.request(`http://127.0.0.1:${server.port}${target}`, {
-      method, headers: { host: `127.0.0.1:${server.port}`, 'x-agenticos': '1', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+      method, headers: { host: `127.0.0.1:${server.port}`, 'x-izy-os': '1', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     const headers: Record<string, string> = {};

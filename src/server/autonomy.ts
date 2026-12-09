@@ -1,5 +1,5 @@
 // État de l'échelle d'autonomie servi par `GET /api/autonomy` (#44, ADR-0047). Pur : le fichier lu, le registre, les runs
-// de l'index et l'horloge sont injectés. Le serveur n'écrit jamais `autonomie.json` : il lance `agenticos autonomie`.
+// de l'index et l'horloge sont injectés. Le serveur n'écrit jamais `autonomie.json` : il lance `izy-os autonomie`.
 
 import { consentPath } from '../federation/consent-file.ts';
 import { statSync } from 'node:fs';

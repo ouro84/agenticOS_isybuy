@@ -23,7 +23,7 @@
   "actions": [
    {
     "execute": "C:\\WINDOWS\\System32\\conhost.exe",
-    "arguments": "--headless \"C:\\Program Files\\nodejs\\node.exe\" \"C:\\Poste\\AgenticOS\\src\\cli.ts\" run audit-hygiene"
+    "arguments": "--headless \"C:\\Program Files\\nodejs\\node.exe\" \"C:\\Poste\\izy-os\\src\\cli.ts\" run audit-hygiene"
    }
   ]
  },
@@ -51,7 +51,7 @@
   "actions": [
    {
     "execute": "C:\\WINDOWS\\System32\\conhost.exe",
-    "arguments": "--headless \"C:\\Program Files\\nodejs\\node.exe\" \"C:\\Poste\\AgenticOS\\src\\cli.ts\" run collecte-reporting"
+    "arguments": "--headless \"C:\\Program Files\\nodejs\\node.exe\" \"C:\\Poste\\izy-os\\src\\cli.ts\" run collecte-reporting"
    }
   ]
  },
@@ -79,7 +79,7 @@
   "actions": [
    {
     "execute": "C:\\WINDOWS\\System32\\conhost.exe",
-    "arguments": "--headless \"C:\\Program Files\\nodejs\\node.exe\" \"C:\\Poste\\AgenticOS\\src\\cli.ts\" run fin-de-sprint"
+    "arguments": "--headless \"C:\\Program Files\\nodejs\\node.exe\" \"C:\\Poste\\izy-os\\src\\cli.ts\" run fin-de-sprint"
    }
   ]
  },
@@ -107,7 +107,7 @@
   "actions": [
    {
     "execute": "C:\\WINDOWS\\System32\\conhost.exe",
-    "arguments": "--headless \"C:\\Program Files\\nodejs\\node.exe\" \"C:\\Poste\\AgenticOS\\src\\cli.ts\" run rafraichissement-graphe"
+    "arguments": "--headless \"C:\\Program Files\\nodejs\\node.exe\" \"C:\\Poste\\izy-os\\src\\cli.ts\" run rafraichissement-graphe"
    }
   ]
  },
@@ -135,12 +135,12 @@
   "actions": [
    {
     "execute": "C:\\WINDOWS\\System32\\conhost.exe",
-    "arguments": "--headless \"C:\\Program Files\\nodejs\\node.exe\" \"C:\\Poste\\AgenticOS\\src\\cli.ts\" run veille"
+    "arguments": "--headless \"C:\\Program Files\\nodejs\\node.exe\" \"C:\\Poste\\izy-os\\src\\cli.ts\" run veille"
    }
   ]
  },
  {
-  "folder": "\\AgenticOS\\",
+  "folder": "\\izy-os\\",
   "name": "prune",
   "state": "Ready",
   "nextRunAt": "2026-12-03T02:00:00.0000000Z",
@@ -163,12 +163,12 @@
   "actions": [
    {
     "execute": "C:\\WINDOWS\\System32\\conhost.exe",
-    "arguments": "--headless \"C:\\Program Files\\nodejs\\node.exe\" \"C:\\Poste\\AgenticOS\\src\\cli.ts\" run prune-runs"
+    "arguments": "--headless \"C:\\Program Files\\nodejs\\node.exe\" \"C:\\Poste\\izy-os\\src\\cli.ts\" run prune-runs"
    }
   ]
  },
  {
-  "folder": "\\AgenticOS\\",
+  "folder": "\\izy-os\\",
   "name": "sante-connecteurs",
   "state": "Ready",
   "nextRunAt": "2026-12-03T06:30:00.0000000Z",
@@ -191,12 +191,12 @@
   "actions": [
    {
     "execute": "C:\\WINDOWS\\System32\\conhost.exe",
-    "arguments": "--headless \"C:\\Program Files\\nodejs\\node.exe\" \"C:\\Poste\\AgenticOS\\src\\cli.ts\" run sante-connecteurs"
+    "arguments": "--headless \"C:\\Program Files\\nodejs\\node.exe\" \"C:\\Poste\\izy-os\\src\\cli.ts\" run sante-connecteurs"
    }
   ]
  },
  {
-  "folder": "\\AgenticOS\\",
+  "folder": "\\izy-os\\",
   "name": "serveur",
   "state": "Running",
   "nextRunAt": null,
@@ -219,7 +219,7 @@
   "actions": [
    {
     "execute": "C:\\WINDOWS\\System32\\conhost.exe",
-    "arguments": "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"C:\\Poste\\AgenticOS\\scripts\\Start-Server.ps1\" -Node \"C:\\Program Files\\nodejs\\node.exe\""
+    "arguments": "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"C:\\Poste\\izy-os\\scripts\\Start-Server.ps1\" -Node \"C:\\Program Files\\nodejs\\node.exe\""
    }
   ]
  }

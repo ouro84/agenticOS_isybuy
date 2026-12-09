@@ -1,6 +1,6 @@
 // Chargement fédéré du registre (#11, D387 à D400) : liste explicite chargée sans accord, découverts chargés seulement
 // après accord, doublons de nom écartés, accords relus par `state/fournisseurs.json`. Manifestes écrits dans un mkdtemp ;
-// la configuration réelle du poste n'est jamais lue (AGENTICOS_CONFIG et AGENTICOS_STATE_DIR temporaires).
+// la configuration réelle du poste n'est jamais lue (IZY_OS_CONFIG et IZY_OS_STATE_DIR temporaires).
 
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -18,7 +18,7 @@ import type { ProviderStatus } from '../src/contract/providers.ts';
 
 let base: string;
 before(() => {
-  base = mkdtempSync(path.join(tmpdir(), 'agenticos-federation-'));
+  base = mkdtempSync(path.join(tmpdir(), 'izy-os-federation-'));
 });
 after(() => rmSync(base, { recursive: true, force: true }));
 
@@ -52,8 +52,8 @@ function poste(): Poste {
     consentFile: path.join(dir, 'state', 'fournisseurs.json'),
   };
 }
-/** Écrit `<dossier>/<nom>/.agenticos/actions.yaml` ; rend le chemin du manifeste. */
-const provider = (dir: string, name: string, content: string): string => write(path.join(dir, name, '.agenticos', 'actions.yaml'), content);
+/** Écrit `<dossier>/<nom>/.izy-os/actions.yaml` ; rend le chemin du manifeste. */
+const provider = (dir: string, name: string, content: string): string => write(path.join(dir, name, '.izy-os', 'actions.yaml'), content);
 
 const ok = (providers: Array<Omit<ProviderDecision, 'at'>> = []): ConsentRead => ({
   state: 'ok', warnings: [], file: { schemaVersion: 1, providers: providers.map((entry) => ({ ...entry, at: '2026-12-01T10:00:00Z' })) },
@@ -96,7 +96,7 @@ describe('loadRegistry avec federation', () => {
     assert.equal(status.actions[0]!.label, 'Action qa-a');
     assert.deepEqual(status.actions[0]!.allowedTools, ['Read', 'Grep']);
     assert.deepEqual(status.actions[0]!.proposableTools, ['mcp__notion__notion-create-pages']);
-    assert.deepEqual(status.actions[0]!.addDirs, [path.join(p.roots, 'AgentQA', '.agenticos', 'docs')]);
+    assert.deepEqual(status.actions[0]!.addDirs, [path.join(p.roots, 'AgentQA', '.izy-os', 'docs')]);
     assert.deepEqual(status.actions[1]!.proposableTools, []);
     assert.deepEqual(status.actions[1]!.addDirs, []);
   });
@@ -244,7 +244,7 @@ describe('loadRegistry avec federation', () => {
 
   it('explicite introuvable : erreur, le reste charge', () => {
     const p = poste();
-    const missing = path.join(p.elsewhere, 'Parti', '.agenticos', 'actions.yaml');
+    const missing = path.join(p.elsewhere, 'Parti', '.izy-os', 'actions.yaml');
     const present = provider(p.elsewhere, 'AgentPO', manifest(['po-a']));
     const registry = loadRegistry(p.root, { federation: federation(p, [missing, present]) });
     assert.equal(registry.rootBroken, false);
@@ -341,7 +341,7 @@ describe('loadRegistry avec federation', () => {
   it('découvert en attente qui s’inclut lui-même : résumé sans suivre l’include', () => {
     const p = poste();
     const file = provider(p.roots, 'Boucle', `include:\n  - actions.yaml\n  - b.yaml\n${manifest(['boucle-a'])}`);
-    write(path.join(p.roots, 'Boucle', '.agenticos', 'b.yaml'), 'include:\n  - actions.yaml\n');
+    write(path.join(p.roots, 'Boucle', '.izy-os', 'b.yaml'), 'include:\n  - actions.yaml\n');
     const reads: string[] = [];
     const registry = loadRegistry(p.root, { read: (target) => (reads.push(target), readFileSync(target, 'utf8')), federation: federation(p) });
     assert.deepEqual(reads.filter((target) => target.includes('Boucle')), [file]);
@@ -434,7 +434,7 @@ describe('loadRegistry avec federation', () => {
     const registry = loadRegistry(p.root, { federation: federation(p) });
     const watched = registry.files!.map((file) => file.path);
     assert.ok(watched.includes(p.consentFile), JSON.stringify(watched));
-    assert.ok(watched.includes(path.join(p.roots, 'SansManifeste', '.agenticos', 'actions.yaml')), JSON.stringify(watched));
+    assert.ok(watched.includes(path.join(p.roots, 'SansManifeste', '.izy-os', 'actions.yaml')), JSON.stringify(watched));
     assert.deepEqual(registry.providerRoots?.map((dir) => dir.path), [p.roots]);
   });
 
@@ -465,7 +465,7 @@ describe('loadRegistry avec federation', () => {
 
   it('drift d’un include toujours ignoré', () => {
     const p = poste();
-    write(path.join(p.elsewhere, 'AgentPO', '.agenticos', 'inclus.yaml'), 'drift:\n  - { dir: x, glob: "*.md" }\n');
+    write(path.join(p.elsewhere, 'AgentPO', '.izy-os', 'inclus.yaml'), 'drift:\n  - { dir: x, glob: "*.md" }\n');
     const file = provider(p.elsewhere, 'AgentPO', `include:\n  - inclus.yaml\n${manifest(['po-a'])}`);
     const registry = loadRegistry(p.root, { federation: federation(p, [file]) });
     assert.deepEqual(registry.drift, []);
@@ -475,7 +475,7 @@ describe('loadRegistry avec federation', () => {
 
 describe('loadPosteRegistry', () => {
   const saved: Record<string, string | undefined> = {};
-  const KEYS = ['AGENTICOS_CONFIG', 'AGENTICOS_STATE_DIR'];
+  const KEYS = ['IZY_OS_CONFIG', 'IZY_OS_STATE_DIR'];
   before(() => {
     for (const key of KEYS) saved[key] = process.env[key];
   });
@@ -497,8 +497,8 @@ describe('loadPosteRegistry', () => {
       ...extra,
       '',
     ].join('\n'));
-    process.env.AGENTICOS_CONFIG = file;
-    process.env.AGENTICOS_STATE_DIR = path.dirname(p.consentFile);
+    process.env.IZY_OS_CONFIG = file;
+    process.env.IZY_OS_STATE_DIR = path.dirname(p.consentFile);
     resetConfigCache();
   }
 
@@ -536,6 +536,33 @@ describe('loadPosteRegistry', () => {
     const isolated = loadPosteRegistry(explicit);
     assert.deepEqual(ids(isolated), []);
     assert.match(isolated.errors.map((issue) => issue.message).join('\n'), /valeur non réglée ; écrire poste\.AgentPO\.code/);
+  });
+
+  it('valeurs de l’OS (#51, D491) : runsDir et subjectsDir de la configuration, pour le seul registre du poste', () => {
+    const p = poste();
+    const runs = path.join(p.elsewhere, 'donnees', 'runs');
+    const sujets = path.join(p.elsewhere, 'donnees', 'sujets');
+    mkdirSync(runs, { recursive: true });
+    mkdirSync(sujets, { recursive: true });
+    const body = `actions:\n${action('po-a', "    add_dirs: ['{{os.runs}}', '{{os.sujets}}']\n")}`;
+    const explicit = provider(p.elsewhere, 'AgentPO', body);
+    const quote = (value: string) => `'${value.replaceAll('\'', '\'\'')}'`;
+    configure(p, [explicit], [`runsDir: ${quote(runs)}`, `subjectsDir: ${quote(sujets)}`]);
+    const savedRuns = process.env.IZY_OS_RUNS_DIR;
+    const savedSubjects = process.env.IZY_OS_SUBJECTS_DIR;
+    delete process.env.IZY_OS_RUNS_DIR;
+    delete process.env.IZY_OS_SUBJECTS_DIR;
+    try {
+      const registry = loadPosteRegistry(p.root);
+      assert.deepEqual(registry.errors, []);
+      const loaded = registry.actions.find((entry) => entry.id === 'po-a');
+      assert.deepEqual(loaded?.runner === 'claude' && loaded.addDirs, [runs, sujets]);
+      // Un registre passé explicitement ne reçoit pas les dossiers de l'OS.
+      assert.match(loadPosteRegistry(explicit).errors.map((issue) => issue.message).join('\n'), /\{\{os\.runs\}\} : valeur de l'OS indisponible/);
+    } finally {
+      if (savedRuns === undefined) delete process.env.IZY_OS_RUNS_DIR; else process.env.IZY_OS_RUNS_DIR = savedRuns;
+      if (savedSubjects === undefined) delete process.env.IZY_OS_SUBJECTS_DIR; else process.env.IZY_OS_SUBJECTS_DIR = savedSubjects;
+    }
   });
 
   it('un autre manifeste que le registre du poste reste isolé', () => {

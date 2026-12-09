@@ -509,7 +509,7 @@ function CreateSubjectBody({ guard, journeys, initialTitle, onCreated, onJourney
                 Création en cours
               </strong>
               <span className="formalert__text">
-                Le serveur lance <span className="mono">agenticos sujet new</span> ; la page du sujet s’ouvre dès qu’il répond.
+                Le serveur lance <span className="mono">izy-os sujet new</span> ; la page du sujet s’ouvre dès qu’il répond.
               </span>
             </div>
           ) : null}

@@ -26,7 +26,7 @@ describe('matchActions (#79, ADR-0034 §5)', () => {
     action('refinement-ticket', 'Refinement d’un ticket', { description: 'Affine un ticket Jira jusqu’au Ready de la DOR.' }),
     action('audit-hygiene', 'Audit d’hygiène', { description: null }),
     action('digest', 'Digest hebdomadaire'),
-    action('izy-os-sante', 'Santé du serveur', { provider: 'AgenticOS' }),
+    action('izy-os-sante', 'Santé du serveur', { provider: 'izy-os' }),
   ];
 
   it('sans texte : tout passe, dans l’ordre', () => {

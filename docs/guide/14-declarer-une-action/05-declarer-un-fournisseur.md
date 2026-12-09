@@ -1,6 +1,6 @@
 # Déclarer un fournisseur
 
-Un fournisseur est un dossier qui porte ses actions dans `.agenticos/actions.yaml` (AgentPO, AgentQA, le brief…). Le code d'iZy OS n'en cite aucun : chaque poste dit lesquels il charge (ADR-0062).
+Un fournisseur est un dossier qui porte ses actions dans `.izy-os/actions.yaml` (AgentPO, AgentQA, le brief…). Le code d'iZy OS n'en cite aucun : chaque poste dit lesquels il charge (ADR-0062).
 
 ## Deux façons de le connaître
 
@@ -8,11 +8,11 @@ Un fournisseur est un dossier qui porte ses actions dans `.agenticos/actions.yam
 
 ```yaml
 providers:
-  - C:\Users\moi\Documents\AgentPO\.agenticos\actions.yaml
-  - C:\Users\moi\.agenticos\fournisseurs\brief-matinal\actions.yaml
+  - C:\Users\moi\Documents\AgentPO\.izy-os\actions.yaml
+  - C:\Users\moi\.izy-os\fournisseurs\brief-matinal\actions.yaml
 ```
 
-**Par découverte.** La clé `providerRoots` liste des dossiers (par défaut, le dossier parent de celui d'iZy OS, sauf s'il s'agit de la racine d'un disque comme `C:\` : aucune découverte alors). iZy OS y regarde chaque sous-dossier, un seul niveau, à la recherche de `.agenticos/actions.yaml`. Un fournisseur trouvé ainsi n'est pas chargé : il attend ton accord.
+**Par découverte.** La clé `providerRoots` liste des dossiers (par défaut, le dossier parent de celui d'iZy OS, sauf s'il s'agit de la racine d'un disque comme `C:\` : aucune découverte alors). iZy OS y regarde chaque sous-dossier, un seul niveau, à la recherche de `.izy-os/actions.yaml`. Un fournisseur trouvé ainsi n'est pas chargé : il attend ton accord.
 
 ## Accepter ou refuser
 
@@ -28,8 +28,8 @@ Sans rien en attente, l'encart se réduit à la ligne des refusés et des écart
 Le même geste existe en ligne de commande :
 
 ```
-agenticos fournisseur accepter --dossier <chemin absolu du dossier du fournisseur>
-agenticos fournisseur refuser --dossier <chemin absolu du dossier du fournisseur>
+izy-os fournisseur accepter --dossier <chemin absolu du dossier du fournisseur>
+izy-os fournisseur refuser --dossier <chemin absolu du dossier du fournisseur>
 ```
 
 L'accord vaut pour le couple nom + dossier. Une évolution du manifeste (une action de plus, un outil de plus) ne le redemande pas ; un autre dossier qui porte le même nom, si. Accepter, c'est faire confiance au fournisseur : lis la liste des outils avant de cliquer.
@@ -38,9 +38,9 @@ L'accord vaut pour le couple nom + dossier. Une évolution du manifeste (une act
 
 Chaque fournisseur a un état : chargé, en attente, refusé, écarté, absent ou invalide.
 
-- **Écarté** : le même nom existe déjà. La liste de `config.yaml` passe avant la découverte, puis un découvert accepté passe avant un découvert en attente, quel que soit l'ordre des dossiers ; entre deux découverts acceptés, le premier dossier dans l'ordre alphabétique. La raison nomme le dossier retenu. Une copie écartée ne s'accepte pas ; « Refuser » (ou `agenticos fournisseur refuser`) la fait taire.
+- **Écarté** : le même nom existe déjà. La liste de `config.yaml` passe avant la découverte, puis un découvert accepté passe avant un découvert en attente, quel que soit l'ordre des dossiers ; entre deux découverts acceptés, le premier dossier dans l'ordre alphabétique. La raison nomme le dossier retenu. Une copie écartée ne s'accepte pas ; « Refuser » (ou `izy-os fournisseur refuser`) la fait taire.
 - **Absent** ou **invalide** : le dossier a disparu ou son manifeste est cassé. Ses actions disparaissent, le reste continue de charger.
-- Une tâche planifiée qui vise l'action d'un fournisseur non chargé finit comme une action inconnue, et l'écran Santé la signale, quel que soit son dossier du Planificateur (`\AgenticOS\`, `\AgentPO\`…) dès qu'elle lance `agenticos run`.
+- Une tâche planifiée qui vise l'action d'un fournisseur non chargé finit comme une action inconnue, et l'écran Santé la signale, quel que soit son dossier du Planificateur (`\izy-os\`, `\AgentPO\`…) dès qu'elle lance `izy-os run`.
 
 Un identifiant d'action reste unique dans tout le registre : si deux fournisseurs déclarent le même, le premier chargé gagne et l'autre est signalé.
 
@@ -49,7 +49,7 @@ Un identifiant d'action reste unique dans tout le registre : si deux fournisseur
 Le bloc `drift` (les consignes qu'aucune action ne déclare, badge « non déclarée ») se met dans le manifeste du fournisseur, pas dans le code d'iZy OS. Ses dossiers se résolvent par rapport à ce manifeste :
 
 ```yaml
-# AgentPO/.agenticos/actions.yaml
+# AgentPO/.izy-os/actions.yaml
 drift:
   - { dir: ../scripts/consignes, glob: "**/*.md", ignore: ["_*.md"] }
 ```

@@ -211,7 +211,7 @@ export function RoutineCloudBlock({ actionId, cloud, localTask = false, now: now
         </p>
       ) : cloud.paquet === null ? (
         <p className="routine__warn">
-          Aucun paquet construit : la routine ne trouvera pas sa consigne. Lancer <code>agenticos cloud paquet {actionId}</code>.
+          Aucun paquet construit : la routine ne trouvera pas sa consigne. Lancer <code>izy-os cloud paquet {actionId}</code>.
         </p>
       ) : null}
       {localTask ? (

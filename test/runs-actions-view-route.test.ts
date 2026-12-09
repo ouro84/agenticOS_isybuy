@@ -88,7 +88,7 @@ const getJson = async (app: ReturnType<typeof makeApp>, target: string) => {
 };
 
 before(() => {
-  root = mkdtempSync(path.join(tmpdir(), 'agenticos-runs-actions-view-'));
+  root = mkdtempSync(path.join(tmpdir(), 'izy-os-runs-actions-view-'));
   subjectsDir = path.join(root, 'sujets');
   mkdirSync(subjectsDir);
   const registryFile = path.join(root, 'actions.yaml');

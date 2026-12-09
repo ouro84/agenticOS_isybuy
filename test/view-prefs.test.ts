@@ -24,11 +24,11 @@ class FakeStorage implements StorageLike {
   }
 }
 
-const VUE = 'agenticos:historique:vue:v1' satisfies ViewPrefKey;
-const CARTE = 'agenticos:actions:carte:v1' satisfies ViewPrefKey;
-const REGARDER = 'agenticos:actions:regarder:v1' satisfies ViewPrefKey;
-const PLANIFIEES = 'agenticos:actions:planifiees:v1' satisfies ViewPrefKey;
-const MAINTENANCE = 'agenticos:actions:maintenance:v1' satisfies ViewPrefKey;
+const VUE = 'izy-os:historique:vue:v1' satisfies ViewPrefKey;
+const CARTE = 'izy-os:actions:carte:v1' satisfies ViewPrefKey;
+const REGARDER = 'izy-os:actions:regarder:v1' satisfies ViewPrefKey;
+const PLANIFIEES = 'izy-os:actions:planifiees:v1' satisfies ViewPrefKey;
+const MAINTENANCE = 'izy-os:actions:maintenance:v1' satisfies ViewPrefKey;
 
 const FOLD = ['ouvert', 'replie'] as const;
 const VIEWS = ['jour', 'action'] as const;

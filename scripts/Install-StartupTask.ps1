@@ -1,10 +1,10 @@
 ﻿<#
 .SYNOPSIS
-Installe, contrôle ou retire la tâche planifiée <scheduleFolder>serveur qui démarre le serveur AgenticOS à l'ouverture de session.
-Le dossier du Planificateur est scheduleFolder de la configuration du poste (\AgenticOS\ par défaut, #224).
+Installe, contrôle ou retire la tâche planifiée <scheduleFolder>serveur qui démarre le serveur iZy OS à l'ouverture de session.
+Le dossier du Planificateur est scheduleFolder de la configuration du poste (\izy-os\ par défaut, #224).
 
 .DESCRIPTION
-Sans option : contrôle node et l'utilisateur, construit dist\ (npm run build), épingle le dossier AgenticOS
+Sans option : contrôle node et l'utilisateur, construit dist\ (npm run build), épingle le dossier iZy OS
 dans OneDrive (attrib +P), enregistre la tâche, puis la contrôle (-Verify). Relancer le script met la définition
 à jour sans doublon (Register-ScheduledTask -Force).
 
@@ -194,7 +194,7 @@ if ($Uninstall) {
         Fail-OnAccessDenied $_ "le retrait de la tâche $TaskPath$TaskName"
     }
     Write-Host "Tâche $TaskPath$TaskName retirée. Le dossier de tâches $TaskPath reste."
-    Write-Host "Le dossier AgenticOS reste épinglé OneDrive (attrib +P) : désépingler avec  attrib -P `"$root\*`" /S /D  puis  attrib -P `"$root`"  si besoin."
+    Write-Host "Le dossier iZy OS reste épinglé OneDrive (attrib +P) : désépingler avec  attrib -P `"$root\*`" /S /D  puis  attrib -P `"$root`"  si besoin."
     exit 0
 }
 
@@ -208,7 +208,7 @@ if ($Verify) {
 }
 
 if (-not (Test-Path -LiteralPath $scriptPath -PathType Leaf)) { Fail "script de la tâche introuvable : $scriptPath" }
-if (-not (Test-Path -LiteralPath (Join-Path $root 'src\cli.ts') -PathType Leaf)) { Fail "racine AgenticOS invalide (src\cli.ts absent) : $root" }
+if (-not (Test-Path -LiteralPath (Join-Path $root 'src\cli.ts') -PathType Leaf)) { Fail "racine iZy OS invalide (src\cli.ts absent) : $root" }
 
 # --- Installation : build, épinglage, enregistrement, vérification ----------------------------------
 
@@ -225,7 +225,7 @@ try {
 if ($buildCode -ne 0) { Fail "npm run build a échoué (code $buildCode) : la tâche n'est pas enregistrée." }
 
 # Épinglage OneDrive (fichiers toujours présents sur le disque) : un échec avertit sans arrêter.
-Write-Host 'Épinglage du dossier AgenticOS (attrib +P)...'
+Write-Host 'Épinglage du dossier iZy OS (attrib +P)...'
 & attrib.exe +P "$root"
 $pinRoot = $LASTEXITCODE
 & attrib.exe +P "$root\*" /S /D
@@ -256,7 +256,7 @@ $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) 
 
 try {
     Register-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -Action $action -Trigger $trigger -Principal $principal `
-        -Settings $settings -Description 'AgenticOS : démarre le serveur du cockpit (127.0.0.1, port configuré, 4680 par défaut) à l''ouverture de session.' `
+        -Settings $settings -Description 'iZy OS : démarre le serveur du cockpit (127.0.0.1, port configuré, 4680 par défaut) à l''ouverture de session.' `
         -Force -ErrorAction Stop | Out-Null
 } catch {
     Fail-OnAccessDenied $_ "l'enregistrement de la tâche $TaskPath$TaskName"

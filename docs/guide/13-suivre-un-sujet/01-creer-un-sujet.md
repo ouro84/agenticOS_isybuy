@@ -12,7 +12,7 @@ Il n'y a pas de champ Notion : un sujet créé ici est **local**. Son lien Notio
 En ligne de commande, la même création reste possible :
 
 ```powershell
-agenticos sujet new --titre "Facturation électronique, lot 2" --parcours produit --jira IDT-1234 --jira IDT-1240
+izy-os sujet new --titre "Facturation électronique, lot 2" --parcours produit --jira IDT-1234 --jira IDT-1240
 ```
 
 `--titre` (une ligne, 120 caractères au plus) et `--parcours` (l'id d'un parcours du registre) sont obligatoires. `--notion` donne l'adresse de l'item Notion, `--jira` se répète ou se sépare par des virgules ; la première clé est la clé principale. `--document` se répète aussi (50 au plus) : `<URL>` seule, ou `<titre>|<URL>` (le titre est tout ce qui précède le dernier `|`), en http ou https, sans identifiants. L'identifiant du sujet se déduit du titre (`facturation-electronique-lot-2`) ; `--id` en impose un autre. Il ne change plus ensuite : c'est le nom du dossier.
@@ -22,12 +22,12 @@ La commande refuse, sans rien écrire (code 2), un parcours inconnu (elle liste 
 Pour poser le lien Notion plus tard, sans ouvrir le fichier :
 
 ```powershell
-agenticos sujet lier --notion "https://www.notion.so/Mon-item-0123456789abcdef0123456789abcdef" facturation-electronique-lot-2
+izy-os sujet lier --notion "https://www.notion.so/Mon-item-0123456789abcdef0123456789abcdef" facturation-electronique-lot-2
 ```
 
 `sujet lier` ne change que la ligne `notion` de `sujet.yaml` (commentaires et ordre des clés gardés), sur un sujet actif, une seule fois : il refuse un lien déjà posé, une adresse qui n'est pas en https sur `notion.so`, `www.notion.so` ou `*.notion.site`, ou un fichier qui a changé entre la lecture et l'écriture. Il affiche `Sujet <id> lié` (code 0) ; un refus dit pourquoi (« Rattachement impossible : … », code 2). C'est la commande que lance le bouton « Rattacher à ».
 
-`agenticos sujet list` liste les sujets, actifs d'abord, et signale sur la sortie d'erreur les fichiers illisibles ; `--json` donne la même chose pour un script.
+`izy-os sujet list` liste les sujets, actifs d'abord, et signale sur la sortie d'erreur les fichiers illisibles ; `--json` donne la même chose pour un script.
 
 ---
 [Sommaire](../../guide-utilisateur.md)

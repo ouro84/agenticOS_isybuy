@@ -15,8 +15,11 @@ import './skeleton.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
+import { browserStorage, migrateLegacyKeys } from './storageRename.ts';
 import { applyTheme } from './theme.ts';
 
+// Préférences d'avant le renommage technique (#51) reprises avant toute lecture, thème compris.
+migrateLegacyKeys(browserStorage());
 // Thème choisi (ou celui du système) posé sur <html> avant le premier rendu.
 applyTheme();
 

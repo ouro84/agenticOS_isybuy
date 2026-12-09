@@ -19,7 +19,7 @@ import type { SubjectSnapshot } from '../src/server/subjects.ts';
 import { buildInbox, byStartDesc, inboxFlagsOf, runSummary } from '../src/server/view.ts';
 
 const NOW = Date.parse('2026-11-24T12:00:00.000Z');
-const ENV = 'AGENTICOS_RUNS_DIR';
+const ENV = 'IZY_OS_RUNS_DIR';
 
 let root: string;
 let subjectsDir: string;
@@ -104,7 +104,7 @@ function readingWith(overrides: Partial<ReadingDeps> = {}, runs: IndexedRun[] = 
 }
 
 before(() => {
-  root = mkdtempSync(path.join(tmpdir(), 'agenticos-reading-'));
+  root = mkdtempSync(path.join(tmpdir(), 'izy-os-reading-'));
   savedRunsDir = process.env[ENV];
   process.env[ENV] = path.join(root, 'runs');
   mkdirSync(path.join(root, 'runs'));

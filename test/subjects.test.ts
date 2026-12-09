@@ -14,7 +14,7 @@ import type { Subject } from '../src/subjects/store.ts';
 let root: string;
 let counter = 0;
 before(() => {
-  root = mkdtempSync(path.join(tmpdir(), 'agenticos-subjects-'));
+  root = mkdtempSync(path.join(tmpdir(), 'izy-os-subjects-'));
 });
 after(() => rmSync(root, { recursive: true, force: true }));
 

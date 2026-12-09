@@ -20,10 +20,10 @@ afterEach(() => {
 });
 
 const view = (over: Record<string, unknown> = {}) => ({
-  scheduleFolder: '\\AgenticOS\\', unavailable: null, planifiable: true, reason: null, choosable: [], task: null, others: [], ...over,
+  scheduleFolder: '\\izy-os\\', unavailable: null, planifiable: true, reason: null, choosable: [], task: null, others: [], ...over,
 });
 const task = (over: Record<string, unknown> = {}) => ({
-  path: '\\AgenticOS\\a', state: 'Ready', enabled: true, nextRunAt: null, lastRunAt: null, modifiable: true, reason: null, detail: null,
+  path: '\\izy-os\\a', state: 'Ready', enabled: true, nextRunAt: null, lastRunAt: null, modifiable: true, reason: null, detail: null,
   frequency: { type: 'quotidien', heure: '07:30' }, label: 'Quotidien à 07:30', startDate: '2026-12-01', params: {}, reprisable: false, commandForeign: false, ...over,
 });
 
@@ -112,9 +112,9 @@ describe('postSchedule', () => {
     }) as typeof fetch;
     const out = await postSchedule('a/b', { op: 'set', modele: { type: 'quotidien', heure: '07:30' } });
     assert.equal(seen!.url, '/api/schedule/a%2Fb');
-    assert.equal((seen!.init.headers as Record<string, string>)['X-AgenticOS'], '1');
+    assert.equal((seen!.init.headers as Record<string, string>)['X-Izy-Os'], '1');
     assert.deepEqual(JSON.parse(seen!.init.body as string), { op: 'set', modele: { type: 'quotidien', heure: '07:30' } });
-    assert.equal(out.task!.path, '\\AgenticOS\\a');
+    assert.equal(out.task!.path, '\\izy-os\\a');
   });
 
   it('refus motivé : message du serveur et raison, ApiError au statut du serveur', async () => {
@@ -146,7 +146,7 @@ describe('câblage', () => {
   it('le dossier d’écriture vient de la vue du serveur, pas du code du bloc', () => {
     const block = read('components/PlanningBlock.tsx');
     assert.ok(block.includes('view.scheduleFolder'));
-    assert.ok(!/\\\\AgenticOS\\\\/.test(block));
+    assert.ok(!/\\\\izy-os\\\\/.test(block));
   });
 });
 

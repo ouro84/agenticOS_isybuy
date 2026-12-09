@@ -27,7 +27,7 @@ function runDir(dir: string, name: string, content: unknown): void {
 const COUNT: ReadPolicy = { retryBusy: true, unreadable: 'count', corrupt: 'count', idMatchesFolder: false };
 
 before(() => {
-  root = mkdtempSync(path.join(tmpdir(), 'agenticos-reader-'));
+  root = mkdtempSync(path.join(tmpdir(), 'izy-os-reader-'));
 });
 after(() => rmSync(root, { recursive: true, force: true }));
 

@@ -1,6 +1,6 @@
 // Garde-fous des départs automatiques (issue #45, ADR-0050) : règles pures. Ni E/S ni horloge : le fichier d'autonomie lu,
 // les runs récents lus (par `src/runs/triggers.ts`), l'heure et le plafond sont injectés.
-// `agenticos run <action> --declencheur <source> --evenement <clé>` passe par `triggerDecision` sous le verrou de la file,
+// `izy-os run <action> --declencheur <source> --evenement <clé>` passe par `triggerDecision` sous le verrou de la file,
 // avant `createRun` ; un run sans `--declencheur` n'entre jamais ici.
 
 import { dayStart } from '../quality/calendar.ts';

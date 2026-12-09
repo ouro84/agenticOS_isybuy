@@ -21,7 +21,7 @@ function actionIn(cwd: string, outputs: string[]): ScriptAction {
 
 describe('collectOutputs', () => {
   it('liste les fichiers récents qui correspondent, exclut les anciens', () => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-outputs-'));
+    const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-outputs-'));
     mkdirSync(path.join(dir, 'journal'));
     const start = new Date();
     const recent = path.join(dir, 'journal', 'graphe-2026-10-13.log');
@@ -43,7 +43,7 @@ describe('collectOutputs', () => {
   });
 
   it('refuse au chargement un glob absolu ou qui remonte', () => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-outputs-reg-'));
+    const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-outputs-reg-'));
     writeFileSync(path.join(dir, 'x.ps1'), '');
     const file = path.join(dir, 'actions.yaml');
     writeFileSync(file, [
@@ -70,13 +70,13 @@ describe('collectOutputs', () => {
   });
 
   it('un run script voit ses fichiers produits dans le CR', () => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-outputs-run-'));
-    const runs = mkdtempSync(path.join(tmpdir(), 'agenticos-outputs-runs-'));
+    const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-outputs-run-'));
+    const runs = mkdtempSync(path.join(tmpdir(), 'izy-os-outputs-runs-'));
     const registry = path.join(dir, 'actions.yaml');
     writeFileSync(registry, `actions:\n  - { id: produit, label: Produit, runner: script, cwd: '${dir}', command: '${path.join(scripts, 'produit.ps1')}', outputs: ['*.log'] }\n`);
     const result = spawnSync(process.execPath, [cli, 'run', 'produit', '--registry', registry], {
       // Verrou de la file dans un dossier temporaire, jamais dans le vrai %LOCALAPPDATA%.
-      encoding: 'utf8', env: { ...process.env, AGENTICOS_RUNS_DIR: runs, AGENTICOS_LOCK_DIR: mkdtempSync(path.join(tmpdir(), 'agenticos-outputs-lock-')) },
+      encoding: 'utf8', env: { ...process.env, IZY_OS_RUNS_DIR: runs, IZY_OS_LOCK_DIR: mkdtempSync(path.join(tmpdir(), 'izy-os-outputs-lock-')) },
     });
     assert.equal(result.status, 0, result.stdout + result.stderr);
     const id = /^Run (\S+)/m.exec(result.stdout)![1];

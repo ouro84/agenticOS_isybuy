@@ -1,4 +1,4 @@
-// Fichier d'autonomie (issue #44, ADR-0047) : `<stateDir>/autonomie.json`, seul écrivain `agenticos autonomie`.
+// Fichier d'autonomie (issue #44, ADR-0047) : `<stateDir>/autonomie.json`, seul écrivain `izy-os autonomie`.
 // Lecture défensive : le fichier est synchronisé par OneDrive, donc modifiable. Un fichier illisible ou mal formé ne
 // donne RIEN d'automatique (échec fermé) ; une entrée d'action mal formée est ignorée seule (l'action retombe à « après 5 »).
 
@@ -42,7 +42,7 @@ const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?(Z|[+-]\d{2
 /** `actions` est un objet ordinaire : un id d'action suit `ID_PATTERN` (`[a-z0-9-]`), donc jamais `__proto__`. */
 export const emptyAutonomy = (): AutonomyFile => ({ schemaVersion: 1, pause: null, actions: {} });
 
-/** Chemin du fichier : toujours déduit de `stateDir` (configuration, `AGENTICOS_STATE_DIR` en test), jamais d'une donnée relue. */
+/** Chemin du fichier : toujours déduit de `stateDir` (configuration, `IZY_OS_STATE_DIR` en test), jamais d'une donnée relue. */
 export const autonomyPath = (): string => path.join(stateDir(), AUTONOMY_FILE);
 
 const own = (record: Record<string, unknown>, key: string): unknown => (Object.hasOwn(record, key) ? record[key] : undefined);
@@ -131,7 +131,7 @@ export function readAutonomy(file: string = autonomyPath()): AutonomyRead {
   return { state: 'ok', file: parsed.file, warnings: parsed.warnings };
 }
 
-/** Écriture atomique ; réservée à `agenticos autonomie` (seul écrivain, ADR-0047). */
+/** Écriture atomique ; réservée à `izy-os autonomie` (seul écrivain, ADR-0047). */
 export function writeAutonomy(file: AutonomyFile, target: string = autonomyPath()): void {
   writeJsonAtomic(target, file);
 }

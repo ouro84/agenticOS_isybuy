@@ -15,7 +15,7 @@ const scripts = path.join(import.meta.dirname, '..', 'scripts');
 function runScript(name: string, variable: string, value: string | undefined, more: Record<string, string> = {}): { code: number | null; stderr: string } {
   const env: NodeJS.ProcessEnv = { ...process.env };
   delete env[variable];
-  delete env.AGENTICOS_REVEAL_ROOT;
+  delete env.IZY_OS_REVEAL_ROOT;
   Object.assign(env, more);
   if (value !== undefined) env[variable] = value;
   const result = spawnSync(
@@ -29,10 +29,10 @@ function runScript(name: string, variable: string, value: string | undefined, mo
 describe('scripts/Show-InExplorer.ps1', { skip: !windows && 'Windows seulement' }, () => {
   let dir: string;
   let existing: string;
-  const reveal = (value: string | undefined) => runScript('Show-InExplorer.ps1', 'AGENTICOS_REVEAL_PATH', value);
+  const reveal = (value: string | undefined) => runScript('Show-InExplorer.ps1', 'IZY_OS_REVEAL_PATH', value);
 
   before(() => {
-    dir = mkdtempSync(path.join(tmpdir(), 'agenticos-reveal-'));
+    dir = mkdtempSync(path.join(tmpdir(), 'izy-os-reveal-'));
     existing = path.join(dir, 'present.md');
     writeFileSync(existing, 'x');
   });
@@ -92,11 +92,11 @@ describe('scripts/Show-InExplorer.ps1 : mode dossier pj (#76)', { skip: !windows
   let dir: string;
   let root: string;
   const BS = String.fromCharCode(92);
-  /** Chemin `<racine>\<id>\pj` ; la racine des sujets est passée par AGENTICOS_REVEAL_ROOT comme le fait le serveur. */
-  const reveal = (value: string | undefined, rootValue: string | null = root) => runScript('Show-InExplorer.ps1', 'AGENTICOS_REVEAL_PATH', value, rootValue === null ? {} : { AGENTICOS_REVEAL_ROOT: rootValue });
+  /** Chemin `<racine>\<id>\pj` ; la racine des sujets est passée par IZY_OS_REVEAL_ROOT comme le fait le serveur. */
+  const reveal = (value: string | undefined, rootValue: string | null = root) => runScript('Show-InExplorer.ps1', 'IZY_OS_REVEAL_PATH', value, rootValue === null ? {} : { IZY_OS_REVEAL_ROOT: rootValue });
 
   before(() => {
-    dir = mkdtempSync(path.join(tmpdir(), 'agenticos-revealpj-'));
+    dir = mkdtempSync(path.join(tmpdir(), 'izy-os-revealpj-'));
     root = path.join(dir, 'sujets');
     mkdirSync(root);
   });
@@ -111,7 +111,7 @@ describe('scripts/Show-InExplorer.ps1 : mode dossier pj (#76)', { skip: !windows
     assert.ok(!text.includes('ReparsePoint'), 'un dossier OneDrive Files On-Demand porte ReparsePoint sans être un lien');
   });
 
-  it('sans AGENTICOS_REVEAL_ROOT, ou racine illisible : code 2', () => {
+  it('sans IZY_OS_REVEAL_ROOT, ou racine illisible : code 2', () => {
     mkdirSync(path.join(root, 'a', 'pj'), { recursive: true });
     const pj = path.join(root, 'a', 'pj');
     assert.equal(reveal(pj, null).code, 2);
@@ -159,10 +159,10 @@ describe('scripts/Show-InExplorer.ps1 : mode dossier pj (#76)', { skip: !windows
 
 describe('scripts/Open-File.ps1 : extensions élargies',{ skip: !windows && 'Windows seulement' }, () => {
   let dir: string;
-  const open = (value: string) => runScript('Open-File.ps1', 'AGENTICOS_OPEN_PATH', value);
+  const open = (value: string) => runScript('Open-File.ps1', 'IZY_OS_OPEN_PATH', value);
 
   before(() => {
-    dir = mkdtempSync(path.join(tmpdir(), 'agenticos-openfile-'));
+    dir = mkdtempSync(path.join(tmpdir(), 'izy-os-openfile-'));
   });
   after(() => rmSync(dir, { recursive: true, force: true }));
 

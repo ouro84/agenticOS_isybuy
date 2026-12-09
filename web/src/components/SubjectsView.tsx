@@ -161,14 +161,14 @@ function Empty() {
         Créer un sujet
       </button>
       <p className="empty__text subj-empty__cli">
-        Ou en ligne de commande : <code className="mono">agenticos sujet new --titre "Facturation électronique, lot 2" --parcours produit --jira IDT-1234</code>
+        Ou en ligne de commande : <code className="mono">izy-os sujet new --titre "Facturation électronique, lot 2" --parcours produit --jira IDT-1234</code>
       </p>
     </section>
   );
 }
 
 /** Évènement que `navigate()` (routes.ts) émet après un `pushState` : un lien vers `/sujets` sans filtre doit les effacer. */
-const NAV_EVENT = 'agenticos:navigate';
+const NAV_EVENT = 'izy-os:navigate';
 
 const NO_ITEMS: readonly SubjectItem[] = [];
 

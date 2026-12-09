@@ -1,6 +1,6 @@
 // Rapatriement des runs cloud (#7, ADR-0056, R196 à R198) : bloc `cloud`, passages sans dépôt, fin du worker
 // (`processRetrieval`), composition de la consigne et règle d'écriture. Bout en bout par le CLI réel et le faux claude
-// (AGENTICOS_CLAUDE), `AGENTICOS_CONFIG` temporaire. Jamais de claude réel, jamais les dossiers du poste.
+// (IZY_OS_CLAUDE), `IZY_OS_CONFIG` temporaire. Jamais de claude réel, jamais les dossiers du poste.
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -32,7 +32,7 @@ const routine = (action: string, passages: unknown[] = []) => ({
 });
 
 before(() => {
-  scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-cloud-retrieve-'));
+  scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-cloud-retrieve-'));
   registryFile = path.join(scratch, 'actions.yaml');
   writeFileSync(registryFile, [
     'actions:',
@@ -118,13 +118,13 @@ describe('listDepots', () => {
     return { runsDir, id, put };
   }
   function within<T>(runsDir: string, fn: () => T): T {
-    const previous = process.env.AGENTICOS_RUNS_DIR;
-    process.env.AGENTICOS_RUNS_DIR = runsDir;
+    const previous = process.env.IZY_OS_RUNS_DIR;
+    process.env.IZY_OS_RUNS_DIR = runsDir;
     try {
       return fn();
     } finally {
-      if (previous === undefined) delete process.env.AGENTICOS_RUNS_DIR;
-      else process.env.AGENTICOS_RUNS_DIR = previous;
+      if (previous === undefined) delete process.env.IZY_OS_RUNS_DIR;
+      else process.env.IZY_OS_RUNS_DIR = previous;
     }
   }
 
@@ -183,8 +183,8 @@ describe('processRetrieval', () => {
 
   it('un lancement par dépôt d’une action cloud, un par passage sans dépôt, cloud.json', () => {
     const { runsDir, id, put } = setup();
-    const previous = process.env.AGENTICOS_RUNS_DIR;
-    process.env.AGENTICOS_RUNS_DIR = runsDir;
+    const previous = process.env.IZY_OS_RUNS_DIR;
+    process.env.IZY_OS_RUNS_DIR = runsDir;
     try {
       put('collecte--20261204T063000Z.json', depot('collecte', '2026-12-04T06:30:05Z'));
       put('autre--20261204T063000Z.json', depot('autre', '2026-12-04T06:30:05Z'));
@@ -218,15 +218,15 @@ describe('processRetrieval', () => {
       assert.equal(cloud?.routines[0].action, 'collecte');
       assert.equal(cloud?.routines[0].dernier?.session, 'cse_avecdepot');
     } finally {
-      if (previous === undefined) delete process.env.AGENTICOS_RUNS_DIR;
-      else process.env.AGENTICOS_RUNS_DIR = previous;
+      if (previous === undefined) delete process.env.IZY_OS_RUNS_DIR;
+      else process.env.IZY_OS_RUNS_DIR = previous;
     }
   });
 
   it('bloc absent : dépôts lancés, aucun passage, pas de cloud.json', () => {
     const { runsDir, id, put } = setup();
-    const previous = process.env.AGENTICOS_RUNS_DIR;
-    process.env.AGENTICOS_RUNS_DIR = runsDir;
+    const previous = process.env.IZY_OS_RUNS_DIR;
+    process.env.IZY_OS_RUNS_DIR = runsDir;
     try {
       put('collecte--20261204T063000Z.json', depot('collecte', '2026-12-04T06:30:05Z'));
       const calls: string[][] = [];
@@ -237,15 +237,15 @@ describe('processRetrieval', () => {
       assert.deepEqual(problems, [], 'un doublon n’est pas un échec');
       assert.equal(existsSync(path.join(runsDir, id, 'cloud.json')), false);
     } finally {
-      if (previous === undefined) delete process.env.AGENTICOS_RUNS_DIR;
-      else process.env.AGENTICOS_RUNS_DIR = previous;
+      if (previous === undefined) delete process.env.IZY_OS_RUNS_DIR;
+      else process.env.IZY_OS_RUNS_DIR = previous;
     }
   });
 
   it('lancement refusé, runs/ illisible : rendus comme échecs', () => {
     const { runsDir, id, put } = setup();
-    const previous = process.env.AGENTICOS_RUNS_DIR;
-    process.env.AGENTICOS_RUNS_DIR = runsDir;
+    const previous = process.env.IZY_OS_RUNS_DIR;
+    process.env.IZY_OS_RUNS_DIR = runsDir;
     try {
       put('collecte--20261204T063000Z.json', depot('collecte', '2026-12-04T06:30:05Z'));
       const refused = processRetrieval(id, 'STATUT: OK', () => {}, {
@@ -263,15 +263,15 @@ describe('processRetrieval', () => {
       assert.equal(calls.length, 0, 'rien ne part');
       assert.match(closed[0], /runs\/ illisible/);
     } finally {
-      if (previous === undefined) delete process.env.AGENTICOS_RUNS_DIR;
-      else process.env.AGENTICOS_RUNS_DIR = previous;
+      if (previous === undefined) delete process.env.IZY_OS_RUNS_DIR;
+      else process.env.IZY_OS_RUNS_DIR = previous;
     }
   });
 });
 
 describe('consigne et droits du rapatriement', () => {
   const snapshot = (): ClaudeSnapshot => ({
-    id: 'rapatrier', label: 'R', provider: 'AgenticOS', runner: 'claude', cwd: tmpdir(), timeoutMs: 60_000, params: [],
+    id: 'rapatrier', label: 'R', provider: 'izy-os', runner: 'claude', cwd: tmpdir(), timeoutMs: 60_000, params: [],
     prompt: 'Rapatrie.', allowedTools: ['ArtifactData', 'RemoteTrigger'], mcp: 'claudeai', provides: 'depots',
     source: { file: 'x', line: 1 },
   } as unknown as ClaudeSnapshot);
@@ -305,10 +305,10 @@ describe('de bout en bout : rapatriement puis import', () => {
   }
   const env = (c: ReturnType<typeof ctx>, result: string): NodeJS.ProcessEnv => {
     const value = {
-      ...process.env, AGENTICOS_CONFIG: c.config, AGENTICOS_RUNS_DIR: c.runsDir, AGENTICOS_STATE_DIR: c.stateDir, AGENTICOS_LOCK_DIR: c.lockDir,
-      AGENTICOS_CLAUDE: fakeClaude, FAKE_CLAUDE_SCENARIO: 'ok', FAKE_CLAUDE_RESULT: result, FAKE_CLAUDE_DEPOTS: c.depots,
+      ...process.env, IZY_OS_CONFIG: c.config, IZY_OS_RUNS_DIR: c.runsDir, IZY_OS_STATE_DIR: c.stateDir, IZY_OS_LOCK_DIR: c.lockDir,
+      IZY_OS_CLAUDE: fakeClaude, FAKE_CLAUDE_SCENARIO: 'ok', FAKE_CLAUDE_RESULT: result, FAKE_CLAUDE_DEPOTS: c.depots,
     };
-    assert.equal(value.AGENTICOS_CLAUDE, fakeClaude, 'jamais de claude réel');
+    assert.equal(value.IZY_OS_CLAUDE, fakeClaude, 'jamais de claude réel');
     return value;
   };
 

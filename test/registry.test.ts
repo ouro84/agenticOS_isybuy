@@ -44,7 +44,7 @@ describe('loadRegistry', () => {
     assert.equal(audit.runner === 'claude' && audit.promptFile, fixture('valid', 'sub', 'consigne.md'));
     assert.equal(audit.timeoutMs, 90_000);
     assert.deepEqual(audit.allowedTools, ['Read']);
-    assert.deepEqual(audit.source, { file: fixture('valid', 'sub', '.agenticos', 'actions.yaml'), line: 2 });
+    assert.deepEqual(audit.source, { file: fixture('valid', 'sub', '.izy-os', 'actions.yaml'), line: 2 });
 
     assert.equal(graphe.runner === 'script' && graphe.command, fixture('valid', 'sub', 'run.ps1'));
     assert.deepEqual(graphe.runner === 'script' && graphe.args, ['-Mode', '{{mode}}']);
@@ -52,7 +52,7 @@ describe('loadRegistry', () => {
 
     assert.equal(brief.runner === 'cloud-trigger' && brief.triggerId, 'trig_123');
 
-    assert.equal(lireSpecs.provider, 'AgenticOS');
+    assert.equal(lireSpecs.provider, 'izy-os');
     assert.equal(lireSpecs.gainMinutes, 30);
     assert.deepEqual(lireSpecs.params, [{ name: 'dossier', type: 'path', required: true }]);
   });
@@ -123,7 +123,7 @@ describe('loadRegistry', () => {
   });
 
   it('lit un manifeste UTF-8 avec BOM et CRLF en gardant les bons numéros de ligne', () => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-'));
+    const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-'));
     const file = path.join(dir, 'actions.yaml');
     const lines = [
       'actions:',
@@ -146,7 +146,7 @@ describe('loadRegistry', () => {
 
 describe('legacy_journal retiré', () => {
   it('un manifeste qui déclare encore legacy_journal : clé inconnue, avertie et ignorée ; les actions se chargent', () => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-'));
+    const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-'));
     const file = path.join(dir, 'actions.yaml');
     writeFileSync(file, [
       'legacy_journal:',
@@ -217,7 +217,7 @@ describe('champs url, schedule et state_of', () => {
   });
 
   it("state_of résolu entre manifestes : la cible peut venir d'un autre fichier", () => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-stateof-'));
+    const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-stateof-'));
     writeFileSync(path.join(dir, 'cible.yaml'), 'actions:\n  - id: cible\n    label: C\n    runner: cloud-trigger\n    trigger_id: t\n', 'utf8');
     writeFileSync(path.join(dir, 'actions.yaml'), 'include: [cible.yaml]\nactions:\n  - id: lecteur\n    label: L\n    runner: claude\n    prompt: x\n    state_of: cible\n', 'utf8');
     const registry = loadRegistry(path.join(dir, 'actions.yaml'));
@@ -246,7 +246,7 @@ describe('champ description (#79, ADR-0034)', () => {
         lines.push(...yaml.split('\n'));
       }
     }
-    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-desc-'));
+    const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-desc-'));
     const file = path.join(dir, 'actions.yaml');
     writeFileSync(file, lines.join('\n') + '\n', 'utf8');
     const registry = loadRegistry(file);
@@ -341,7 +341,7 @@ describe('champ description (#79, ADR-0034)', () => {
   });
 
   it('une action rejetée pour une autre raison ne laisse pas de diagnostic de description orphelin ; la description d’une action valide vit avec son runner', () => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-desc-'));
+    const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-desc-'));
     writeFileSync(path.join(dir, 'run.ps1'), '# x\n', 'utf8');
     writeFileSync(
       path.join(dir, 'actions.yaml'),
@@ -399,7 +399,7 @@ describe('champ description (#79, ADR-0034)', () => {
     const action = loaded.action('decrite');
     assert.ok(action);
     assert.equal(snapshotAction(action, {}).description, 'Phrase du fournisseur.');
-    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-desc-'));
+    const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-desc-'));
     writeFileSync(path.join(dir, 'run.ps1'), '# x\n', 'utf8');
     writeFileSync(
       path.join(dir, 'actions.yaml'),
@@ -424,7 +424,7 @@ describe('champ details (#120, ADR-0040)', () => {
         lines.push(...yaml.split('\n'));
       }
     }
-    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-details-'));
+    const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-details-'));
     const file = path.join(dir, 'actions.yaml');
     writeFileSync(file, lines.join('\n') + '\n', 'utf8');
     const registry = loadRegistry(file);
@@ -503,7 +503,7 @@ describe('champ details (#120, ADR-0040)', () => {
   });
 
   it('une action rejetée pour une autre raison ne laisse pas de diagnostic de details orphelin', () => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-details-'));
+    const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-details-'));
     writeFileSync(
       path.join(dir, 'actions.yaml'),
       'provider: d\nactions:\n  - id: rejetee\n    label: R\n    runner: docker\n    details: {}\n',
@@ -533,7 +533,7 @@ describe('variable réservée {{now}}', () => {
 
 describe('noms réservés par le CLI (03-03)', () => {
   const write = (content: string) => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-cli-flags-'));
+    const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-cli-flags-'));
     const file = path.join(dir, 'actions.yaml');
     writeFileSync(file, content, 'utf8');
     return loadRegistry(file);
@@ -579,7 +579,7 @@ describe('noms réservés par le CLI (03-03)', () => {
 describe('mode skill, add_dirs et pattern (03-05)', () => {
   /** Manifeste écrit dans un dossier temporaire, avec les fichiers voisins donnés ; rend le registre et le dossier. */
   const load = (lines: string[], files: Record<string, string> = {}) => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-skill-load-'));
+    const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-skill-load-'));
     for (const [name, content] of Object.entries(files)) {
       mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
       writeFileSync(path.join(dir, name), content, 'utf8');
@@ -921,7 +921,7 @@ describe('manifeste cloud-trigger (fixture neutre)', () => {
 
 describe('signatures, références et drift (03-04)', () => {
   const tree = (files: Record<string, string>) => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-live-load-'));
+    const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-live-load-'));
     for (const [name, content] of Object.entries(files)) {
       mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
       writeFileSync(path.join(dir, name), content, 'utf8');

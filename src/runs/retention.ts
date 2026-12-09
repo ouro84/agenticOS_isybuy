@@ -11,7 +11,7 @@
 // l'original intact ; un original verrouillé après le renommage laisse les deux fichiers, et les lecteurs prennent
 // l'original. Pour `prepare/`, la lecture, le gzip et le temporaire se font hors du verrou de la file (ADR-0011) ;
 // sous le verrou, seulement la revérification, le renommage, la suppression et `retention.json`, avec une pause hors du
-// verrou entre deux fichiers : un `agenticos run` qui attend le verrou l'obtient pendant une passe, même lente.
+// verrou entre deux fichiers : un `izy-os run` qui attend le verrou l'obtient pendant une passe, même lente.
 // `retention.json` n'est lu-modifié-écrit que sous ce verrou ; deux passes ne tournent jamais ensemble (verrou `prune`).
 
 import {
@@ -120,7 +120,7 @@ export interface PlanOptions {
   now: number;
   policy: RetentionPolicy;
   host: string;
-  /** Le run de la passe elle-même (`AGENTICOS_RUN_ID`) : ni examiné, ni écarté. */
+  /** Le run de la passe elle-même (`IZY_OS_RUN_ID`) : ni examiné, ni écarté. */
   selfRunId?: string | null;
   /** Plafond de runs purgés par passe (défaut MAX_DELETES_PER_PASS). */
   maxDeletes?: number;
@@ -1009,7 +1009,7 @@ class BudgetExceeded extends Error {
  * (restauré hors du verrou par `restorePreparedDir`) et retire la copie compressée devenue inutile (un seul essai : une
  * copie restante ne gêne aucun lecteur). Une copie sans original (recompressée entre-temps) est décompressée, dans un
  * budget de temps (`RESTORE_GUARD_BUDGET_MS`) : au-delà, refus propre de la suite plutôt qu'un verrou tenu longtemps
- * (un `agenticos run` planifié l'attend 20 s au plus). Rend null si tout est lisible, sinon la raison du refus.
+ * (un `izy-os run` planifié l'attend 20 s au plus). Rend null si tout est lisible, sinon la raison du refus.
  */
 export function confirmPreparedDir(
   runId: string,

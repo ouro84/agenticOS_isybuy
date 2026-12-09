@@ -62,17 +62,17 @@ function send(target: string, options: { method?: string; headers?: Record<strin
 const json = async (target: string, on?: ServerHandle) => JSON.parse((await send(target, { on })).body);
 
 function cliEnv(extra: Record<string, string> = {}) {
-  return { ...process.env, AGENTICOS_RUNS_DIR: fixture.runs, AGENTICOS_DIST_DIR: fixture.site, ...extra };
+  return { ...process.env, IZY_OS_RUNS_DIR: fixture.runs, IZY_OS_DIST_DIR: fixture.site, ...extra };
 }
 
 before(async () => {
-  const state = mkdtempSync(path.join(tmpdir(), 'agenticos-state-'));
+  const state = mkdtempSync(path.join(tmpdir(), 'izy-os-state-'));
   tempRoots.push(state);
-  process.env.AGENTICOS_STATE_DIR = state;
+  process.env.IZY_OS_STATE_DIR = state;
   // Verrou de la file des CLI et workers lancés par ces tests : jamais dans le vrai %LOCALAPPDATA%.
-  const lock = mkdtempSync(path.join(tmpdir(), 'agenticos-server-lock-'));
+  const lock = mkdtempSync(path.join(tmpdir(), 'izy-os-server-lock-'));
   tempRoots.push(lock);
-  process.env.AGENTICOS_LOCK_DIR = lock;
+  process.env.IZY_OS_LOCK_DIR = lock;
   fixture = copyRunsFixture();
   // Le registre de l'action `essai` déclare le dossier de travail du run (#98) : la route outputs/:n revalide contre lui.
   const serveRegistry = path.join(fixture.root, 'actions.yaml');
@@ -98,7 +98,7 @@ after(async () => {
  * `createState: false` laisse le dossier d'état absent au démarrage.
  */
 async function startIsolatedServer(t: TestContext, options: { createState?: boolean } = {}): Promise<{ server: ServerHandle; state: string }> {
-  const root = mkdtempSync(path.join(tmpdir(), 'agenticos-isole-'));
+  const root = mkdtempSync(path.join(tmpdir(), 'izy-os-isole-'));
   tempRoots.push(root);
   writeFileSync(path.join(root, 'actions.yaml'), [
     'actions:',
@@ -109,14 +109,14 @@ async function startIsolatedServer(t: TestContext, options: { createState?: bool
   const state = path.join(root, 'state');
   if (options.createState !== false) mkdirSync(state);
   // Le serveur crée le dossier d'état au démarrage : la variable est restaurée dès qu'il est lancé.
-  const previousState = process.env.AGENTICOS_STATE_DIR;
-  process.env.AGENTICOS_STATE_DIR = state;
+  const previousState = process.env.IZY_OS_STATE_DIR;
+  process.env.IZY_OS_STATE_DIR = state;
   let server: ServerHandle;
   try {
     server = await startServer({ port: 0, distDir: fixture.site, registryFile: path.join(root, 'actions.yaml') });
   } finally {
-    if (previousState === undefined) delete process.env.AGENTICOS_STATE_DIR;
-    else process.env.AGENTICOS_STATE_DIR = previousState;
+    if (previousState === undefined) delete process.env.IZY_OS_STATE_DIR;
+    else process.env.IZY_OS_STATE_DIR = previousState;
   }
   t.after(() => server.close());
   return { server, state };
@@ -138,12 +138,12 @@ describe('serveur — local seulement (AC-1)', () => {
     assert.equal(refused.headers['x-content-type-options'], 'nosniff');
   });
 
-  it('refuse une écriture sans X-AgenticOS: 1 ou depuis une autre origine', async () => {
+  it('refuse une écriture sans X-Izy-Os: 1 ou depuis une autre origine', async () => {
     assert.equal((await send('/api/runs', { method: 'POST' })).status, 403);
-    assert.equal((await send('/api/runs', { method: 'POST', headers: { 'x-agenticos': 'oui' } })).status, 403);
-    assert.equal((await send('/api/runs', { method: 'POST', headers: { 'x-agenticos': '1', origin: 'http://evil.example' } })).status, 403);
+    assert.equal((await send('/api/runs', { method: 'POST', headers: { 'x-izy-os': 'oui' } })).status, 403);
+    assert.equal((await send('/api/runs', { method: 'POST', headers: { 'x-izy-os': '1', origin: 'http://evil.example' } })).status, 403);
     // La garde passe ; POST /api/runs (03-01) exige ensuite un corps JSON.
-    const passed = await send('/api/runs', { method: 'POST', headers: { 'x-agenticos': '1', origin: `http://${host}` } });
+    const passed = await send('/api/runs', { method: 'POST', headers: { 'x-izy-os': '1', origin: `http://${host}` } });
     assert.equal(passed.status, 415);
   });
 
@@ -161,21 +161,21 @@ describe('serveur — local seulement (AC-1)', () => {
   });
 });
 
-describe('serveur — agenticos serve (AC-8)', () => {
-  it('untilSignal s’arrête quand le process parent a disparu, et retire AGENTICOS_PARENT_PID de l’environnement', async () => {
+describe('serveur — izy-os serve (AC-8)', () => {
+  it('untilSignal s’arrête quand le process parent a disparu, et retire IZY_OS_PARENT_PID de l’environnement', async () => {
     const child = spawn(process.execPath, ['-e', 'setTimeout(()=>{},60000)'], { stdio: 'ignore' });
     const pid = child.pid!;
     const exited = new Promise((resolve) => child.once('exit', resolve));
     child.kill();
     await exited;
     const server = await startServer({ port: 0, distDir: fixture.site, registryFile: registry });
-    const env: NodeJS.ProcessEnv = { AGENTICOS_PARENT_PID: String(pid) };
+    const env: NodeJS.ProcessEnv = { IZY_OS_PARENT_PID: String(pid) };
     const originalError = console.error;
     console.error = () => {};
     try {
       let stopped = false;
       const done = untilSignal(server, env).then(() => (stopped = true));
-      assert.equal(env.AGENTICOS_PARENT_PID, undefined, 'lu puis retiré dès l’appel');
+      assert.equal(env.IZY_OS_PARENT_PID, undefined, 'lu puis retiré dès l’appel');
       // Attente du fait (arrêt), sans borne sur sa durée : le plafond de waitUntil n'est qu'un anti-blocage.
       await waitUntil(() => stopped, { what: 'arrêt du serveur après la disparition du parent' });
       await done;
@@ -186,9 +186,9 @@ describe('serveur — agenticos serve (AC-8)', () => {
   });
 
   it('sort en code 2 sans dist/index.html', () => {
-    const empty = mkdtempSync(path.join(tmpdir(), 'agenticos-dist-'));
+    const empty = mkdtempSync(path.join(tmpdir(), 'izy-os-dist-'));
     const result = spawnSync(process.execPath, [cli, 'serve', '--port', '0', '--registry', registry], {
-      cwd: tmpdir(), encoding: 'utf8', env: cliEnv({ AGENTICOS_DIST_DIR: empty }),
+      cwd: tmpdir(), encoding: 'utf8', env: cliEnv({ IZY_OS_DIST_DIR: empty }),
     });
     assert.equal(result.status, 2);
     assert.ok(result.stderr.includes('dashboard non construit : npm run build'), result.stderr);
@@ -218,7 +218,7 @@ describe('serveur — agenticos serve (AC-8)', () => {
   });
 
   it('signale un dashboard plus ancien que web/src, rien sans web/', () => {
-    const root = mkdtempSync(path.join(tmpdir(), 'agenticos-stale-'));
+    const root = mkdtempSync(path.join(tmpdir(), 'izy-os-stale-'));
     const dist = path.join(root, 'dist');
     const web = path.join(root, 'web');
     mkdirSync(dist);
@@ -325,7 +325,7 @@ describe('serveur — API des runs (AC-2, AC-4)', () => {
 describe('serveur — journal hérité retiré', () => {
   const LEGACY_ID = 'legacy:2026-10-13T14:31:13|hygiene|OK';
   const target = `/api/runs/${encodeURIComponent(LEGACY_ID)}`;
-  const write = { 'x-agenticos': '1' };
+  const write = { 'x-izy-os': '1' };
 
   it('un id `legacy:` répond comme un id inconnu : détail, marque de lecture, Rejouer, Continuer', async () => {
     const detail = await send(target);
@@ -391,7 +391,7 @@ describe('serveur — dashboard statique', () => {
   it('ne rend jamais un fichier hors de dist/', async () => {
     for (const target of ['/..%5c..%5cpackage.json', '/%2e%2e/package.json', '/assets/../../package.json', '/..%2f..%2fpackage.json', '/assets/..%5c..%5cpackage.json']) {
       const reply = await send(target);
-      assert.doesNotMatch(reply.body, /"name": "agenticos"/, target);
+      assert.doesNotMatch(reply.body, /"name": "izy-os"/, target);
       assert.doesNotMatch(reply.body, /dehors/, target);
     }
   });
@@ -479,7 +479,7 @@ describe('serveur — en-têtes de sécurité (AC-9)', () => {
     const app = createApp({ index: empty, marks, search: new SearchIndex(), distDir: fixture.site, getPort: () => 1, registry: { actions: [action] } });
     const response = await app.request('/api/runs', {
       method: 'POST', body: JSON.stringify({ actionId: 'ok' }),
-      headers: { host: '127.0.0.1:1', 'x-agenticos': '1', 'content-type': 'application/json' },
+      headers: { host: '127.0.0.1:1', 'x-izy-os': '1', 'content-type': 'application/json' },
     });
     assert.equal(response.status, 503);
     assert.deepEqual(await response.json(), { error: 'lancement indisponible sur ce serveur' });
@@ -502,7 +502,7 @@ describe('serveur — suivi d’un run lancé à côté (AC-3)', () => {
 
 // --- 02-02 : marques, boîte CR, recherche. Placés en fin de fichier : ils ajoutent des runs à la fixture partagée. ---
 
-const WRITE = { 'x-agenticos': '1' };
+const WRITE = { 'x-izy-os': '1' };
 
 interface Item { id: string; status: string; readAt: string | null; startedAt: string | null; createdAt: string; group?: string }
 
@@ -521,7 +521,7 @@ async function addFinalRun(id: string, patch: Record<string, unknown> = {}, body
   await waitUntil(async () => (await send(`/api/runs/${id}`)).status === 200, { what: `run ${id} indexé` });
 }
 
-describe('marques — run AgenticOS (AC-1)', () => {
+describe('marques — run iZy OS (AC-1)', () => {
   it('POST marque lu dans marks.json sans toucher meta.json ; GET immédiat ; idempotent ; DELETE remet non lu', async () => {
     const id = '20261015-120000-marque-1001';
     await addFinalRun(id);
@@ -571,7 +571,7 @@ describe('marques — run AgenticOS (AC-1)', () => {
     assert.equal(existsSync(runFile(id, 'marks.json')), false);
   });
 
-  it('garde : 403 sans X-AgenticOS ou avec un Origin étranger ; 404 inconnu ; 409 EN_COURS', async () => {
+  it('garde : 403 sans X-Izy-Os ou avec un Origin étranger ; 404 inconnu ; 409 EN_COURS', async () => {
     const id = '20261015-120200-garde-1003';
     await addFinalRun(id);
     assert.equal((await post(id, undefined, {})).status, 403);

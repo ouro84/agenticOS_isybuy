@@ -225,10 +225,10 @@ describe('Groupe « À décider » aligné sur la file de décision (#131)', () 
 
 describe('Runs de maintenance (#131)', () => {
   const now = Date.parse('2026-11-20T12:00:00.000Z');
-  const maintenance = (r: RunSummary): boolean => r.provider === 'AgenticOS';
+  const maintenance = (r: RunSummary): boolean => r.provider === 'izy-os';
   const runs = [
-    run('m1', { provider: 'AgenticOS', actionId: 'sante' }),
-    run('m2', { provider: 'AgenticOS', actionId: 'sante', status: 'PANNE' }),
+    run('m1', { provider: 'izy-os', actionId: 'sante' }),
+    run('m2', { provider: 'izy-os', actionId: 'sante', status: 'PANNE' }),
     run('w1', { provider: 'AgentPO' }),
   ];
   const ids = (filters: typeof EMPTY_FILTERS): string[] => runs.filter((r) => matchesFilters(r, filters, { found: null, now, maintenance })).map((r) => r.id);

@@ -8,7 +8,7 @@
 Exemple de manifestes :
 
 ```yaml
-# actions.yaml racine d'AgenticOS : la plomberie de l'OS, rien d'autre
+# actions.yaml racine d'iZy OS : la plomberie de l'OS, rien d'autre
 actions:
   - id: prune-runs
     label: Rétention des runs
@@ -16,11 +16,11 @@ actions:
     command: scripts/Invoke-Prune.ps1
     timeout: 30m
 
-# %USERPROFILE%\.agenticos\config.yaml du poste : le fournisseur cité vaut accord (D387) ; un autre se découvre
+# %USERPROFILE%\.izy-os\config.yaml du poste : le fournisseur cité vaut accord (D387) ; un autre se découvre
 # sous providerRoots, puis s'accepte (R215 à R222)
-providers: ['C:\Projets\AgentPO\.agenticos\actions.yaml']
+providers: ['C:\Projets\AgentPO\.izy-os\actions.yaml']
 
-# C:\Projets\AgentPO\.agenticos\actions.yaml (extrait) : chez le fournisseur, jamais dans le dépôt de l'OS
+# C:\Projets\AgentPO\.izy-os\actions.yaml (extrait) : chez le fournisseur, jamais dans le dépôt de l'OS
 provider: AgentPO
 actions:
   - id: specs-reader-dossier
@@ -51,7 +51,7 @@ Les droits d'une action tiennent en deux champs : `allowedTools` (règles d'outi
 
 `contexte_sujet: true` (booléen, défaut `false`, action `claude`) : pour un run rattaché à un sujet explicitement ou par héritage, la consigne reçoit en fin un bloc qui liste les pièces jointes choisies au lancement (`pj:<fichier>` ou `lien:<url>`, 50 au plus : cases du formulaire, ou `--piece=…` du CLI), et, si un fichier est choisi, le dossier `pj/` s'ajoute aux `--add-dir`. Rien n'est coché par défaut ; sans pièce choisie, le run part comme une action sans ce champ. Permis avec `skill` comme avec `skill_file` : avec `skill`, le bloc va à la fin du prompt système ajouté, et la commande `/skill` garde ses seuls arguments. Une action sans ce champ garde sa consigne et ses arguments à l'octet près (ADR-0044, ADR-0045).
 
-`corrections: true` ou `{ nombre: 1-20, tel_quel: 0-10, jours: 7-90 }` (défauts 5, 3 et 30, action `claude`, permis avec `skill`) : à la création d'un run sans parent, `agenticos run` écrit `runs/<id>/corrections/corrections.json`, les dernières décisions mesurées (ADR-0039) des runs de la même action, retouchées ou rejetées d'une part, prises tel quel d'autre part, chacune avec son avant (propositions, questions et recommandation) et son après (numéros accordés, réponses, motif, texte). Le run reçoit une ligne fixe de l'OS qui cite le fichier et deux nombres, en fin de consigne ou du prompt système ajouté, et le dossier `corrections/` en `--add-dir` ; aucun texte de correction n'entre dans la consigne ni dans les arguments de `claude`. Rejouer recalcule le fichier ; les suites n'en ont pas. Aucune décision retenue : le run part comme une action sans ce champ. Le fournisseur décide, dans sa propre consigne, comment l'agent s'en sert (ADR-0046).
+`corrections: true` ou `{ nombre: 1-20, tel_quel: 0-10, jours: 7-90 }` (défauts 5, 3 et 30, action `claude`, permis avec `skill`) : à la création d'un run sans parent, `izy-os run` écrit `runs/<id>/corrections/corrections.json`, les dernières décisions mesurées (ADR-0039) des runs de la même action, retouchées ou rejetées d'une part, prises tel quel d'autre part, chacune avec son avant (propositions, questions et recommandation) et son après (numéros accordés, réponses, motif, texte). Le run reçoit une ligne fixe de l'OS qui cite le fichier et deux nombres, en fin de consigne ou du prompt système ajouté, et le dossier `corrections/` en `--add-dir` ; aucun texte de correction n'entre dans la consigne ni dans les arguments de `claude`. Rejouer recalcule le fichier ; les suites n'en ont pas. Aucune décision retenue : le run part comme une action sans ce champ. Le fournisseur décide, dans sa propre consigne, comment l'agent s'en sert (ADR-0046).
 
 Une action `claude` peut déclarer une étape de préparation (ADR-0019) : `prepare` lance un script du fournisseur avant claude, dans `runs/<id>/prepare/` (`command`, `args` avec le seul jeton `{{prepare_dir}}`, `preamble_file`, `expect`, `success_codes`, `timeout`). Une préparation en échec finit le run en `PANNE` sans lancer claude. `setting_sources` isole claude des réglages (`--setting-sources`). C'est ce qui permet la bascule de R23.
 

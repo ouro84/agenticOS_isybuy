@@ -41,19 +41,19 @@ function run(id: string, overrides: Partial<RunSummary> = {}): RunSummary {
 
 describe('maintenanceTest : données du registre, jamais le nom d’une action (ADR-0001)', () => {
   const test = maintenanceTest([
-    { id: 'sante-connecteurs', provider: 'AgenticOS', stateOf: null },
+    { id: 'sante-connecteurs', provider: 'izy-os', stateOf: null },
     { id: 'brief-etat', provider: 'brief-matinal', stateOf: 'brief' },
     { id: 'brief', provider: 'brief-matinal', stateOf: null },
   ]);
 
   it('fournisseur d’iZy OS, ou action qui lit l’état d’une autre (`state_of`)', () => {
-    assert.equal(test(run('a', { actionId: 'sante-connecteurs', provider: 'AgenticOS' })), true);
+    assert.equal(test(run('a', { actionId: 'sante-connecteurs', provider: 'izy-os' })), true);
     assert.equal(test(run('b', { actionId: 'brief-etat', provider: 'brief-matinal' })), true);
     assert.equal(test(run('c', { actionId: 'brief', provider: 'brief-matinal' })), false);
   });
 
   it('action absente du registre : seul son fournisseur relevé dans le run compte', () => {
-    assert.equal(test(run('d', { actionId: 'disparue', provider: 'AgenticOS' })), true);
+    assert.equal(test(run('d', { actionId: 'disparue', provider: 'izy-os' })), true);
     assert.equal(test(run('e', { actionId: 'disparue', provider: 'AgentPO' })), false);
     assert.equal(maintenanceTest([])(run('f', { actionId: 'cloud-x', provider: 'AgentPO' })), false, 'aucun nom d’action ne suffit');
   });

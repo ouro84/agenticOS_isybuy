@@ -27,9 +27,9 @@ const action: ScriptAction = {
 const invocation = { argv: ['run', 'essai'], cwd: tmpdir(), detached: false };
 
 before(() => {
-  process.env.AGENTICOS_RUNS_DIR = mkdtempSync(path.join(tmpdir(), 'agenticos-runs-'));
+  process.env.IZY_OS_RUNS_DIR = mkdtempSync(path.join(tmpdir(), 'izy-os-runs-'));
   // Le worker prend le verrou de la file : jamais dans le vrai %LOCALAPPDATA% pendant les tests.
-  process.env.AGENTICOS_LOCK_DIR = mkdtempSync(path.join(tmpdir(), 'agenticos-runs-lock-'));
+  process.env.IZY_OS_LOCK_DIR = mkdtempSync(path.join(tmpdir(), 'izy-os-runs-lock-'));
 });
 
 describe('statuts', () => {
@@ -113,7 +113,7 @@ describe('paramètres', () => {
     const snapshot = snapshotAction(withNow, { dossier: 'd', mode: 'rapide' }, now);
     assert.deepEqual(snapshot.runner === 'script' && snapshot.args, [expected, 'rapide']);
 
-    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-now-'));
+    const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-now-'));
     const promptFile = path.join(dir, 'consigne.md');
     writeFileSync(promptFile, 'Nous sommes le {{now}}.\n', 'utf8');
     const claudeAction: ClaudeAction = { ...action, runner: 'claude', promptFile, params: [] };
@@ -142,7 +142,7 @@ describe('stockage', () => {
   });
 
   it('écrit meta.json de façon atomique, sans fichier temporaire résiduel', () => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-atomic-'));
+    const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-atomic-'));
     const file = path.join(dir, 'meta.json');
     writeJsonAtomic(file, { a: 1 });
     writeJsonAtomic(file, { a: 2 });
@@ -202,7 +202,7 @@ describe('ADR-0010 : un seul écrivain, orphelins au boot', () => {
   });
 
   it('écrit report.md de façon atomique et meta.json avec schemaVersion 1', () => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-text-'));
+    const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-text-'));
     writeTextAtomic(path.join(dir, 'report.md'), 'a');
     writeTextAtomic(path.join(dir, 'report.md'), 'b');
     assert.equal(readFileSync(path.join(dir, 'report.md'), 'utf8'), 'b');
@@ -303,7 +303,7 @@ describe('ADR-0011 : host, file, règles du délai, premier final gagne', () => 
 
   /** Variables d'environnement posées le temps d'un test, runs/ neuf pour un décompte isolé. */
   async function withEnv<T>(vars: Record<string, string>, fn: () => Promise<T> | T): Promise<T> {
-    const all = { AGENTICOS_RUNS_DIR: mkdtempSync(path.join(tmpdir(), 'agenticos-runs-0011-')), ...vars };
+    const all = { IZY_OS_RUNS_DIR: mkdtempSync(path.join(tmpdir(), 'izy-os-runs-0011-')), ...vars };
     const saved = Object.fromEntries(Object.keys(all).map((name) => [name, process.env[name]]));
     Object.assign(process.env, all);
     try {
@@ -413,9 +413,9 @@ describe('ADR-0011 : host, file, règles du délai, premier final gagne', () => 
   });
 
   it('worker : place libre → startedAt sans queuedAt, durée depuis startedAt', async () => {
-    const go = mkdtempSync(path.join(tmpdir(), 'agenticos-go-'));
+    const go = mkdtempSync(path.join(tmpdir(), 'izy-os-go-'));
     writeFileSync(path.join(go, 'go-libre'), '');
-    await withEnv({ AGENTICOS_CLAUDE: fakeClaude, FAKE_CLAUDE_SCENARIO: 'attend-go', FAKE_CLAUDE_GO: go, AGENTICOS_MAX_RUNS: '1' }, async () => {
+    await withEnv({ IZY_OS_CLAUDE: fakeClaude, FAKE_CLAUDE_SCENARIO: 'attend-go', FAKE_CLAUDE_GO: go, IZY_OS_MAX_RUNS: '1' }, async () => {
       const meta = createRun(claudeAction(go, 'libre'), {}, invocation);
       await runWorker(meta.id);
       const final = readMeta(meta.id);
@@ -427,7 +427,7 @@ describe('ADR-0011 : host, file, règles du délai, premier final gagne', () => 
   });
 
   it('worker : attente expirée → TIMEOUT écrit par son worker, sans runner, durée nulle', async () => {
-    await withEnv({ AGENTICOS_MAX_RUNS: '1', AGENTICOS_QUEUE_POLL_MS: '50', AGENTICOS_QUEUE_MAX_WAIT_MS: '300' }, async () => {
+    await withEnv({ IZY_OS_MAX_RUNS: '1', IZY_OS_QUEUE_POLL_MS: '50', IZY_OS_QUEUE_MAX_WAIT_MS: '300' }, async () => {
       const busy = blocker();
       const meta = createRun(action, {}, invocation);
       await runWorker(meta.id);
@@ -446,7 +446,7 @@ describe('ADR-0011 : host, file, règles du délai, premier final gagne', () => 
   });
 
   it('worker : run clos par un tiers pendant l’attente → sortie sans rien écrire', async () => {
-    await withEnv({ AGENTICOS_MAX_RUNS: '1', AGENTICOS_QUEUE_POLL_MS: '50' }, async () => {
+    await withEnv({ IZY_OS_MAX_RUNS: '1', IZY_OS_QUEUE_POLL_MS: '50' }, async () => {
       const busy = blocker();
       const meta = createRun(action, {}, invocation);
       const worker = runWorker(meta.id);
@@ -463,8 +463,8 @@ describe('ADR-0011 : host, file, règles du délai, premier final gagne', () => 
   });
 
   it('worker : run clos par un tiers pendant l’exécution → issue non écrite, notée au transcript', async () => {
-    const go = mkdtempSync(path.join(tmpdir(), 'agenticos-go-'));
-    await withEnv({ AGENTICOS_CLAUDE: fakeClaude, FAKE_CLAUDE_SCENARIO: 'attend-go', FAKE_CLAUDE_GO: go }, async () => {
+    const go = mkdtempSync(path.join(tmpdir(), 'izy-os-go-'));
+    await withEnv({ IZY_OS_CLAUDE: fakeClaude, FAKE_CLAUDE_SCENARIO: 'attend-go', FAKE_CLAUDE_GO: go }, async () => {
       const meta = createRun(claudeAction(go, 'clos'), {}, invocation);
       const worker = runWorker(meta.id);
       await waitUntil(() => existsSync(path.join(go, 'pid-clos')) && readMeta(meta.id).childPid !== null, { what: 'runner lancé' });

@@ -70,7 +70,7 @@ describe('planEvents et runArgs', () => {
   });
 });
 
-describe('outcomeOf : codes de sortie d\'agenticos run', () => {
+describe('outcomeOf : codes de sortie d\'izy-os run', () => {
   it('0 avec « Run <id> » : lancé', () => {
     assert.deepEqual(outcomeOf(ok(`Run ${RUN_A}\n`)), { entry: { issue: 'lance', runId: RUN_A }, stop: false });
   });
@@ -167,7 +167,7 @@ describe('sameTriggerTable : l\'instantané recoupé avec le registre', () => {
 describe('registryTriggerTable : la table de la sonde au registre courant', () => {
   let dir: string;
   before(() => {
-    dir = mkdtempSync(path.join(tmpdir(), 'agenticos-declenche-registre-'));
+    dir = mkdtempSync(path.join(tmpdir(), 'izy-os-declenche-registre-'));
     writeFileSync(path.join(dir, 'actions.yaml'), [
       'actions:',
       '  - { id: sonde-jira, label: S, runner: claude, prompt: x, declenche: [{ evenement: a, action: cible, params: { ticket: "{{ref}}" } }] }',
@@ -188,7 +188,7 @@ describe('registryTriggerTable : la table de la sonde au registre courant', () =
 
 describe('findTriggeredRun : le run créé par une clé', () => {
   it('retrouve le run de l\'action portant cette source et cette clé ; rien sinon', () => {
-    const root = mkdtempSync(path.join(tmpdir(), 'agenticos-declenche-find-'));
+    const root = mkdtempSync(path.join(tmpdir(), 'izy-os-declenche-find-'));
     try {
       const write = (id: string, declencheur: unknown) => {
         mkdirSync(path.join(root, id));
@@ -214,13 +214,13 @@ describe('runDeclenchements', () => {
   let counter = 0;
 
   before(() => {
-    saved = process.env.AGENTICOS_RUNS_DIR;
-    root = mkdtempSync(path.join(tmpdir(), 'agenticos-declenche-unit-'));
-    process.env.AGENTICOS_RUNS_DIR = root;
+    saved = process.env.IZY_OS_RUNS_DIR;
+    root = mkdtempSync(path.join(tmpdir(), 'izy-os-declenche-unit-'));
+    process.env.IZY_OS_RUNS_DIR = root;
   });
   after(() => {
-    if (saved === undefined) delete process.env.AGENTICOS_RUNS_DIR;
-    else process.env.AGENTICOS_RUNS_DIR = saved;
+    if (saved === undefined) delete process.env.IZY_OS_RUNS_DIR;
+    else process.env.IZY_OS_RUNS_DIR = saved;
     rmSync(root, { recursive: true, force: true });
   });
 

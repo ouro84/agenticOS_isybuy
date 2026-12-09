@@ -1,4 +1,4 @@
-// `agenticos sujet lier` et linkNotion (#38, lot D, D150) : nouvel écrivain de la seule ligne `notion` de sujet.yaml.
+// `izy-os sujet lier` et linkNotion (#38, lot D, D150) : nouvel écrivain de la seule ligne `notion` de sujet.yaml.
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -20,7 +20,7 @@ let config: string;
 let counter = 0;
 
 before(() => {
-  scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-lier-'));
+  scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-lier-'));
   dir = path.join(scratch, 'sujets');
   config = path.join(scratch, 'config.yaml');
   writeFileSync(config, '');
@@ -289,7 +289,7 @@ describe('notionUrlProblem', () => {
 describe('sujet lier : CLI', () => {
   function sujet(...args: string[]) {
     const result = spawnSync(process.execPath, [cli, 'sujet', ...args], {
-      cwd: tmpdir(), encoding: 'utf8', env: { ...process.env, AGENTICOS_CONFIG: config, AGENTICOS_SUBJECTS_DIR: dir },
+      cwd: tmpdir(), encoding: 'utf8', env: { ...process.env, IZY_OS_CONFIG: config, IZY_OS_SUBJECTS_DIR: dir },
     });
     return { code: result.status, stdout: result.stdout, stderr: result.stderr };
   }

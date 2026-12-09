@@ -15,7 +15,7 @@ import { runMeta } from './fixtures/runs/setup.ts';
 import { waitUntil } from './helpers/wait.ts';
 
 const SID = '0f8e2c1a-3333-4222-8333-44445555ffff';
-const ENV_NAMES = ['AGENTICOS_RUNS_DIR', 'AGENTICOS_STATE_DIR', 'AGENTICOS_LOCK_DIR', 'CLAUDE_CONFIG_DIR'];
+const ENV_NAMES = ['IZY_OS_RUNS_DIR', 'IZY_OS_STATE_DIR', 'IZY_OS_LOCK_DIR', 'CLAUDE_CONFIG_DIR'];
 const savedEnv: Record<string, string | undefined> = {};
 
 let root: string;
@@ -83,7 +83,7 @@ function listing(dir: string): Array<[string, number]> {
 
 before(async () => {
   for (const name of ENV_NAMES) savedEnv[name] = process.env[name];
-  root = mkdtempSync(path.join(tmpdir(), 'agenticos-quality-route-'));
+  root = mkdtempSync(path.join(tmpdir(), 'izy-os-quality-route-'));
   runsDir = path.join(root, 'runs');
   work = path.join(root, 'work');
   const config = path.join(root, 'config');
@@ -97,8 +97,8 @@ before(async () => {
     '',
   ].join('\n'));
   Object.assign(process.env, {
-    AGENTICOS_RUNS_DIR: runsDir, AGENTICOS_STATE_DIR: path.join(root, 'state'),
-    AGENTICOS_LOCK_DIR: path.join(root, 'verrou'), CLAUDE_CONFIG_DIR: config,
+    IZY_OS_RUNS_DIR: runsDir, IZY_OS_STATE_DIR: path.join(root, 'state'),
+    IZY_OS_LOCK_DIR: path.join(root, 'verrou'), CLAUDE_CONFIG_DIR: config,
   });
   server = await startServer({
     port: 0, distDir: site, webDir: path.join(root, 'pas-de-web'), registryFile,

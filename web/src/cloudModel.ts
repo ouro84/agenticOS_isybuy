@@ -99,4 +99,4 @@ export function staleDays(construitLe: string, now: number): number | null {
 }
 
 /** Commande qui prépare le corps d'une routine (ADR-0056), exemple jours ouvrés à 7 h 30. */
-export const prepareCommand = (actionId: string): string => `agenticos cloud preparer ${actionId} --horaire "30 7 * * 1-5"`;
+export const prepareCommand = (actionId: string): string => `izy-os cloud preparer ${actionId} --horaire "30 7 * * 1-5"`;

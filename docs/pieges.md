@@ -8,7 +8,7 @@ La consigne passe à `claude -p` par l'entrée standard. En argument, PowerShell
 
 ## Recherche de `claude.exe`
 
-Le runner cherche `claude.exe` dans l'ordre : `AGENTICOS_CLAUDE` (tests), `claudePath` de la configuration (ADR-0026), dossier npm global (`%APPDATA%\npm\node_modules\@anthropic-ai\claude-code\bin`), installateur natif (`%USERPROFILE%\.local\bin`), puis chaque dossier de `PATH` (hors `WindowsApps`). Jamais `claude.cmd` (un batch demande un shell) ; les tâches planifiées n'ont pas le `PATH` d'une session interactive. `/api/health` signale l'absence de `claude` (champ `claude`, erreur `claude` avec `fix`, cache de 5 s) ; le dashboard l'affiche sous le bandeau, avec toutes les erreurs de santé (sondage de 20 s).
+Le runner cherche `claude.exe` dans l'ordre : `IZY_OS_CLAUDE` (tests), `claudePath` de la configuration (ADR-0026), dossier npm global (`%APPDATA%\npm\node_modules\@anthropic-ai\claude-code\bin`), installateur natif (`%USERPROFILE%\.local\bin`), puis chaque dossier de `PATH` (hors `WindowsApps`). Jamais `claude.cmd` (un batch demande un shell) ; les tâches planifiées n'ont pas le `PATH` d'une session interactive. `/api/health` signale l'absence de `claude` (champ `claude`, erreur `claude` avec `fix`, cache de 5 s) ; le dashboard l'affiche sous le bandeau, avec toutes les erreurs de santé (sondage de 20 s).
 
 ## PowerShell 5.1 et `ConvertFrom-Json`
 
@@ -25,7 +25,7 @@ La suite complète dure 2 min 30 à 6 minutes et ses tests de délai échouent q
 Commande vérifiée le 9 décembre 2026 (#231), à lancer par l'outil PowerShell depuis le dossier du clone, en arrière-plan :
 
 ```powershell
-$t = Add-Type -Name Veille -Namespace AgenticOS -PassThru -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint esFlags);'
+$t = Add-Type -Name Veille -Namespace IzyOs -PassThru -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint esFlags);'
 # ES_CONTINUOUS | ES_SYSTEM_REQUIRED : 0x80000001 écrit en décimal, le littéral hexadécimal est un Int32 négatif sous PowerShell 5.1.
 if ($t::SetThreadExecutionState([uint32]2147483649) -eq 0) { throw 'veille non bloquée' }
 try { cmd /c "npm run ci > C:\dev\ci-<n>.log 2>&1"; $code = $LASTEXITCODE } finally { [void]$t::SetThreadExecutionState([uint32]2147483648) }
@@ -36,11 +36,11 @@ Deux erreurs à ne pas refaire. `SetThreadExecutionState(0x80000001)` échoue à
 
 ## Configuration lue par un test hors `node --test`
 
-Configuration (ADR-0026) : un test lancé hors `node --test` (`node test/x.test.ts`, `--test-isolation=none`) lit la vraie configuration du poste (`NODE_TEST_CONTEXT` absent) ; les tests qui lancent un run posent `AGENTICOS_CONFIG` vers un fichier temporaire.
+Configuration (ADR-0026) : un test lancé hors `node --test` (`node test/x.test.ts`, `--test-isolation=none`) lit la vraie configuration du poste (`NODE_TEST_CONTEXT` absent) ; les tests qui lancent un run posent `IZY_OS_CONFIG` vers un fichier temporaire.
 
 ## Serveur isolé pour vérifier un affichage
 
-Un second serveur lancé par `AGENTICOS_CONFIG` (port, `runsDir`, `stateDir` et `subjectsDir` temporaires) ne touche pas la production. Mais avec un `runsDir` vide et les vrais fournisseurs, il lance de lui-même les rôles qu'il ne trouve pas à jour : constaté le 9 décembre 2026 (#231), trois runs réels de lecture (`notion-todo`, `agenda-du-jour`, `attentes-jira`) dans la minute qui a suivi le démarrage du serveur et l'ouverture du dashboard. Ils lisent Notion, Outlook et Jira et consomment des jetons. Pour une vérification d'affichage, garder dans la configuration isolée un fournisseur sans rôle `fournit` (fixture de test), ou arrêter les runs nés par `agenticos stop <id>` avec la même `AGENTICOS_CONFIG`, puis le serveur.
+Un second serveur lancé par `IZY_OS_CONFIG` (port, `runsDir`, `stateDir` et `subjectsDir` temporaires) ne touche pas la production. Mais avec un `runsDir` vide et les vrais fournisseurs, il lance de lui-même les rôles qu'il ne trouve pas à jour : constaté le 9 décembre 2026 (#231), trois runs réels de lecture (`notion-todo`, `agenda-du-jour`, `attentes-jira`) dans la minute qui a suivi le démarrage du serveur et l'ouverture du dashboard. Ils lisent Notion, Outlook et Jira et consomment des jetons. Pour une vérification d'affichage, garder dans la configuration isolée un fournisseur sans rôle `fournit` (fixture de test), ou arrêter les runs nés par `izy-os stop <id>` avec la même `IZY_OS_CONFIG`, puis le serveur.
 
 ## Scripts lancés par le serveur ou un worker
 
@@ -48,7 +48,7 @@ Scripts lancés par le serveur ou un worker (ouvrir, afficher dans l'explorateur
 
 ## Toast Windows
 
-Toast Windows (ADR-0017) : émis par le worker (`src/runs/toast.ts`), qui lance `scripts/Show-Toast.ps1` détaché ; les données passent par l'environnement, jamais en argument. Il est coupé quand `AGENTICOS_CLAUDE` ou `AGENTICOS_RUNS_DIR` est défini (donc dans tous les tests) : pour en voir un, `AGENTICOS_TOAST_FORCE=1`. Un `.ps1` sans BOM est lu en ANSI : ce script reste en ASCII. Dans une regex PowerShell, `$` accepte un saut de ligne final ; valider une entrée avec `\z`.
+Toast Windows (ADR-0017) : émis par le worker (`src/runs/toast.ts`), qui lance `scripts/Show-Toast.ps1` détaché ; les données passent par l'environnement, jamais en argument. Il est coupé quand `IZY_OS_CLAUDE` ou `IZY_OS_RUNS_DIR` est défini (donc dans tous les tests) : pour en voir un, `IZY_OS_TOAST_FORCE=1`. Un `.ps1` sans BOM est lu en ANSI : ce script reste en ASCII. Dans une regex PowerShell, `$` accepte un saut de ligne final ; valider une entrée avec `\z`.
 
 ## Modèle d'un run `claude`
 
@@ -64,7 +64,7 @@ Commandes en `claude -p` (vérifié le 18 novembre 2026, issue #23) : l'outil `P
 
 ## App desktop Claude en paquet MSIX
 
-App desktop Claude = paquet MSIX (vérifié le 20 novembre 2026, ADR-0020) : un shell ou un serveur lancé depuis cette session voit un `AppData` virtualisé (autre `claude.exe` au même chemin, autre authentification). Ce que vit le serveur de la tâche `\AgenticOS\serveur` ne se reproduit que depuis une tâche planifiée (tâche ponctuelle `-AllowStartIfOnBatteries`, sinon elle reste « Queued » sur batterie). `claude --debug-file <f>` dit pourquoi les connecteurs sont coupés (`[claudeai-mcp]`).
+App desktop Claude = paquet MSIX (vérifié le 20 novembre 2026, ADR-0020) : un shell ou un serveur lancé depuis cette session voit un `AppData` virtualisé (autre `claude.exe` au même chemin, autre authentification). Ce que vit le serveur de la tâche `izy-osserveur` ne se reproduit que depuis une tâche planifiée (tâche ponctuelle `-AllowStartIfOnBatteries`, sinon elle reste « Queued » sur batterie). `claude --debug-file <f>` dit pourquoi les connecteurs sont coupés (`[claudeai-mcp]`).
 
 Vérifié le 9 décembre 2026 (#223) : les copies écrites depuis l'app vivent dans `%LOCALAPPDATA%\Packages\Claude_<éditeur>\LocalCache\Roaming\` (on y trouvait `npm\…\claude.exe` 2.1.318 et `Python\Python312`), et elles masquent les vrais fichiers pour les processus de l'app. `GetCurrentPackageFullName` y rend 15700 (« pas de paquet ») : seule la chaîne des parents (`Win32_Process`, un exécutable sous `\WindowsApps\Claude_`) dit qu'un shell descend de l'app. `scripts/Test-Station.ps1` s'en sert, et propose dans un terminal hors de l'app tout geste qui écrit sous AppData (ADR-0063).
 

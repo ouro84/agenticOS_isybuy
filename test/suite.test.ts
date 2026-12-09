@@ -28,7 +28,7 @@ let workDir: string;
 const saved: Record<string, string | undefined> = {};
 
 before(() => {
-  scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-suite-'));
+  scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-suite-'));
   runs = path.join(scratch, 'runs');
   subjects = path.join(scratch, 'sujets');
   configDir = path.join(scratch, 'claude-config');
@@ -39,9 +39,9 @@ before(() => {
     mkdirSync(path.join(subjects, id));
     writeFileSync(path.join(subjects, id, 'sujet.yaml'), `titre: Sujet ${id}\nparcours: produit\nstatut: actif\njira: [IDT-5]\n`);
   }
-  for (const name of ['AGENTICOS_RUNS_DIR', 'AGENTICOS_SUBJECTS_DIR']) saved[name] = process.env[name];
-  process.env.AGENTICOS_RUNS_DIR = runs;
-  process.env.AGENTICOS_SUBJECTS_DIR = subjects;
+  for (const name of ['IZY_OS_RUNS_DIR', 'IZY_OS_SUBJECTS_DIR']) saved[name] = process.env[name];
+  process.env.IZY_OS_RUNS_DIR = runs;
+  process.env.IZY_OS_SUBJECTS_DIR = subjects;
 });
 
 after(() => {

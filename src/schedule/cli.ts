@@ -1,4 +1,4 @@
-// `agenticos schedule set|enable|disable|delete|reprendre <action>` (#75, ADR-0051) : seul écrivain des tâches.
+// `izy-os schedule set|enable|disable|delete|reprendre <action>` (#75, ADR-0051) : seul écrivain des tâches.
 //
 // Toute écriture suit le même chemin : relecture du Planificateur, jugement du périmètre (`judgeTask`, jamais celui du
 // serveur), écriture par la fonction injectée, relecture de contrôle. Une tâche hors de `scheduleFolder`, hors modèles,
@@ -48,7 +48,7 @@ const intOf = (text: string | undefined): number | undefined => (text !== undefi
 export function parseScheduleArgs(args: ScheduleArgs): { op: ScheduleOp; actionId: string } | { error: string } {
   const [sub, actionId, ...extra] = args.positionals;
   if (!sub || !(SCHEDULE_OPS as readonly string[]).includes(sub)) return { error: `opération attendue : ${SCHEDULE_OPS.join(', ')}` };
-  if (!actionId) return { error: `action manquante : agenticos schedule ${sub} <action>` };
+  if (!actionId) return { error: `action manquante : izy-os schedule ${sub} <action>` };
   if (extra.length > 0) return { error: `argument en trop : ${extra[0]!.slice(0, 40)}` };
   const given = ['modele', 'heure', 'jours', 'semaines', 'heures', 'debut', 'fin', 'param'].filter((key) => args[key as keyof ScheduleArgs] !== undefined);
   if (sub !== 'set') {

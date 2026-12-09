@@ -1,5 +1,5 @@
 // To-do Notion d'un run (#37, ADR-0030) : fragment _todo.md, todo.json écrit par le worker, non-régression M5 d'une
-// action sans `fournit`. De bout en bout par le faux claude (AGENTICOS_CLAUDE) : jamais de claude réel.
+// action sans `fournit`. De bout en bout par le faux claude (IZY_OS_CLAUDE) : jamais de claude réel.
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -29,7 +29,7 @@ let claudeConfig: string;
 let lockDir: string;
 
 before(() => {
-  scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-todo-'));
+  scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-todo-'));
   runsDir = path.join(scratch, 'runs');
   lockDir = path.join(scratch, 'lock');
   claudeConfig = path.join(scratch, 'claude');
@@ -56,10 +56,10 @@ function cliRun(actionId: string, scenario: string, extraEnv: NodeJS.ProcessEnv 
   for (const name of ['args.json', 'stdin.txt', 'sysprompt.md']) rmSync(recorded(name), { force: true });
   const env: NodeJS.ProcessEnv = {
     ...process.env,
-    AGENTICOS_CONFIG: config,
-    AGENTICOS_RUNS_DIR: runsDir,
-    AGENTICOS_LOCK_DIR: lockDir,
-    AGENTICOS_CLAUDE: fakeClaude,
+    IZY_OS_CONFIG: config,
+    IZY_OS_RUNS_DIR: runsDir,
+    IZY_OS_LOCK_DIR: lockDir,
+    IZY_OS_CLAUDE: fakeClaude,
     CLAUDE_CONFIG_DIR: claudeConfig,
     FAKE_CLAUDE_SCENARIO: scenario,
     FAKE_CLAUDE_ARGS: recorded('args.json'),
@@ -67,7 +67,7 @@ function cliRun(actionId: string, scenario: string, extraEnv: NodeJS.ProcessEnv 
     FAKE_CLAUDE_SYSPROMPT: recorded('sysprompt.md'),
     ...extraEnv,
   };
-  assert.equal(env.AGENTICOS_CLAUDE, fakeClaude, 'jamais de claude réel');
+  assert.equal(env.IZY_OS_CLAUDE, fakeClaude, 'jamais de claude réel');
   const result = spawnSync(process.execPath, [cli, 'run', actionId, '--registry', registryFile], {
     cwd: tmpdir(), encoding: 'utf8', env, timeout: 60_000,
   });
@@ -146,7 +146,7 @@ describe('une suite (continue) d’un run de to-do ne fournit pas la to-do', () 
     const result = spawnSync(process.execPath, [cli, 'continue', parent, '--prompt-file', promptFile, '--registry', registryFile], {
       cwd: tmpdir(), encoding: 'utf8', timeout: 60_000,
       env: {
-        ...process.env, AGENTICOS_CONFIG: config, AGENTICOS_RUNS_DIR: runsDir, AGENTICOS_LOCK_DIR: lockDir, AGENTICOS_CLAUDE: fakeClaude,
+        ...process.env, IZY_OS_CONFIG: config, IZY_OS_RUNS_DIR: runsDir, IZY_OS_LOCK_DIR: lockDir, IZY_OS_CLAUDE: fakeClaude,
         CLAUDE_CONFIG_DIR: claudeConfig, FAKE_CLAUDE_SCENARIO: 'todo-ok', FAKE_CLAUDE_ARGS: recorded('args.json'),
         FAKE_CLAUDE_STDIN: recorded('stdin.txt'), FAKE_CLAUDE_SYSPROMPT: recorded('sysprompt.md'),
       },

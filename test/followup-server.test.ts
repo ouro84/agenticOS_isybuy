@@ -17,7 +17,7 @@ import { recordReleves, referenceMondays, requestClose } from '../src/subjects/f
 import { isBrouillonRun } from '../src/server/decide.ts';
 
 const HOST = { host: '127.0.0.1:1' };
-const POST = { ...HOST, 'x-agenticos': '1' };
+const POST = { ...HOST, 'x-izy-os': '1' };
 const MEP = '2026-09-02';
 let root: string;
 let subjectsDir: string;
@@ -60,7 +60,7 @@ function subject(id: string, statut = 'actif'): void {
 const NOW = new Date('2026-12-22T10:00:00Z');
 
 before(() => {
-  root = mkdtempSync(path.join(tmpdir(), 'agenticos-followup-server-'));
+  root = mkdtempSync(path.join(tmpdir(), 'izy-os-followup-server-'));
   subjectsDir = path.join(root, 'sujets');
   registryFile = path.join(root, 'actions.yaml');
   writeFileSync(registryFile, 'actions:\n  - { id: suivi, label: Suivi, runner: claude, prompt: Relève., fournit: releves, contexte_sujets: suivis }\n');

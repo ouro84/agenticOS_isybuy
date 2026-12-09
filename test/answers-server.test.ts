@@ -19,7 +19,7 @@ import { runMeta } from './fixtures/runs/setup.ts';
 import { waitUntil } from './helpers/wait.ts';
 
 const SID = '0f8e2c1a-3333-4222-8333-44445555cccc';
-const ENV_NAMES = ['AGENTICOS_RUNS_DIR', 'AGENTICOS_STATE_DIR', 'AGENTICOS_LOCK_DIR', 'CLAUDE_CONFIG_DIR'];
+const ENV_NAMES = ['IZY_OS_RUNS_DIR', 'IZY_OS_STATE_DIR', 'IZY_OS_LOCK_DIR', 'CLAUDE_CONFIG_DIR'];
 const savedEnv: Record<string, string | undefined> = {};
 
 let root: string;
@@ -57,7 +57,7 @@ function send(target: string, options: { method?: string; headers?: Record<strin
   });
 }
 
-const WRITE = { 'x-agenticos': '1', 'content-type': 'application/json' };
+const WRITE = { 'x-izy-os': '1', 'content-type': 'application/json' };
 const put = (id: string, body: unknown) => send(`/api/runs/${id}/answers`, { method: 'PUT', headers: WRITE, body: JSON.stringify(body) });
 const answer = (id: string, body: unknown) => send(`/api/runs/${id}/answer`, { method: 'POST', headers: WRITE, body: JSON.stringify(body) });
 const detail = async (id: string): Promise<any> => (await send(`/api/runs/${encodeURIComponent(id)}`)).json;
@@ -111,7 +111,7 @@ const writeAnswersFile = (id: string, patch: Record<string, unknown>) => writeFi
 
 before(async () => {
   for (const name of ENV_NAMES) savedEnv[name] = process.env[name];
-  root = mkdtempSync(path.join(tmpdir(), 'agenticos-answers-'));
+  root = mkdtempSync(path.join(tmpdir(), 'izy-os-answers-'));
   runsDir = path.join(root, 'runs');
   work = path.join(root, 'work');
   const config = path.join(root, 'config');
@@ -125,9 +125,9 @@ before(async () => {
     '    prompt: "Analyse."', '    allowedTools: [Read]', '',
   ].join('\n'));
   Object.assign(process.env, {
-    AGENTICOS_RUNS_DIR: runsDir,
-    AGENTICOS_STATE_DIR: path.join(root, 'state'),
-    AGENTICOS_LOCK_DIR: path.join(root, 'verrou'),
+    IZY_OS_RUNS_DIR: runsDir,
+    IZY_OS_STATE_DIR: path.join(root, 'state'),
+    IZY_OS_LOCK_DIR: path.join(root, 'verrou'),
     CLAUDE_CONFIG_DIR: config,
   });
   server = await startServer({
@@ -469,8 +469,8 @@ describe('POST /api/runs/:id/answer', () => {
 
 describe('classer sans répondre (décision sur A_REPONDRE)', () => {
   const decide = (id: string) => send(`/api/runs/${id}/decision`, { method: 'POST', headers: WRITE, body: JSON.stringify({ outcome: 'refused' }) });
-  const undo = (id: string) => send(`/api/runs/${id}/decision`, { method: 'DELETE', headers: { 'x-agenticos': '1' } });
-  const markRead = (id: string) => send(`/api/runs/${id}/read`, { method: 'POST', headers: { 'x-agenticos': '1' } });
+  const undo = (id: string) => send(`/api/runs/${id}/decision`, { method: 'DELETE', headers: { 'x-izy-os': '1' } });
+  const markRead = (id: string) => send(`/api/runs/${id}/read`, { method: 'POST', headers: { 'x-izy-os': '1' } });
   const inboxIds = async (): Promise<string[]> => (await send('/api/inbox')).json.items.map((item: any) => item.id);
 
   it('A_REPONDRE avec questions : 200, marks.json porte le classement, l’envoi est refusé (409 refused) puis rouvert par Annuler', async () => {

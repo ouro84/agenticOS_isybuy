@@ -1,9 +1,9 @@
-// Faux CLI qui écrit dans AGENTICOS_TEST_DUMP les variables AGENTICOS_* qu'il a reçues, puis affiche un id comme le vrai.
+// Faux CLI qui écrit dans IZY_OS_TEST_DUMP les variables IZY_OS_* qu'il a reçues, puis affiche un id comme le vrai.
 import { writeFileSync } from 'node:fs';
 
 const seen = {};
 for (const [name, value] of Object.entries(process.env)) {
-  if (name.startsWith('AGENTICOS_') && name !== 'AGENTICOS_TEST_DUMP') seen[name] = value;
+  if (name.startsWith('IZY_OS_') && name !== 'IZY_OS_TEST_DUMP') seen[name] = value;
 }
-writeFileSync(process.env.AGENTICOS_TEST_DUMP, JSON.stringify(seen));
+writeFileSync(process.env.IZY_OS_TEST_DUMP, JSON.stringify(seen));
 console.log('Run 20990101-000000-env-0000');

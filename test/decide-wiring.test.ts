@@ -22,7 +22,7 @@ describe('DecideView, filtre « À décider » de Runs (ADR-0059)', () => {
   const view = read('components/DecideView.tsx');
   const runs = read('components/HistoryView.tsx');
   it('reçoit le lien profond de l’écran Runs, sans lire l’adresse ni l’évènement de navigation elle-même', () => {
-    assert.ok(!view.includes('agenticos:navigate'));
+    assert.ok(!view.includes('izy-os:navigate'));
     assert.ok(!/NAV_EVENT/.test(view));
     assert.ok(!/location\.search/.test(view));
     assert.match(view, /export function DecideView\(\{ wanted, onWantedHandled \}: Props\)/);

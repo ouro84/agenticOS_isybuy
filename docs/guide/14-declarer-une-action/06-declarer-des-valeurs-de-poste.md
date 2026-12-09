@@ -7,7 +7,7 @@ Un fournisseur cite souvent des chemins qui changent d'un poste à l'autre : un 
 Le bloc `poste:`, en tête du manifeste, nomme chaque valeur et son type :
 
 ```yaml
-# AgentPO/.agenticos/actions.yaml
+# AgentPO/.izy-os/actions.yaml
 provider: AgentPO
 poste:
   codeIsybuy:
@@ -30,7 +30,7 @@ poste:
 - `facultative: true` : la valeur peut manquer sur un poste, voir [Une valeur facultative](#une-valeur-facultative).
 - Nom : une lettre puis lettres et chiffres (`codeIsybuy`), 32 valeurs au plus. `fournisseur` est réservé.
 
-Une action cite une valeur par `{{poste.nom}}`. `{{poste.fournisseur}}` existe d'office : c'est le dossier du fournisseur, celui qui contient `.agenticos`.
+Une action cite une valeur par `{{poste.nom}}`. `{{poste.fournisseur}}` existe d'office : c'est le dossier du fournisseur, celui qui contient `.izy-os`.
 
 ```yaml
 actions:
@@ -64,7 +64,7 @@ Partout ailleurs (consigne `prompt`, `skill_args`, `cwd`, `url`, `details`…), 
 
 ## Dans la configuration du poste
 
-Chaque utilisateur règle les valeurs dans `%USERPROFILE%\.agenticos\config.yaml`, sous `poste:`, puis le nom du fournisseur (`provider:` de son manifeste, sinon le nom de son dossier) :
+Chaque utilisateur règle les valeurs dans `%USERPROFILE%\.izy-os\config.yaml`, sous `poste:`, puis le nom du fournisseur (`provider:` de son manifeste, sinon le nom de son dossier) :
 
 ```yaml
 poste:
@@ -109,3 +109,25 @@ La fiche de l'action le dit en une ligne discrète sous ses paramètres (« Vale
 Avant l'accord d'un fournisseur découvert, l'encart « Fournisseurs à accepter » montre ses règles telles qu'écrites, `{{poste.x}}` compris : rien n'est lu sur le poste avant ton accord.
 
 Un manifeste repris par `include:` ne déclare pas de valeurs (avertissement « poste ignoré ») ; il cite celles du manifeste qui l'inclut. Un manifeste sans `poste:` ni `{{poste.…}}` se charge exactement comme avant.
+
+## Les dossiers de l'OS : `{{os.runs}}` et `{{os.sujets}}`
+
+Un fournisseur qui lit les runs ou les sujets d'iZy OS (#51) cite deux valeurs que l'OS fournit lui-même :
+
+- `{{os.runs}}` : le dossier des runs ;
+- `{{os.sujets}}` : le dossier des sujets.
+
+Elles viennent de la configuration d'iZy OS (`runsDir`, `subjectsDir`, ou leurs variables `IZY_OS_RUNS_DIR` et `IZY_OS_SUBJECTS_DIR`), lue au chargement du registre du poste, jamais d'un run. Aucune déclaration `poste:` à écrire, aucune valeur à régler.
+
+```yaml
+actions:
+  - id: bilan
+    runner: claude
+    add_dirs: ['{{os.runs}}', '{{os.sujets}}/archives']
+```
+
+- Mêmes champs permis que les valeurs de poste : `allowedTools` (entre les parenthèses d'une règle), `add_dirs`, `skill_file`, `prompt_file`, `command`, `args`, `prepare`.
+- Un suffixe relatif est permis (`{{os.sujets}}/archives`).
+- Un dossier pas encore créé (poste neuf, avant le premier run ou le premier sujet) fait tomber l'entrée d'`add_dirs` ou d'`allowedTools` qui le cite : l'action se lance sans elle, et sa fiche affiche « Dossier os.runs d'iZy OS pas encore créé ». Dans les autres champs, il refuse l'action.
+- Un nom inconnu (`{{os.autre}}`), un registre isolé (`--registry` d'une fixture) ou `{{os.…}}` hors des champs permis : l'action est refusée, avec la raison dans l'encart des erreurs du registre.
+- Un fournisseur ne s'appelle ni `izy-os` ni `AgenticOS` : ces noms sont réservés à l'OS, et un manifeste qui en prend un est refusé.

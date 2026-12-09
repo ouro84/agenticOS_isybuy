@@ -1,4 +1,4 @@
-// `agenticos sujet marquer` et markStep (ADR-0032, issue #39 lot B) : contrôles, écriture, concurrence, sorties du CLI.
+// `izy-os sujet marquer` et markStep (ADR-0032, issue #39 lot B) : contrôles, écriture, concurrence, sorties du CLI.
 
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -17,7 +17,7 @@ let dir: string;
 let config: string;
 
 before(() => {
-  scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-marquer-'));
+  scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-marquer-'));
   dir = path.join(scratch, 'sujets');
   config = path.join(scratch, 'config.yaml');
   writeFileSync(config, '');
@@ -34,7 +34,7 @@ const mark = (id: string, stepId: string, state: 'fait' | 'sans-objet' | null, e
 
 function sujet(...args: string[]) {
   const result = spawnSync(process.execPath, [cli, 'sujet', ...args], {
-    cwd: tmpdir(), encoding: 'utf8', env: { ...process.env, AGENTICOS_CONFIG: config, AGENTICOS_SUBJECTS_DIR: dir },
+    cwd: tmpdir(), encoding: 'utf8', env: { ...process.env, IZY_OS_CONFIG: config, IZY_OS_SUBJECTS_DIR: dir },
   });
   return { code: result.status, stdout: result.stdout, stderr: result.stderr };
 }
@@ -258,7 +258,7 @@ describe('sujet marquer (CLI) : registre et concurrence entre process', () => {
   it('deux process CLI lancés ensemble sur deux étapes du même sujet : les deux marques, JSON valide', async () => {
     const run = (...args: string[]) => new Promise<{ code: number | null; stderr: string }>((resolve) => {
       const child = spawn(process.execPath, [cli, 'sujet', ...args], {
-        cwd: tmpdir(), env: { ...process.env, AGENTICOS_CONFIG: config, AGENTICOS_SUBJECTS_DIR: dir }, stdio: ['ignore', 'ignore', 'pipe'],
+        cwd: tmpdir(), env: { ...process.env, IZY_OS_CONFIG: config, IZY_OS_SUBJECTS_DIR: dir }, stdio: ['ignore', 'ignore', 'pipe'],
       });
       let stderr = '';
       child.stderr.on('data', (chunk) => (stderr += chunk));

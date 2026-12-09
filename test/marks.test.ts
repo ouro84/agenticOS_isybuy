@@ -26,7 +26,7 @@ beforeEach(() => {
   roots.push(fixture.root);
   // Hermétisme : jamais le state/ de la racine.
   state = path.join(fixture.root, 'state');
-  process.env.AGENTICOS_STATE_DIR = state;
+  process.env.IZY_OS_STATE_DIR = state;
   index = new RunIndex({ watch: false });
   index.start();
 });
@@ -46,17 +46,17 @@ after(() => {
 });
 
 describe('stateDir', () => {
-  it('suit AGENTICOS_STATE_DIR à chaque appel', () => {
-    const other = mkdtempSync(path.join(tmpdir(), 'agenticos-state-'));
+  it('suit IZY_OS_STATE_DIR à chaque appel', () => {
+    const other = mkdtempSync(path.join(tmpdir(), 'izy-os-state-'));
     roots.push(other);
-    process.env.AGENTICOS_STATE_DIR = other;
+    process.env.IZY_OS_STATE_DIR = other;
     assert.equal(stateDir(), path.resolve(other));
-    process.env.AGENTICOS_STATE_DIR = state;
+    process.env.IZY_OS_STATE_DIR = state;
     assert.equal(stateDir(), path.resolve(state));
   });
 });
 
-describe('MarksStore — runs AgenticOS', () => {
+describe('MarksStore — runs iZy OS', () => {
   it('écrit marks.json, met à jour IndexedRun.marks et émet updated dans le même tour', () => {
     const marks = store();
     const events: string[] = [];

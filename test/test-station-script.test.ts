@@ -1,5 +1,5 @@
 // scripts/Test-Station.ps1 (#223, ADR-0063) : étage PowerShell du diagnostic, lancé pour de vrai sur des racines
-// temporaires. Le contexte de l'app est forcé par AGENTICOS_DIAG_APP, APPDATA et LOCALAPPDATA pointent vers des dossiers
+// temporaires. Le contexte de l'app est forcé par IZY_OS_DIAG_APP, APPDATA et LOCALAPPDATA pointent vers des dossiers
 // temporaires ; l'étage Node et le diagnostic d'un fournisseur sont de faux scripts. Le vrai Planificateur n'est jamais
 // lu : une racine temporaire n'a pas de scripts\Install-StartupTask.ps1.
 
@@ -14,7 +14,7 @@ const SCRIPT = path.resolve(import.meta.dirname, '..', 'scripts', 'Test-Station.
 const POWERSHELL = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 const windows = { skip: process.platform !== 'win32', timeout: 120_000 };
 
-const base = mkdtempSync(path.join(tmpdir(), 'agenticos-diag-'));
+const base = mkdtempSync(path.join(tmpdir(), 'izy-os-diag-'));
 after(() => rmSync(base, { recursive: true, force: true }));
 
 interface Control { id: string; etat: string; gravite: string; constat: string; correction?: { code: string; mode: string; commande?: string; dossier?: string } }
@@ -32,7 +32,7 @@ function run(root: string, env: Record<string, string> = {}): { status: number |
   const child = spawnSync(POWERSHELL, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', SCRIPT, '-Root', root], {
     encoding: 'utf8', timeout: 110_000,
     env: {
-      ...process.env, AGENTICOS_DIAG_APP: 'non', APPDATA: path.join(profile, 'Roaming'), LOCALAPPDATA: path.join(profile, 'Local'),
+      ...process.env, IZY_OS_DIAG_APP: 'non', APPDATA: path.join(profile, 'Roaming'), LOCALAPPDATA: path.join(profile, 'Local'),
       OneDrive: '', OneDriveCommercial: '', OneDriveConsumer: '', ...env,
     },
   });
@@ -98,7 +98,7 @@ describe('Test-Station.ps1 : racine vide', () => {
     const controls = byId(result);
     assert.equal(controls.get('app-desktop')!.etat, 'ok');
     assert.equal(controls.get('dossier')!.etat, 'ok');
-    assert.deepEqual([controls.get('clone')!.etat, controls.get('clone')!.correction?.code], ['ecart', 'cloner-agenticos']);
+    assert.deepEqual([controls.get('clone')!.etat, controls.get('clone')!.correction?.code], ['ecart', 'cloner-izy-os']);
     assert.equal(controls.get('node-modules')!.etat, 'ignore');
     assert.equal(controls.get('etage-node')!.etat, 'ignore');
     assert.equal(controls.get('tache-serveur')!.etat, 'ignore');
@@ -115,7 +115,7 @@ describe('Test-Station.ps1 : racine vide', () => {
 describe('Test-Station.ps1 : erreur imprévue', () => {
   it('JSON partiel avec l’erreur et code 2, jamais 1', windows, () => {
     const child = spawnSync(POWERSHELL, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', SCRIPT, '-Root', fresh('trap')], {
-      encoding: 'utf8', timeout: 60_000, env: { ...process.env, AGENTICOS_DIAG_APP: 'Claude_1.0.0.0_x64__abc123', LOCALAPPDATA: '' },
+      encoding: 'utf8', timeout: 60_000, env: { ...process.env, IZY_OS_DIAG_APP: 'Claude_1.0.0.0_x64__abc123', LOCALAPPDATA: '' },
     });
     assert.equal(child.status, 2);
     const partial = JSON.parse(child.stdout);
@@ -139,7 +139,7 @@ describe('Test-Station.ps1 : node_modules et OneDrive', () => {
 
   it('dans OneDrive : écart bloquant ; avec node_modules en jonction : avertissement', windows, () => {
     const drive = fresh('OneDrive');
-    const root = path.join(drive, 'AgenticOS');
+    const root = path.join(drive, 'izy-os');
     mkdirSync(root);
     const plain = byId(run(root, { OneDrive: drive }).result).get('dossier')!;
     assert.deepEqual([plain.etat, plain.gravite, plain.correction?.code], ['ecart', 'bloquant', 'deplacer-hors-onedrive']);
@@ -158,7 +158,7 @@ describe('Test-Station.ps1 : app desktop', () => {
     mkdirSync(virtual, { recursive: true });
     writeFileSync(path.join(virtual, 'claude.exe'), '');
     const root = nodeReadyRoot(fakeStage({ port: 4999, scheduleFolder: '\\iZy\\', fournisseurs: [] }, []));
-    const { result } = run(root, { AGENTICOS_DIAG_APP: 'Claude_1.2.3.0_x64__abc123', LOCALAPPDATA: local, APPDATA: path.join(profile, 'Roaming') });
+    const { result } = run(root, { IZY_OS_DIAG_APP: 'Claude_1.2.3.0_x64__abc123', LOCALAPPDATA: local, APPDATA: path.join(profile, 'Roaming') });
     const controls = byId(result);
     assert.equal(result.contexte.appDesktop, true);
     assert.equal(controls.get('app-desktop')!.etat, 'avertissement');
@@ -171,12 +171,12 @@ describe('Test-Station.ps1 : app desktop', () => {
 describe('Test-Station.ps1 : étage Node et fournisseurs', () => {
   it('fusionne l’étage Node puis le diagnostic d’un fournisseur chargé, ids préfixés, contrôles hors format écartés', windows, () => {
     const providerDir = fresh('Fourni');
-    mkdirSync(path.join(providerDir, '.agenticos'));
-    writeFileSync(path.join(providerDir, '.agenticos', 'INSTALL.md'), '# Procédure\n');
-    writeFileSync(path.join(providerDir, '.agenticos', 'Test-Station.ps1'), [
-      'param([string]$AgenticOS, [switch]$AppDesktop)',
+    mkdirSync(path.join(providerDir, '.izy-os'));
+    writeFileSync(path.join(providerDir, '.izy-os', 'INSTALL.md'), '# Procédure\n');
+    writeFileSync(path.join(providerDir, '.izy-os', 'Test-Station.ps1'), [
+      'param([string]$IzyOs, [switch]$AppDesktop)',
       '$controles = @(',
-      "  [ordered]@{ id = 'python'; etat = 'ecart'; gravite = 'bloquant'; constat = ('racine ' + $AgenticOS); correction = [ordered]@{ code = 'installer-python'; mode = 'commande'; commande = 'winget install --id Python.Python.3.12 -e' } },",
+      "  [ordered]@{ id = 'python'; etat = 'ecart'; gravite = 'bloquant'; constat = ('racine ' + $IzyOs); correction = [ordered]@{ code = 'installer-python'; mode = 'commande'; commande = 'winget install --id Python.Python.3.12 -e' } },",
       "  [ordered]@{ id = 'mauvais id !'; etat = 'ok'; gravite = 'bloquant'; constat = 'x' },",
       "  [ordered]@{ id = 'jeton'; etat = 'peut-etre'; gravite = 'bloquant'; constat = 'x' },",
       "  [ordered]@{ id = 'casse'; etat = 'ECART'; gravite = 'bloquant'; constat = 'x' },",
@@ -213,9 +213,9 @@ describe('Test-Station.ps1 : étage Node et fournisseurs', () => {
 
   it('étage Node ou fournisseur illisible : écart bloquant qui le dit', windows, () => {
     const broken = fresh('Casse');
-    mkdirSync(path.join(broken, '.agenticos'));
-    writeFileSync(path.join(broken, '.agenticos', 'Test-Station.ps1'), "Write-Output 'pas du JSON'");
-    const root = nodeReadyRoot(fakeStage({ port: 4680, scheduleFolder: '\\AgenticOS\\', fournisseurs: [{ nom: 'Casse', dossier: broken }] }, []));
+    mkdirSync(path.join(broken, '.izy-os'));
+    writeFileSync(path.join(broken, '.izy-os', 'Test-Station.ps1'), "Write-Output 'pas du JSON'");
+    const root = nodeReadyRoot(fakeStage({ port: 4680, scheduleFolder: '\\izy-os\\', fournisseurs: [{ nom: 'Casse', dossier: broken }] }, []));
     const providerControl = byId(run(root).result).get('Casse:diagnostic')!;
     assert.deepEqual([providerControl.etat, providerControl.gravite, providerControl.correction?.code], ['ecart', 'bloquant', 'diagnostic-fournisseur-illisible']);
 

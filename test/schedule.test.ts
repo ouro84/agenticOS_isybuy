@@ -42,7 +42,7 @@ function fakeRead() {
 }
 
 const RAW = JSON.stringify([
-  { folder: '\\AgenticOS\\', name: 'serveur', state: 'Running', nextRunAt: null, lastRunAt: '2026-11-17T15:23:48.0000000Z', lastResult: 267009 },
+  { folder: '\\izy-os\\', name: 'serveur', state: 'Running', nextRunAt: null, lastRunAt: '2026-11-17T15:23:48.0000000Z', lastResult: 267009 },
   { folder: '\\AgentPO\\', name: 'audit-hygiene', state: 'Ready', nextRunAt: '2026-11-24T11:45:00.0000000Z', lastRunAt: '2026-11-17T11:45:00.0000000Z', lastResult: 1 },
 ]);
 
@@ -59,27 +59,27 @@ describe('lecture des tâches', () => {
     assert.throws(() => parseTasks('{pas du json'));
   });
 
-  it('validFolders et AGENTICOS_TASK_FOLDERS : forme \\Nom\\ seulement, rien qui puisse sortir du JSON', () => {
+  it('validFolders et IZY_OS_TASK_FOLDERS : forme \\Nom\\ seulement, rien qui puisse sortir du JSON', () => {
     assert.deepEqual(validFolders(['\\AgentPO\\', '\\A\\B\\', '\\']).rejected, []);
     assert.deepEqual(validFolders(['AgentPO', '\\a"b\\', '\\x\\\n', 'C:\\x\\']).folders, []);
     assert.deepEqual(validFolders(['\\AgentPO\\', '\\AgentPO\\']), { folders: ['\\AgentPO\\'], rejected: [] }, 'doublon ignoré');
-    // Sans variable : taskFolders de la configuration (ADR-0026) ; sans configuration (tests), \AgenticOS\ seul.
-    assert.deepEqual(foldersFromEnv({}), ['\\AgenticOS\\']);
-    assert.deepEqual(foldersFromEnv({}, ['\\AgentPO\\', '\\AgenticOS\\']), ['\\AgentPO\\', '\\AgenticOS\\']);
-    assert.deepEqual(foldersFromEnv({ AGENTICOS_TASK_FOLDERS: '\\X\\' }, ['\\AgentPO\\']), ['\\X\\'], 'la variable l’emporte sur la configuration');
-    assert.deepEqual(foldersFromEnv({ AGENTICOS_TASK_FOLDERS: ' \\X\\ ; ;\\Y\\' }), ['\\X\\', '\\Y\\']);
-    assert.deepEqual(foldersFromEnv({ AGENTICOS_TASK_FOLDERS: '' }), []);
+    // Sans variable : taskFolders de la configuration (ADR-0026) ; sans configuration (tests), \izy-os\ seul.
+    assert.deepEqual(foldersFromEnv({}), ['\\izy-os\\']);
+    assert.deepEqual(foldersFromEnv({}, ['\\AgentPO\\', '\\izy-os\\']), ['\\AgentPO\\', '\\izy-os\\']);
+    assert.deepEqual(foldersFromEnv({ IZY_OS_TASK_FOLDERS: '\\X\\' }, ['\\AgentPO\\']), ['\\X\\'], 'la variable l’emporte sur la configuration');
+    assert.deepEqual(foldersFromEnv({ IZY_OS_TASK_FOLDERS: ' \\X\\ ; ;\\Y\\' }), ['\\X\\', '\\Y\\']);
+    assert.deepEqual(foldersFromEnv({ IZY_OS_TASK_FOLDERS: '' }), []);
   });
 
   it('garde de test : la vraie lecture et la vraie écriture du Planificateur refusent de s’exécuter sous node --test', async () => {
-    // NODE_TEST_CONTEXT est posé par `node --test` ; rien ne pose AGENTICOS_SCHEDULER_REAL.
+    // NODE_TEST_CONTEXT est posé par `node --test` ; rien ne pose IZY_OS_SCHEDULER_REAL.
     assert.notEqual(process.env.NODE_TEST_CONTEXT, undefined);
-    assert.equal(process.env.AGENTICOS_SCHEDULER_REAL, undefined);
+    assert.equal(process.env.IZY_OS_SCHEDULER_REAL, undefined);
     assert.throws(() => readWithPowerShell(['\\Zz-test-absent\\']), /refusée sous node --test/);
     assert.throws(() => powerShellReader()(['\\Zz-test-absent\\']), /refusée sous node --test/);
     await assert.rejects(() => powerShellWriter()({ op: 'disable', folder: '\\Zz-test-absent\\', name: 'garde-de-test' }), /refusée sous node --test/);
     assert.doesNotThrow(() => assertSchedulerAllowed('Lecture', {}));
-    assert.doesNotThrow(() => assertSchedulerAllowed('Lecture', { NODE_TEST_CONTEXT: 'child-v8', AGENTICOS_SCHEDULER_REAL: '1' }));
+    assert.doesNotThrow(() => assertSchedulerAllowed('Lecture', { NODE_TEST_CONTEXT: 'child-v8', IZY_OS_SCHEDULER_REAL: '1' }));
     assert.throws(() => assertSchedulerAllowed('Écriture', { NODE_TEST_CONTEXT: 'child-v8' }), /Écriture du vrai Planificateur/);
   });
 
@@ -192,11 +192,11 @@ describe('ScheduleReader', () => {
 describe('rapprochement tâche → action', () => {
   it('par le nom de la tâche, quel que soit le dossier ; active avant désactivée, puis la plus proche', () => {
     const tasks = [
-      task({ folder: '\\AgenticOS\\', name: 'serveur' }),
+      task({ folder: '\\izy-os\\', name: 'serveur' }),
       task({ folder: '\\AgentPO\\', state: 'Disabled', nextRunAt: '2026-11-18T00:00:00.000Z' }),
-      task({ folder: '\\AgenticOS\\', nextRunAt: '2026-11-20T00:00:00.000Z' }),
+      task({ folder: '\\izy-os\\', nextRunAt: '2026-11-20T00:00:00.000Z' }),
     ];
-    assert.equal(taskFor('audit-hygiene', tasks)?.folder, '\\AgenticOS\\', 'après la bascule');
+    assert.equal(taskFor('audit-hygiene', tasks)?.folder, '\\izy-os\\', 'après la bascule');
     assert.equal(taskFor('audit-hygiene', [tasks[1]])?.folder, '\\AgentPO\\', 'avant la bascule');
     assert.equal(taskFor('serveur-absent', tasks), null);
   });

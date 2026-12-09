@@ -1,6 +1,6 @@
 // Toast Windows de fin de run (R25, ADR-0017) : tout run qui finit hors `OK`, et un `OK` qui porte un résumé
 // (ADR-0048), produit une notification du système, cliquable vers le détail du run dans le dashboard. Émis par le
-// worker détaché (donc par `agenticos run` et `agenticos continue`, manuels comme planifiés), jamais par le serveur :
+// worker détaché (donc par `izy-os run` et `izy-os continue`, manuels comme planifiés), jamais par le serveur :
 // il marche serveur éteint.
 //
 // Rien de non fiable dans une ligne de commande (ADR-0015) : le libellé d'action, la cause, le résumé et l'identifiant
@@ -18,7 +18,7 @@ import { maskSecrets } from './secrets.ts';
 import { isFinal } from './status.ts';
 import { autoReadReason } from './autoread.ts';
 import type { RunStatus } from './status.ts';
-import { AGENTICOS_ROOT, appendTranscript, readAutoFollowUp, readMeta, runPath } from './store.ts';
+import { IZY_OS_ROOT, appendTranscript, readAutoFollowUp, readMeta, runPath } from './store.ts';
 
 /**
  * Statuts qui déclenchent un toast : tous les finaux sauf `OK` et `ARRETE` (un arrêt est demandé par Arnaud lui-même,
@@ -60,16 +60,16 @@ export interface ToastPlan {
 export type ToastDecision = { plan: ToastPlan } | { skip: string };
 
 /**
- * Pourquoi aucun toast ne doit s'afficher, ou null. Interrupteur explicite `AGENTICOS_NO_TOAST=1` (toujours
- * respecté) ; désactivation automatique quand `AGENTICOS_CLAUDE` (faux claude) ou `AGENTICOS_RUNS_DIR` (dossier de
- * test) est défini ; `AGENTICOS_TOAST_FORCE=1` lève la désactivation automatique, pour la vérification manuelle.
+ * Pourquoi aucun toast ne doit s'afficher, ou null. Interrupteur explicite `IZY_OS_NO_TOAST=1` (toujours
+ * respecté) ; désactivation automatique quand `IZY_OS_CLAUDE` (faux claude) ou `IZY_OS_RUNS_DIR` (dossier de
+ * test) est défini ; `IZY_OS_TOAST_FORCE=1` lève la désactivation automatique, pour la vérification manuelle.
  */
 export function disabledReason(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): string | null {
   if (platform !== 'win32') return 'système autre que Windows';
-  if (env.AGENTICOS_NO_TOAST === '1') return 'AGENTICOS_NO_TOAST=1';
-  if (env.AGENTICOS_TOAST_FORCE === '1') return null;
-  if (env.AGENTICOS_CLAUDE) return 'AGENTICOS_CLAUDE défini (faux claude)';
-  if (env.AGENTICOS_RUNS_DIR) return 'AGENTICOS_RUNS_DIR défini (dossier de test)';
+  if (env.IZY_OS_NO_TOAST === '1') return 'IZY_OS_NO_TOAST=1';
+  if (env.IZY_OS_TOAST_FORCE === '1') return null;
+  if (env.IZY_OS_CLAUDE) return 'IZY_OS_CLAUDE défini (faux claude)';
+  if (env.IZY_OS_RUNS_DIR) return 'IZY_OS_RUNS_DIR défini (dossier de test)';
   return null;
 }
 
@@ -100,23 +100,23 @@ export function planToast(input: ToastInput, options: PlanOptions = {}): ToastDe
   if (input.status === 'OK' && resume === '') return { skip: 'statut OK sans résumé' };
   if (input.status !== 'OK' && !TOAST_STATUSES.includes(input.status)) return { skip: `statut ${input.status} sans toast` };
   if (!TOAST_RUN_ID.test(input.id)) return { skip: 'identifiant de run de forme inattendue' };
-  const root = options.root ?? AGENTICOS_ROOT;
+  const root = options.root ?? IZY_OS_ROOT;
   const system = env.SystemRoot || env.SYSTEMROOT || 'C:\\Windows';
   return {
     plan: {
       command: path.win32.join(system, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
       args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.win32.join(root, 'scripts', 'Show-Toast.ps1')],
       env: {
-        AGENTICOS_TOAST_RUN_ID: input.id,
-        AGENTICOS_TOAST_STATUS: input.status,
-        AGENTICOS_TOAST_LABEL: boundedText(input.label, TOAST_LABEL_MAX),
-        AGENTICOS_TOAST_CAUSE: boundedText(input.cause, TOAST_CAUSE_MAX),
+        IZY_OS_TOAST_RUN_ID: input.id,
+        IZY_OS_TOAST_STATUS: input.status,
+        IZY_OS_TOAST_LABEL: boundedText(input.label, TOAST_LABEL_MAX),
+        IZY_OS_TOAST_CAUSE: boundedText(input.cause, TOAST_CAUSE_MAX),
         // Seule source du port : la configuration (4680 par défaut) ; le script n'a qu'un repli.
-        AGENTICOS_TOAST_PORT: String(currentConfig().values.port),
+        IZY_OS_TOAST_PORT: String(currentConfig().values.port),
         // Absente hors geste automatique : l'environnement des autres toasts ne change pas.
-        ...(input.auto === true && { AGENTICOS_TOAST_AUTO: '1' }),
+        ...(input.auto === true && { IZY_OS_TOAST_AUTO: '1' }),
         // Absente sans résumé : l'environnement d'un toast d'avant #9 ne change pas.
-        ...(resume !== '' && { AGENTICOS_TOAST_RESUME: resume }),
+        ...(resume !== '' && { IZY_OS_TOAST_RESUME: resume }),
       },
     },
   };
@@ -130,7 +130,7 @@ export interface CapToastInput {
 
 /**
  * Toast « Plafond atteint » (#45, ADR-0050) : le run de déclencheur dont le rang égale le plafond du jour le fait émettre
- * par son worker, une fois par jour, sans état nouveau. Même script, même environnement ; `AGENTICOS_TOAST_KIND=plafond`
+ * par son worker, une fois par jour, sans état nouveau. Même script, même environnement ; `IZY_OS_TOAST_KIND=plafond`
  * en change le texte, et le clic ouvre ce run. Pure : aucune E/S.
  */
 export function planCapToast(input: CapToastInput, options: PlanOptions = {}): ToastDecision {
@@ -139,17 +139,17 @@ export function planCapToast(input: CapToastInput, options: PlanOptions = {}): T
   if (off) return { skip: off };
   if (!TOAST_RUN_ID.test(input.id)) return { skip: 'identifiant de run de forme inattendue' };
   if (!Number.isInteger(input.cap) || input.cap < 1 || input.cap > AUTO_RUNS_PER_DAY_MAX) return { skip: 'plafond hors bornes' };
-  const root = options.root ?? AGENTICOS_ROOT;
+  const root = options.root ?? IZY_OS_ROOT;
   const system = env.SystemRoot || env.SYSTEMROOT || 'C:\\Windows';
   return {
     plan: {
       command: path.win32.join(system, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
       args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.win32.join(root, 'scripts', 'Show-Toast.ps1')],
       env: {
-        AGENTICOS_TOAST_KIND: 'plafond',
-        AGENTICOS_TOAST_RUN_ID: input.id,
-        AGENTICOS_TOAST_CAP: String(input.cap),
-        AGENTICOS_TOAST_PORT: String(currentConfig().values.port),
+        IZY_OS_TOAST_KIND: 'plafond',
+        IZY_OS_TOAST_RUN_ID: input.id,
+        IZY_OS_TOAST_CAP: String(input.cap),
+        IZY_OS_TOAST_PORT: String(currentConfig().values.port),
       },
     },
   };

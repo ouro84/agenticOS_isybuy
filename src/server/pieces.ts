@@ -1,7 +1,7 @@
 // Décisions sur les pièces proposées par un run `fournit: pieces` (#77, ADR-0053, D302 à D304) : `pieces.json` du dossier
 // du run, dont le serveur est le seul écrivain (comme `reponses.json`, ADR-0010), relu à chaque requête (ADR-0003) et
 // revalidé champ par champ (ADR-0015). Les pièces elles-mêmes viennent du `meta.json` (écrit par le worker) ; le serveur
-// n'écrit rien dans `sujets/` : une pièce jointe passe par `agenticos sujet attach --url` (launcher, ADR-0044).
+// n'écrit rien dans `sujets/` : une pièce jointe passe par `izy-os sujet attach --url` (launcher, ADR-0044).
 
 import { readFileSync } from 'node:fs';
 import type { PieceState, PiecesView, PieceView } from '../contract/runs.ts';

@@ -191,7 +191,7 @@ function continuationAddDirs(
 
 /**
  * Dossier préparé qu'une suite garde lisible (ADR-0019), ou null : seulement si l'action du registre déclare encore
- * une préparation. Le parent est l'identifiant passé à `agenticos continue` (déjà validé), jamais celui du meta.json.
+ * une préparation. Le parent est l'identifiant passé à `izy-os continue` (déjà validé), jamais celui du meta.json.
  * Sans dossier à lui (suite d'une suite), on prend celui de la racine lue dans le meta.json du parent, à condition que
  * la chaîne des `parentRunId` y mène depuis le parent et que chaque maillon soit un run de la même action.
  * Identifiant de forme valide et dossier existant dans tous les cas.
@@ -264,7 +264,7 @@ export function buildContinuation(
     /** Chemin d'un fichier de run (tests) ; `runPath` du store par défaut. */
     runPath?: (id: string, file?: string) => string;
     /**
-     * Identifiant du parent tel que passé à `agenticos continue` (forme déjà validée) : seule source du dossier préparé
+     * Identifiant du parent tel que passé à `izy-os continue` (forme déjà validée) : seule source du dossier préparé
      * hérité (ADR-0019). Absent : la suite n'hérite d'aucun dossier préparé.
      */
     parentId?: string;

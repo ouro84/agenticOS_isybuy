@@ -1,5 +1,5 @@
 // Stop (ADR-0011, 03-02 tâche 2a) : runProcess (abandon, minuteur désarmé à exit, kill unique, process sans réponse),
-// issue du worker, stop.request, et `agenticos stop` de bout en bout avec le faux claude « attend-go ».
+// issue du worker, stop.request, et `izy-os stop` de bout en bout avec le faux claude « attend-go ».
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -27,8 +27,8 @@ const registry = path.join(import.meta.dirname, 'fixtures', 'scripts', 'actions.
 const fakeClaude = path.join(import.meta.dirname, 'fixtures', 'fake-claude.mjs');
 
 // Tout ce que ce fichier lance (CLI, worker) écrit dans des dossiers temporaires, verrou compris.
-process.env.AGENTICOS_RUNS_DIR = mkdtempSync(path.join(tmpdir(), 'agenticos-stop-runs-'));
-process.env.AGENTICOS_LOCK_DIR = mkdtempSync(path.join(tmpdir(), 'agenticos-stop-lock-'));
+process.env.IZY_OS_RUNS_DIR = mkdtempSync(path.join(tmpdir(), 'izy-os-stop-runs-'));
+process.env.IZY_OS_LOCK_DIR = mkdtempSync(path.join(tmpdir(), 'izy-os-stop-lock-'));
 
 const noopKill = (calls: number[]) => (pid: number): KillResult => {
   calls.push(pid);
@@ -275,16 +275,16 @@ describe('stop.request (AC-5)', () => {
   });
 });
 
-describe('agenticos stop et worker, de bout en bout (AC-5)', () => {
+describe('izy-os stop et worker, de bout en bout (AC-5)', () => {
   /** Dossiers propres au test ; le process de test lit le même runs/ que le CLI. */
   function stopEnv(extra: Record<string, string> = {}) {
-    const runs = mkdtempSync(path.join(tmpdir(), 'agenticos-stop-e2e-'));
-    const go = mkdtempSync(path.join(tmpdir(), 'agenticos-stop-go-'));
-    process.env.AGENTICOS_RUNS_DIR = runs;
+    const runs = mkdtempSync(path.join(tmpdir(), 'izy-os-stop-e2e-'));
+    const go = mkdtempSync(path.join(tmpdir(), 'izy-os-stop-go-'));
+    process.env.IZY_OS_RUNS_DIR = runs;
     const env = {
-      ...process.env, AGENTICOS_RUNS_DIR: runs,
-      AGENTICOS_CLAUDE: fakeClaude, FAKE_CLAUDE_SCENARIO: 'attend-go', FAKE_CLAUDE_GO: go,
-      AGENTICOS_QUEUE_POLL_MS: '50', AGENTICOS_STOP_POLL_MS: '50', ...extra,
+      ...process.env, IZY_OS_RUNS_DIR: runs,
+      IZY_OS_CLAUDE: fakeClaude, FAKE_CLAUDE_SCENARIO: 'attend-go', FAKE_CLAUDE_GO: go,
+      IZY_OS_QUEUE_POLL_MS: '50', IZY_OS_STOP_POLL_MS: '50', ...extra,
     };
     const cliRun = (...args: string[]) => {
       const result = spawnSync(process.execPath, [cli, ...args], { cwd: tmpdir(), encoding: 'utf8', env });
@@ -329,7 +329,7 @@ describe('agenticos stop et worker, de bout en bout (AC-5)', () => {
     assert.ok(final.durationMs !== null);
     const report = readFileSync(path.join(t.runs, id!, 'report.md'), 'utf8');
     assert.match(report, /^statut: ARRETE$/m);
-    assert.match(report, /Arrêt demandé par le terminal \(agenticos stop\) le /);
+    assert.match(report, /Arrêt demandé par le terminal \(izy-os stop\) le /);
     assert.match(report, /Le travail a pu être fait en partie : voir le transcript\./);
     assert.match(readFileSync(path.join(t.runs, id!, 'transcript.jsonl'), 'utf8'), /Stop : demande de terminal/);
     await waitUntil(() => !isAlive(child), { what: 'faux claude tué' });
@@ -342,7 +342,7 @@ describe('agenticos stop et worker, de bout en bout (AC-5)', () => {
   });
 
   it('run en file : ARRETE sans runner (childPid null, durée nulle) ; stop.request vide → auteur inconnu', { timeout: 60_000 }, async () => {
-    const t = stopEnv({ AGENTICOS_MAX_RUNS: '1' });
+    const t = stopEnv({ IZY_OS_MAX_RUNS: '1' });
     const active = t.attend('tete');
     await waitUntil(() => t.metaOf(active.id!)?.startedAt != null, { what: 'premier run démarré' });
     const queued = t.attend('file');
@@ -443,11 +443,11 @@ describe('agenticos stop et worker, de bout en bout (AC-5)', () => {
 });
 
 describe('worker en process : Stop avant le runner, run clos, meta.json illisible (revue de 03-02)', () => {
-  /** runs/ neuf pour ce process (le worker en process le lit par AGENTICOS_RUNS_DIR) et variables restaurées. */
+  /** runs/ neuf pour ce process (le worker en process le lit par IZY_OS_RUNS_DIR) et variables restaurées. */
   async function inFreshRuns(vars: Record<string, string>, fn: (runs: string) => Promise<void>): Promise<void> {
-    const saved = Object.fromEntries(['AGENTICOS_RUNS_DIR', ...Object.keys(vars)].map((name) => [name, process.env[name]]));
-    const runs = mkdtempSync(path.join(tmpdir(), 'agenticos-stop-inproc-'));
-    process.env.AGENTICOS_RUNS_DIR = runs;
+    const saved = Object.fromEntries(['IZY_OS_RUNS_DIR', ...Object.keys(vars)].map((name) => [name, process.env[name]]));
+    const runs = mkdtempSync(path.join(tmpdir(), 'izy-os-stop-inproc-'));
+    process.env.IZY_OS_RUNS_DIR = runs;
     Object.assign(process.env, vars);
     try {
       await fn(runs);
@@ -522,7 +522,7 @@ describe('worker en process : Stop avant le runner, run clos, meta.json illisibl
   });
 
   it('meta.json d’un autre run illisible en permanence : 10 tours, puis place occupée, signalé une fois', { timeout: 60_000 }, async () => {
-    await inFreshRuns({ AGENTICOS_QUEUE_POLL_MS: '20', AGENTICOS_MAX_RUNS: '1' }, async (runs) => {
+    await inFreshRuns({ IZY_OS_QUEUE_POLL_MS: '20', IZY_OS_MAX_RUNS: '1' }, async (runs) => {
       // Un dossier à la place de meta.json : EISDIR à chaque lecture, jamais lisible.
       const blocked = newRunId('bloque');
       mkdirSync(path.join(runs, blocked, 'meta.json'), { recursive: true });
@@ -551,7 +551,7 @@ describe('worker en process : Stop avant le runner, run clos, meta.json illisibl
       }
 
       // MAX=2 : une place reste libre, le run démarre (cwd absent : ECHEC sans runner, mais startedAt écrit).
-      process.env.AGENTICOS_MAX_RUNS = '2';
+      process.env.IZY_OS_MAX_RUNS = '2';
       const free = createRun({ ...scriptAction, cwd: path.join(runs, 'cwd-absent') }, {}, invocation);
       await runWorker(free.id);
       const meta = readMeta(free.id);

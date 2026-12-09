@@ -8,7 +8,7 @@ La sonde Jira regarde Jira à ma place et lance les runs que je lancerais moi-m�
 - Une Question PO lance `product-reponse`, une fois par question (un rapport de QA peut en porter plusieurs).
 - Un nouveau ticket IDT ne lance rien pour l'instant.
 
-**Planification.** Je la pose depuis la fiche de l'action sonde (« Planifier une action ») : toutes les 2 heures, de 09:00 à 17:00, en jours ouvrés (fréquence « Toutes les N heures », jours ouvrés). En ligne de commande : `agenticos schedule set <sonde> --modele toutes-les-n-heures --heures 2 --debut 09:00 --fin 17:00 --jours ouvres`. Elle tourne en Haiku, avec les outils Jira en lecture seule.
+**Planification.** Je la pose depuis la fiche de l'action sonde (« Planifier une action ») : toutes les 2 heures, de 09:00 à 17:00, en jours ouvrés (fréquence « Toutes les N heures », jours ouvrés). En ligne de commande : `izy-os schedule set <sonde> --modele toutes-les-n-heures --heures 2 --debut 09:00 --fin 17:00 --jours ouvres`. Elle tourne en Haiku, avec les outils Jira en lecture seule.
 
 **Aucun état à garder.** À chaque tour, la sonde rapporte tout ce qui correspond. Les clés du départ de déclencheur écartent ce qui est déjà parti (une clé ne part qu'une fois par action en 90 jours) : un événement déjà lancé revient « doublon », sans nouveau run. Un départ refusé au plafond du jour ne consomme pas sa clé : le tour suivant le repropose.
 

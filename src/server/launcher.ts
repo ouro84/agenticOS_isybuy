@@ -1,4 +1,4 @@
-// Lancement d'un run depuis le serveur : toujours par le CLI (`agenticos run … --detach`, ou `continue` pour une suite),
+// Lancement d'un run depuis le serveur : toujours par le CLI (`izy-os run … --detach`, ou `continue` pour une suite),
 // jamais par un runner (ADR-0002, ADR-0012). La consigne d'une suite passe par l'entrée standard, jamais en argument.
 // Aucun shell : node par son chemin absolu, arguments en tableau ; la sortie du CLI se traduit en réponse HTTP (ADR-0009).
 
@@ -9,12 +9,12 @@ import type { Readable } from 'node:stream';
 import type { ModelChoice } from '../runs/model.ts';
 import type { ParamValues } from '../runs/params.ts';
 import type { Frequency } from '../schedule/models.ts';
-import { AGENTICOS_ROOT } from '../runs/store.ts';
+import { IZY_OS_ROOT } from '../runs/store.ts';
 
-export const CLI_PATH = path.join(AGENTICOS_ROOT, 'src', 'cli.ts');
+export const CLI_PATH = path.join(IZY_OS_ROOT, 'src', 'cli.ts');
 /** Au-delà, le CLI est tué ; le worker détaché, lui, survit. */
 export const LAUNCH_TIMEOUT_MS = 30_000;
-/** `agenticos schedule` relit le Planificateur (5 s par lecture, trois lectures pour une reprise) et écrit : délai plus large. */
+/** `izy-os schedule` relit le Planificateur (5 s par lecture, trois lectures pour une reprise) et écrit : délai plus large. */
 export const SCHEDULE_LAUNCH_TIMEOUT_MS = 120_000;
 /** Borne de lecture de stdout et de stderr, chacun. */
 export const MAX_OUTPUT_BYTES = 64 * 1024;
@@ -38,7 +38,7 @@ export const PIECES_REFUSAL = '--piece : ';
 export interface RunLaunchRequest {
   command?: 'run';
   actionId: string;
-  /** Valeurs telles que reçues : le CLI les résout lui-même (défauts, chemins depuis la racine d'AgenticOS). */
+  /** Valeurs telles que reçues : le CLI les résout lui-même (défauts, chemins depuis la racine d'iZy OS). */
   params: ParamValues;
   /** Registre chargé par le serveur ; jamais choisi par la requête. */
   registryFile: string;
@@ -52,7 +52,7 @@ export interface RunLaunchRequest {
   model?: ModelChoice;
 }
 
-/** Continuer (ADR-0012) : `agenticos continue <id>`, consigne écrite sur l'entrée standard du CLI. */
+/** Continuer (ADR-0012) : `izy-os continue <id>`, consigne écrite sur l'entrée standard du CLI. */
 export interface ContinueLaunchRequest {
   command: 'continue';
   runId: string;
@@ -61,7 +61,7 @@ export interface ContinueLaunchRequest {
 }
 
 /**
- * Autoriser et continuer (ADR-0015) : `agenticos continue <id> --allow 1,3`. Les propositions se choisissent par
+ * Autoriser et continuer (ADR-0015) : `izy-os continue <id> --allow 1,3`. Les propositions se choisissent par
  * numéro, jamais par nom d'outil ; la précision facultative d'Arnaud (vide acceptée) passe par l'entrée standard.
  * `expect` : empreinte des propositions affichées (64 hexadécimaux, validée par la route), passée par `--expect`.
  */
@@ -75,7 +75,7 @@ export interface AuthorizeLaunchRequest {
 }
 
 /**
- * Création d'un sujet (ADR-0029, ADR-0030) : `agenticos sujet new`, chaque valeur collée à son option (`--titre=…`) pour
+ * Création d'un sujet (ADR-0029, ADR-0030) : `izy-os sujet new`, chaque valeur collée à son option (`--titre=…`) pour
  * qu'un titre qui commence par `-` reste une valeur. Le CLI revalide tout et reste le seul écrivain de `sujets/` ; le
  * résultat porte l'id du sujet créé (ligne `Sujet <id>` de stdout).
  */
@@ -95,7 +95,7 @@ export interface SubjectNewLaunchRequest {
 }
 
 /**
- * Envoyer les questions d'un run à une action compatible (ADR-0031) : `agenticos run <cible> --questions-from=<id>
+ * Envoyer les questions d'un run à une action compatible (ADR-0031) : `izy-os run <cible> --questions-from=<id>
  * --expect=<empreinte> --detach`. Seuls l'id de l'action (pris au registre), l'id du run d'origine et l'empreinte (64
  * hexadécimaux) passent en argument : aucun texte de question ou de réponse (ADR-0015), le CLI compose le texte lui-même.
  */
@@ -108,7 +108,7 @@ export interface SendQuestionsLaunchRequest {
 }
 
 /**
- * Marque d'étape (ADR-0032) : `agenticos sujet marquer [--annuler] --registry <fichier> -- <id> <étape> [fait|sans-objet]`.
+ * Marque d'étape (ADR-0032) : `izy-os sujet marquer [--annuler] --registry <fichier> -- <id> <étape> [fait|sans-objet]`.
  * Seuls l'id du sujet, l'id de l'étape (au motif des ids, validés par la route) et l'état fixe passent en argument,
  * jamais une valeur relue d'un fichier (ADR-0015). `state: null` annule la marque. Le CLI revalide tout et reste le seul écrivain d'etapes.json.
  */
@@ -121,7 +121,7 @@ export interface SubjectMarkLaunchRequest {
 }
 
 /**
- * Demande de clôture d'un suivi post-livraison (#159, ADR-0057) : `agenticos sujet suivi clore -- <sujet> <version>`. Seuls
+ * Demande de clôture d'un suivi post-livraison (#159, ADR-0057) : `izy-os sujet suivi clore -- <sujet> <version>`. Seuls
  * l'id du sujet (motif des ids) et l'id de la version (1 à 12 chiffres), validés par la route, passent en argument. Le CLI
  * revalide tout et reste, avec le worker, le seul écrivain de `suivi.json`.
  */
@@ -133,7 +133,7 @@ export interface SubjectFollowupCloseLaunchRequest {
 }
 
 /**
- * Rattachement d'un sujet à une page Notion (#38, D150, ADR-0037) : `agenticos sujet lier --notion=<url> -- <id>`. Seul
+ * Rattachement d'un sujet à une page Notion (#38, D150, ADR-0037) : `izy-os sujet lier --notion=<url> -- <id>`. Seul
  * l'id du sujet et l'URL (revalidée par le CLI : https, hôte Notion) passent en argument, la valeur collée à son option.
  * Le CLI reste le seul écrivain de la ligne `notion` de sujet.yaml ; il n'a pas besoin du registre.
  */
@@ -145,7 +145,7 @@ export interface SubjectLinkLaunchRequest {
 }
 
 /**
- * Pièce jointe d'un sujet (#76, ADR-0044) : `agenticos sujet attach --url=<u> [--titre=<t>] -- <id>` ou `--fichier=<chemin>
+ * Pièce jointe d'un sujet (#76, ADR-0044) : `izy-os sujet attach --url=<u> [--titre=<t>] -- <id>` ou `--fichier=<chemin>
  * [--nom=<nom>] -- <id>`, chaque valeur collée à son option. `file` est toujours un chemin que le serveur a généré (dépôt
  * temporaire sous `<stateDir>\depots\`), jamais une valeur du client ; `name` est le nom d'origine, donnée que le CLI nettoie.
  * Le CLI reste le seul écrivain de `documents` et de `pj/` ; il n'a pas besoin du registre.
@@ -161,8 +161,8 @@ export interface SubjectAttachLaunchRequest {
 }
 
 /**
- * Échelle d'autonomie (#44, ADR-0047) : `agenticos autonomie --niveau=<n>|--accorder=<outil>|--retirer=<outil> --registry
- * <fichier> -- <action>`, ou `agenticos autonomie --pause=on|off --registry <fichier>`. Niveau en liste fermée, outil au
+ * Échelle d'autonomie (#44, ADR-0047) : `izy-os autonomie --niveau=<n>|--accorder=<outil>|--retirer=<outil> --registry
+ * <fichier> -- <action>`, ou `izy-os autonomie --pause=on|off --registry <fichier>`. Niveau en liste fermée, outil au
  * format MCP et id d'action au motif des ids, validés par la route ; le CLI revalide contre le registre et reste le seul
  * écrivain d'`autonomie.json`.
  */
@@ -173,14 +173,14 @@ export type AutonomyLaunchRequest =
   | { command: 'autonomy'; pause: boolean; registryFile: string };
 
 /**
- * Accord d'un fournisseur découvert (#11) : `agenticos fournisseur accepter|refuser --registry <fichier> --dossier <dir>`. `dir` est
+ * Accord d'un fournisseur découvert (#11) : `izy-os fournisseur accepter|refuser --registry <fichier> --dossier <dir>`. `dir` est
  * celui de l'instantané du registre, jamais la chaîne du corps (ADR-0015) ; le CLI revalide et reste le seul écrivain de
  * `fournisseurs.json`.
  */
 export interface ProviderLaunchRequest { command: 'provider'; decision: 'accepter' | 'refuser'; dir: string; registryFile: string }
 
 /**
- * Planification (#75, ADR-0051) : `agenticos schedule <op> [options] --registry <fichier> -- <action>`. Le modèle est validé par la
+ * Planification (#75, ADR-0051) : `izy-os schedule <op> [options] --registry <fichier> -- <action>`. Le modèle est validé par la
  * route (`validateFrequency`), les paramètres par `checkParamValues` ; le CLI revalide tout et reste le seul écrivain du Planificateur.
  */
 export type ScheduleLaunchRequest =
@@ -362,13 +362,13 @@ const CLOSE_LINE = /^Clôture demandée : (\S+)/m;
 /** Début du refus de précondition de `sujet suivi clore` (code 2, stderr). */
 export const CLOSE_REFUSAL = 'Clôture impossible : ';
 
-/** Début du refus motivé de `agenticos autonomie` (code 2, stderr) ; même texte que `AUTONOMY_PREFIX`. */
+/** Début du refus motivé de `izy-os autonomie` (code 2, stderr) ; même texte que `AUTONOMY_PREFIX`. */
 export const AUTONOMY_REFUSAL = 'Autonomie impossible : ';
 
-/** Début du refus motivé de `agenticos fournisseur` (code 2, stderr) ; même texte que `FEDERATION_PREFIX`. */
+/** Début du refus motivé de `izy-os fournisseur` (code 2, stderr) ; même texte que `FEDERATION_PREFIX`. */
 export const PROVIDER_REFUSAL = 'Fournisseur impossible : ';
 
-/** Début d'un refus ou d'un échec motivé de `agenticos schedule` (stderr) ; même texte que `SCHEDULE_PREFIX`. */
+/** Début d'un refus ou d'un échec motivé de `izy-os schedule` (stderr) ; même texte que `SCHEDULE_PREFIX`. */
 export const SCHEDULE_REFUSAL = 'Planification impossible : ';
 
 const LINK_LINE = /^Sujet (\S+) lié\r?$/m;
@@ -554,7 +554,7 @@ export const COMMANDS: { [K in CommandName]: CommandSpec<RequestOf<K>> } = {
       line: CLOSE_LINE, noIdError: NO_CONFIRMATION, onUsage: prefixedRefusal(CLOSE_REFUSAL, 409, 'clôture impossible'),
     }),
   },
-  // `agenticos autonomie` : code 0 = écrit (ou déjà dans cet état) ; code 2 « Autonomie impossible : … » = refus motivé → 409
+  // `izy-os autonomie` : code 0 = écrit (ou déjà dans cet état) ; code 2 « Autonomie impossible : … » = refus motivé → 409
   // `cli-refused`. Le serveur relit le fichier après la sortie.
   autonomy: {
     args: (request, cliPath) => {
@@ -569,7 +569,7 @@ export const COMMANDS: { [K in CommandName]: CommandSpec<RequestOf<K>> } = {
       fixedId: 'autonomie', noIdError: NO_CONFIRMATION, onUsage: prefixedRefusal(AUTONOMY_REFUSAL, 409, 'réglage refusé'),
     }),
   },
-  // `agenticos fournisseur` : code 0 = écrit (ou déjà dans cet état) ; code 2 « Fournisseur impossible : … » = refus motivé → 409
+  // `izy-os fournisseur` : code 0 = écrit (ou déjà dans cet état) ; code 2 « Fournisseur impossible : … » = refus motivé → 409
   // `cli-refused`. Le serveur relit le registre après la sortie (le fichier d'accords est signé dans l'empreinte).
   provider: {
     args: (request, cliPath) => [cliPath, 'fournisseur', request.decision, '--registry', request.registryFile, '--dossier', request.dir],
@@ -580,7 +580,7 @@ export const COMMANDS: { [K in CommandName]: CommandSpec<RequestOf<K>> } = {
       fixedId: 'fournisseur', noIdError: NO_CONFIRMATION, onUsage: prefixedRefusal(PROVIDER_REFUSAL, 409, 'accord refusé'),
     }),
   },
-  // `agenticos schedule` : code 0 = fait (ou déjà dans cet état) ; code 2 « Planification impossible : … » = refus motivé → 409
+  // `izy-os schedule` : code 0 = fait (ou déjà dans cet état) ; code 2 « Planification impossible : … » = refus motivé → 409
   // `cli-refused` ; code 1 avec la même ligne = échec du Planificateur → 503 avec la raison (déjà nettoyée par le CLI : jamais
   // de chemin). Le serveur relit le Planificateur après la sortie. Il relit et écrit le Planificateur : délai plus large.
   schedule: {
@@ -641,15 +641,15 @@ function collect(stream: Readable | null): () => string {
   return () => new TextDecoder('utf-8').decode(Buffer.concat(chunks));
 }
 
-/** Environnement du CLI : celui du serveur, sans le pid de la tâche ; AGENTICOS_RUNS_DIR et STATE_DIR gardés exprès. */
+/** Environnement du CLI : celui du serveur, sans le pid de la tâche ; IZY_OS_RUNS_DIR et STATE_DIR gardés exprès. */
 function cliEnv(): NodeJS.ProcessEnv {
   const env = { ...process.env };
-  delete env.AGENTICOS_PARENT_PID;
+  delete env.IZY_OS_PARENT_PID;
   return env;
 }
 
 /**
- * Lance `agenticos run <action> … --detach` (ou `continue <id> --detach`) et attend sa sortie (`close`, stdout lu en
+ * Lance `izy-os run <action> … --detach` (ou `continue <id> --detach`) et attend sa sortie (`close`, stdout lu en
  * entier), bornée par le délai. Une suite reçoit sa consigne sur stdin (UTF-8, écrite puis fermée) ; un CLI qui sort sans
  * la lire (précondition, crash) donne EPIPE sur `child.stdin` : écouté et ignoré, la décision vient du code de sortie.
  */
@@ -664,7 +664,7 @@ export function launchByCli(request: LaunchRequest, options: LauncherOptions = {
     let child: ChildProcess;
     try {
       child = spawn(nodePath, args, {
-        cwd: AGENTICOS_ROOT, env: cliEnv(), windowsHide: true, stdio: [stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
+        cwd: IZY_OS_ROOT, env: cliEnv(), windowsHide: true, stdio: [stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
       });
     } catch (error) {
       console.error(`lancement de ${describe(request)} : spawn impossible : ${(error as Error).message}`);

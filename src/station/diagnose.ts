@@ -1,5 +1,5 @@
 // Diagnostic du poste, étage Node (#223, ADR-0063) : les contrôles qui demandent le code du serveur. `scripts/Test-Station.ps1`
-// fait l'étage PowerShell (outils, dossier, clone, node_modules, tâche serveur) puis appelle `agenticos diagnostic --json`
+// fait l'étage PowerShell (outils, dossier, clone, node_modules, tâche serveur) puis appelle `izy-os diagnostic --json`
 // et fusionne les deux résultats.
 //
 // Lecture seule (D462) : rien n'est écrit, ni fichier, ni tâche, ni configuration. Chaque écart porte un code de
@@ -415,7 +415,7 @@ export function hasBlocking(controls: readonly Control[]): boolean {
   return controls.some((control) => control.etat === 'ecart' && control.gravite === 'bloquant');
 }
 
-/** Lignes lisibles, pour `agenticos diagnostic` sans `--json`. */
+/** Lignes lisibles, pour `izy-os diagnostic` sans `--json`. */
 export function diagnosticLines(result: NodeDiagnostic): string[] {
   return result.controles.map((control) => {
     const fix = control.correction ? ` -> ${control.correction.code}${control.correction.commande ? ` : ${control.correction.commande}` : ''}` : '';

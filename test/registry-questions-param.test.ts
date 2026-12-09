@@ -9,7 +9,7 @@ import { CLI_FLAG_NAMES, PARAM_TYPES, questionsParamOf } from '../src/registry/s
 import type { RegistryIssue } from '../src/registry/schema.ts';
 
 const load = (lines: string[]) => {
-  const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-questions-param-'));
+  const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-questions-param-'));
   const file = path.join(dir, 'actions.yaml');
   writeFileSync(file, lines.join('\n') + '\n', 'utf8');
   return loadRegistry(file);

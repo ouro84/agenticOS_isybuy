@@ -1,5 +1,5 @@
-// Tests de garde de #45 (ADR-0050) : `agenticos run <action> --declencheur <source> --evenement <clé>`. De bout en bout par
-// le CLI réel et le faux claude (AGENTICOS_CLAUDE), dossiers de runs, d'état et de verrou temporaires, `AGENTICOS_CONFIG`
+// Tests de garde de #45 (ADR-0050) : `izy-os run <action> --declencheur <source> --evenement <clé>`. De bout en bout par
+// le CLI réel et le faux claude (IZY_OS_CLAUDE), dossiers de runs, d'état et de verrou temporaires, `IZY_OS_CONFIG`
 // temporaire pour le plafond. Jamais de claude réel, jamais les dossiers du poste.
 
 import assert from 'node:assert/strict';
@@ -40,11 +40,11 @@ function newCtx(cap?: number): Ctx {
 function env(ctx: Ctx, scenario = 'ok'): NodeJS.ProcessEnv {
   const out = (name: string) => path.join(ctx.out, name);
   const result: NodeJS.ProcessEnv = {
-    ...process.env, AGENTICOS_CONFIG: ctx.config, AGENTICOS_RUNS_DIR: ctx.runsDir, AGENTICOS_STATE_DIR: ctx.stateDir,
-    AGENTICOS_LOCK_DIR: ctx.lockDir, AGENTICOS_CLAUDE: fakeClaude, FAKE_CLAUDE_SCENARIO: scenario,
+    ...process.env, IZY_OS_CONFIG: ctx.config, IZY_OS_RUNS_DIR: ctx.runsDir, IZY_OS_STATE_DIR: ctx.stateDir,
+    IZY_OS_LOCK_DIR: ctx.lockDir, IZY_OS_CLAUDE: fakeClaude, FAKE_CLAUDE_SCENARIO: scenario,
     FAKE_CLAUDE_ARGS: out('args.json'), FAKE_CLAUDE_STDIN: out('stdin.txt'), FAKE_CLAUDE_SYSPROMPT: out('sysprompt.md'),
   };
-  assert.equal(result.AGENTICOS_CLAUDE, fakeClaude, 'jamais de claude réel');
+  assert.equal(result.IZY_OS_CLAUDE, fakeClaude, 'jamais de claude réel');
   return result;
 }
 
@@ -62,7 +62,7 @@ const recorded = (ctx: Ctx, name: string) => readFileSync(path.join(ctx.out, nam
 const pause = (ctx: Ctx, active: boolean) => writeFileSync(path.join(ctx.stateDir, 'autonomie.json'), JSON.stringify({ schemaVersion: 1, pause: { active, at: '2026-12-02T08:00:00.000Z' }, actions: {} }));
 
 before(() => {
-  scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-declencheur-'));
+  scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-declencheur-'));
   registryFile = path.join(scratch, 'actions.yaml');
   writeFileSync(registryFile, [
     'actions:',
@@ -385,7 +385,7 @@ describe('toast « Plafond atteint » : le worker du run de rang = plafond', () 
     const manual = run(ctx, ['a3']);
     const transcript = (id: string) => readFileSync(path.join(ctx.runsDir, id, 'transcript.jsonl'), 'utf8');
     assert.ok(!/Plafond atteint/.test(transcript(first.id!)), 'rang 1 sur 2 : rien');
-    assert.match(transcript(second.id!), /toast Plafond atteint ignoré : AGENTICOS_CLAUDE défini/);
+    assert.match(transcript(second.id!), /toast Plafond atteint ignoré : IZY_OS_CLAUDE défini/);
     assert.ok(!/Plafond atteint/.test(transcript(manual.id!)), 'un run manuel ne dit rien');
   });
 });

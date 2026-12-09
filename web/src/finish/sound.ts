@@ -8,7 +8,7 @@
 //   - préférences lues dans `prefs.ts` au moment de jouer : son coupé ou volume 0, silence ; gain maître = volume ;
 //   - plusieurs fins qui se touchent : un seul son, celui du statut le plus grave. Les fins arrivées dans une même
 //     fenêtre de 1,5 s sont réunies (`COALESCE_MS`) ; au-delà, un son par fenêtre, au plus un toutes les 2 s ;
-//   - plusieurs onglets : un seul joue. Verrou Web Locks `agenticos:son:<id du run le plus grave>` pris sans attendre
+//   - plusieurs onglets : un seul joue. Verrou Web Locks `izy-os:son:<id du run le plus grave>` pris sans attendre
 //     (`ifAvailable`) et gardé 3 s : l'onglet qui ne l'obtient pas se tait. Choix de Web Locks plutôt que
 //     `BroadcastChannel` ou `localStorage` : le verrou est atomique entre onglets (pas de course « lire puis
 //     écrire »), libéré tout seul si l'onglet meurt, et le plan le prescrit. Sans `navigator.locks`, l'onglet joue
@@ -312,7 +312,7 @@ export function createSoundEngine(deps: SoundDeps = {}): SoundEngine {
       .filter((entry) => entry.status === status)
       .map((entry) => entry.runId)
       .sort()[0]!;
-    if (!(await claim(`agenticos:son:${runId}`))) return;
+    if (!(await claim(`izy-os:son:${runId}`))) return;
     // Les préférences ont pu changer pendant l'attente du verrou.
     const latest = prefs().son;
     if (latest.actif) play(status, latest.volume);

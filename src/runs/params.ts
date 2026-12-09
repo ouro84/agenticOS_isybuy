@@ -76,7 +76,7 @@ export function formatNow(now: Date): string {
 
 /**
  * Remplace chaque {{nom}} par sa valeur ; un paramètre facultatif non fourni devient une chaîne vide.
- * `reserved` porte les variables d'AgenticOS (now) : elles passent avant les paramètres, qui ne peuvent pas les porter.
+ * `reserved` porte les variables d'iZy OS (now) : elles passent avant les paramètres, qui ne peuvent pas les porter.
  */
 export function substitute(text: string, values: ParamValues, reserved: ParamValues = {}): string {
   return text.replace(PLACEHOLDER_PATTERN, (_, name: string) => reserved[name] ?? values[name] ?? '');
@@ -175,7 +175,7 @@ export type SourceReader = (kind: string, file: string) => string;
 
 /**
  * `echeance` (ADR-0054) se lit dans le registre courant, à la lecture ; `suggestion` (ADR-0064) ne sert qu'à
- * `agenticos suggestions` ; `stationOmitted` (#231) qu'à la fiche de l'action. Aucune n'entre dans l'instantané : un run
+ * `izy-os suggestions` ; `stationOmitted` (#231) qu'à la fiche de l'action. Aucune n'entre dans l'instantané : un run
  * reste identique à l'octet.
  */
 function withoutRegistryOnly(action: Action): Action {

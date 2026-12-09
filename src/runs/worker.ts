@@ -118,7 +118,7 @@ export function stopCause(request: StopRequest, unresponsive = false): string {
 
 const REQUESTERS: Record<StopRequest['by'], string> = {
   dashboard: 'le dashboard',
-  terminal: 'le terminal (agenticos stop)',
+  terminal: 'le terminal (izy-os stop)',
   inconnu: 'un auteur inconnu',
 };
 
@@ -238,7 +238,7 @@ interface StopWatch {
 }
 
 /**
- * Surveillance pendant le runner : stop.request toutes les AGENTICOS_STOP_POLL_MS (défaut 500 ms), meta.json une fois
+ * Surveillance pendant le runner : stop.request toutes les IZY_OS_STOP_POLL_MS (défaut 500 ms), meta.json une fois
  * sur dix. Premier contrôle synchrone : un Stop arrivé avant le spawn abandonne le signal, le runner ne démarre pas.
  */
 function watchStop(id: string): StopWatch {
@@ -368,17 +368,17 @@ async function runWorkerCore(id: string): Promise<PendingTriggers | undefined> {
     watch = watchStop(id);
     const common = {
       onSpawn: (pid: number) => updateOwn(id, { childPid: pid }),
-      env: { AGENTICOS_RUN_ID: id },
+      env: { IZY_OS_RUN_ID: id },
       signal: watch.signal,
       onKill: logKill(id),
     };
 
     switch (action.runner) {
       case 'script': {
-        // AGENTICOS_NODE : le node qui fait tourner AgenticOS, pour un script de l'OS qui rappelle le CLI (prune-runs,
+        // IZY_OS_NODE : le node qui fait tourner iZy OS, pour un script de l'OS qui rappelle le CLI (prune-runs,
         // ADR-0028) ; une tâche planifiée n'a pas le PATH d'une session interactive.
         const result = await runScript(action, {
-          ...common, env: { ...common.env, AGENTICOS_NODE: process.execPath }, onLine: (event) => appendTranscript(id, event),
+          ...common, env: { ...common.env, IZY_OS_NODE: process.execPath }, onLine: (event) => appendTranscript(id, event),
         });
         watch.dispose();
         if (!result.launched) {
@@ -415,7 +415,7 @@ async function runWorkerCore(id: string): Promise<PendingTriggers | undefined> {
         const activeText = action.activeSubjectsContext === true
           ? (action.followupSubjectsContext === true ? followupSubjectsBlock(activeSubject) : activeSubjectsBlock(activeSubject))
           : null;
-        // Corrections réinjectées (ADR-0046) : fichier écrit par `agenticos run`, chemin déduit de l'id du run ; seulement
+        // Corrections réinjectées (ADR-0046) : fichier écrit par `izy-os run`, chemin déduit de l'id du run ; seulement
         // pour un run sans parent dont l'instantané déclare la clé. Seuls le chemin et deux nombres vont dans la consigne.
         const corrections = action.corrections !== undefined && !meta.parentRunId
           ? correctionsContextFor(id, currentConfig().values.operatorName)
@@ -482,7 +482,7 @@ async function runWorkerCore(id: string): Promise<PendingTriggers | undefined> {
 }
 
 /**
- * Run rapatrié (ADR-0056) : la copie du dépôt (ou du passage) écrite dans le run par `agenticos run --depot | --passage`,
+ * Run rapatrié (ADR-0056) : la copie du dépôt (ou du passage) écrite dans le run par `izy-os run --depot | --passage`,
  * chemin déduit de l'id, est revalidée ; un dépôt passe par la même fin qu'un run claude (`finishClaude`), sans coût ni
  * session ; un passage sans dépôt finit en PANNE « dépôt absent », avec le message final du journal du passage.
  */

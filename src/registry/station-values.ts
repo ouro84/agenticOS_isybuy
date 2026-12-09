@@ -71,12 +71,26 @@ export interface StationScope {
    */
   kind: (file: string) => 'dossier' | 'fichier' | 'autre' | 'absent';
   cache: Map<string, Resolved>;
+  /**
+   * Dossiers de l'OS (#51, ADR-0066, D491) : `{{os.runs}}` et `{{os.sujets}}`, tirés de la configuration d'iZy OS par le
+   * chargeur, jamais d'un run. Absent (registre isolé, tests) : toute référence `{{os.…}}` est refusée.
+   */
+  os?: OsDirs;
 }
 
-/** Référence `{{poste.nom}}` ; le nom est capturé tel quel pour signaler un nom refusé. */
-const REFERENCE = /\{\{\s*poste\.([^{}\s]*)\s*\}\}/g;
+/** Dossiers que l'OS offre aux manifestes (D491). */
+export interface OsDirs {
+  runs: string;
+  sujets: string;
+}
+export const OS_VALUE_NAMES: readonly (keyof OsDirs)[] = ['runs', 'sujets'];
+
+/** Référence `{{poste.nom}}` ou `{{os.nom}}` (D491) ; espace et nom capturés tels quels pour signaler un nom refusé. */
+const REFERENCE = /\{\{\s*(poste|os)\.([^{}\s]*)\s*\}\}/g;
 /** Présence d'une référence, même mal formée. */
-const ANY_REFERENCE = /\{\{\s*poste\./;
+const ANY_REFERENCE = /\{\{\s*(?:poste|os)\./;
+/** Référence qui ouvre un champ de chemin, suivie de son suffixe. */
+const PATH_REFERENCE = /^\{\{\s*(poste|os)\.([^{}\s]*)\s*\}\}(.*)$/s;
 /**
  * Caractères qui changeraient le sens d'une règle d'outil ou d'un motif. claude découpe `--allowedTools` sur les espaces
  * et les virgules hors parenthèses : une parenthèse ou une virgule dans une valeur pourrait fermer la règle et en ouvrir
@@ -263,6 +277,40 @@ function resolveUncached(scope: StationScope, name: string): Resolved {
   return { ok: true, path: resolved };
 }
 
+/** Valeur de l'OS (D491) : un des dossiers fournis par le chargeur, vérifié comme une valeur de poste de type dossier. */
+function resolveOsValue(scope: StationScope, name: string): Resolved {
+  const key = `os.${name}`;
+  const known = scope.cache.get(key);
+  if (known) return known;
+  const result = resolveOsUncached(scope, name);
+  scope.cache.set(key, result);
+  return result;
+}
+
+function resolveOsUncached(scope: StationScope, name: string): Resolved {
+  const label = `{{os.${name.slice(0, 40)}}}`;
+  if (!(OS_VALUE_NAMES as readonly string[]).includes(name)) return { ok: false, problem: `${label} : valeur de l'OS inconnue (${OS_VALUE_NAMES.join(', ')})` };
+  if (scope.os === undefined) return { ok: false, problem: `${label} : valeur de l'OS indisponible pour ce registre` };
+  const api = scope.env.platform === 'win32' ? path.win32 : path.posix;
+  const raw = scope.os[name as keyof OsDirs];
+  const problem = stationPathProblem(raw, scope.env.platform);
+  if (problem !== null) return { ok: false, problem: `${label} : dossier de l'OS refusé (${problem}) : ${raw}` };
+  const resolved = api.resolve(raw);
+  // Signé comme une valeur de poste (ADR-0013) : le dossier des sujets créé plus tard relit le registre.
+  const signature = scope.sign(resolved);
+  const actual = signature.state === 'absent' ? 'absent' : scope.kind(resolved);
+  // Absent : poste neuf, le dossier naît au premier run ou au premier sujet. L'entrée d'add_dirs ou d'allowedTools tombe
+  // comme pour une facultative non réglée (D476) ; ailleurs, l'action est refusée.
+  if (actual === 'absent') return { ok: false, omitted: true, problem: `${label} : dossier de l'OS introuvable : ${resolved}` };
+  if (actual !== 'dossier') return { ok: false, problem: `${label} : dossier de l'OS qui n'est pas un dossier : ${resolved}` };
+  return { ok: true, path: resolved };
+}
+
+/** Référence d'un espace (`poste` ou `os`) vers sa valeur. */
+function resolveReference(scope: StationScope, space: string, name: string): Resolved {
+  return space === 'os' ? resolveOsValue(scope, name) : resolveStationValue(scope, name);
+}
+
 /** `C:\dev\x` vers `//c/dev/x` (règle de chemin, motif absolu de Claude Code). */
 export function toRulePath(value: string, platform: NodeJS.Platform): string {
   if (platform !== 'win32') return `/${value}`;
@@ -284,9 +332,14 @@ type Substituted = { ok: true; text: string } | { ok: true; text: null; omitted:
 const DROPPABLE_FIELDS = ['add_dirs', 'allowedTools'] as const;
 
 /** Valeur facultative citée dans un champ où son entrée ne peut pas tomber (D477), qu'elle soit réglée ou non. */
-function facultativeProblem(scope: StationScope, name: string): string | null {
-  if (!scope.declared.get(name)?.facultative) return null;
+function facultativeProblem(scope: StationScope, space: string, name: string): string | null {
+  if (space !== 'poste' || !scope.declared.get(name)?.facultative) return null;
   return `{{poste.${name}}} : valeur facultative, permise seulement dans ${DROPPABLE_FIELDS.join(' et ')}, où son entrée tombe si elle n'est pas réglée`;
+}
+
+/** Nom d'une valeur qui fait tomber une entrée : `os.runs` pour une valeur de l'OS, distinct d'une valeur de poste `runs`. */
+function omittedName(space: string, name: string): string {
+  return space === 'os' ? `os.${name}` : name;
 }
 
 /** Résultat d'une entrée : problèmes d'abord, puis l'entrée qui tombe, puis le texte substitué. */
@@ -300,15 +353,15 @@ function settle(text: string, problems: string[], omitted: string[]): Substitute
 function substituteInline(text: string, scope: StationScope, render: (value: string) => string, droppable: boolean): Substituted {
   const problems: string[] = [];
   const omitted: string[] = [];
-  const out = text.replace(REFERENCE, (_match, name: string) => {
-    const forbidden = droppable ? null : facultativeProblem(scope, name);
+  const out = text.replace(REFERENCE, (_match, space: string, name: string) => {
+    const forbidden = droppable ? null : facultativeProblem(scope, space, name);
     if (forbidden !== null) {
       problems.push(forbidden);
       return '';
     }
-    const value = resolveStationValue(scope, name);
+    const value = resolveReference(scope, space, name);
     if (!value.ok) {
-      if (value.omitted && droppable) omitted.push(name);
+      if (value.omitted && droppable) omitted.push(omittedName(space, name));
       else problems.push(value.problem);
       return '';
     }
@@ -339,19 +392,19 @@ export function substituteArg(arg: string, scope: StationScope): Substituted {
  * entrée d'`add_dirs`, qui tombe si la facultative citée n'est pas réglée (D476).
  */
 export function substitutePath(entry: string, scope: StationScope, droppable = false): Substituted {
-  const match = /^\{\{\s*poste\.([^{}\s]*)\s*\}\}(.*)$/s.exec(entry.trim());
-  if (match === null) return { ok: false, problems: ['{{poste.…}} doit ouvrir le chemin, suivi au plus d\'un chemin relatif'] };
-  const suffix = match[2];
+  const match = PATH_REFERENCE.exec(entry.trim());
+  if (match === null) return { ok: false, problems: ['{{poste.…}} ou {{os.…}} doit ouvrir le chemin, suivi au plus d\'un chemin relatif'] };
+  const [, space, name, suffix] = match;
   if (suffix !== '' && !/^[\\/]/.test(suffix)) return { ok: false, problems: [`« ${entry.slice(0, 80)} » : le suffixe commence par / ou \\`] };
   const rest = suffix.replace(/^[\\/]+/, '').replace(/[\\/]+$/, '');
   if (rest !== '') {
     const problem = relativeProblem(rest);
     if (problem !== null) return { ok: false, problems: [`« ${entry.slice(0, 80)} » : suffixe refusé (${problem})`] };
   }
-  const forbidden = droppable ? null : facultativeProblem(scope, match[1]);
+  const forbidden = droppable ? null : facultativeProblem(scope, space, name);
   if (forbidden !== null) return { ok: false, problems: [forbidden] };
-  const value = resolveStationValue(scope, match[1]);
-  if (!value.ok) return value.omitted && droppable ? { ok: true, text: null, omitted: [match[1]] } : { ok: false, problems: [value.problem] };
+  const value = resolveReference(scope, space, name);
+  if (!value.ok) return value.omitted && droppable ? { ok: true, text: null, omitted: [omittedName(space, name)] } : { ok: false, problems: [value.problem] };
   const api = scope.env.platform === 'win32' ? path.win32 : path.posix;
   return { ok: true, text: rest === '' ? value.path : api.join(value.path, ...rest.split(/[\\/]/)) };
 }

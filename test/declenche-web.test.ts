@@ -97,13 +97,13 @@ describe('setBrouillon et clearBrouillon', () => {
     }) as typeof fetch;
     return { calls };
   }
-  it('POST /api/runs/:id/brouillon avec { outcome } et la garde X-AgenticOS', async () => {
+  it('POST /api/runs/:id/brouillon avec { outcome } et la garde X-Izy-Os', async () => {
     const { calls } = stub(Response.json({ id: 'b 1' }));
     await setBrouillon('b 1', 'relu');
     assert.equal(calls[0]?.url, '/api/runs/b%201/brouillon');
     assert.equal(calls[0]?.init.method, 'POST');
     assert.equal(calls[0]?.init.body, JSON.stringify({ outcome: 'relu' }));
-    assert.equal((calls[0]?.init.headers as Record<string, string>)['X-AgenticOS'], '1');
+    assert.equal((calls[0]?.init.headers as Record<string, string>)['X-Izy-Os'], '1');
   });
   it('DELETE annule, sans corps', async () => {
     const { calls } = stub(Response.json({ id: 'b1' }));

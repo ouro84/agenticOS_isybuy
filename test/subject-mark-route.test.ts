@@ -30,7 +30,7 @@ let runs: unknown[];
 let launcher: Launcher;
 
 const HOST = { host: '127.0.0.1:1' };
-const POST_HEADERS = { ...HOST, 'content-type': 'application/json', 'x-agenticos': '1' };
+const POST_HEADERS = { ...HOST, 'content-type': 'application/json', 'x-izy-os': '1' };
 const markUrl = (id: string, step: string) => `/api/subjects/${id}/steps/${step}/mark`;
 
 function writeSubject(id: string, status = 'actif'): void {
@@ -98,7 +98,7 @@ const send = async (app: TestApp, method: 'POST' | 'DELETE', id: string, step: s
 };
 
 before(() => {
-  root = mkdtempSync(path.join(tmpdir(), 'agenticos-subject-mark-'));
+  root = mkdtempSync(path.join(tmpdir(), 'izy-os-subject-mark-'));
   subjectsDir = path.join(root, 'sujets');
   mkdirSync(subjectsDir);
   registryFile = path.join(root, 'actions.yaml');
@@ -217,7 +217,7 @@ describe('POST /api/subjects/:id/steps/:step/mark', () => {
 
   it('type de contenu autre que JSON : 415 ; corps de plus de 1 Ko : 413', async () => {
     const app = makeApp();
-    assert.equal((await send(app, 'POST', 'facturation', 'discovery', '{"state":"fait"}', { ...HOST, 'content-type': 'text/plain', 'x-agenticos': '1' })).status, 415);
+    assert.equal((await send(app, 'POST', 'facturation', 'discovery', '{"state":"fait"}', { ...HOST, 'content-type': 'text/plain', 'x-izy-os': '1' })).status, 415);
     assert.equal((await send(app, 'POST', 'facturation', 'discovery', { state: 'fait', pad: 'x'.repeat(2_000) })).status, 413);
     assert.deepEqual(calls, []);
   });
@@ -273,7 +273,7 @@ describe('POST /api/subjects/:id/steps/:step/mark', () => {
 describe('DELETE /api/subjects/:id/steps/:step/mark', () => {
   it('annule : requête state null, 200 { id, step, mark: null }, marque retirée du fichier', async () => {
     writeMarksFile('facturation', { discovery: { state: 'fait', at: '2026-11-24T10:00:00.000Z' }, livre: { state: 'sans-objet', at: '2026-11-24T10:00:00.000Z' } });
-    const { status, json } = await send(makeApp(), 'DELETE', 'facturation', 'discovery', undefined, { ...HOST, 'x-agenticos': '1' });
+    const { status, json } = await send(makeApp(), 'DELETE', 'facturation', 'discovery', undefined, { ...HOST, 'x-izy-os': '1' });
     assert.equal(status, 200);
     assert.deepEqual(json, { id: 'facturation', step: 'discovery', mark: null });
     assert.deepEqual(calls, [{ command: 'subject-mark', subjectId: 'facturation', stepId: 'discovery', state: null, registryFile }]);
@@ -281,7 +281,7 @@ describe('DELETE /api/subjects/:id/steps/:step/mark', () => {
   });
 
   it('sans marque : 200 mark null (le CLI n’écrit rien)', async () => {
-    assert.deepEqual((await send(makeApp(), 'DELETE', 'facturation', 'discovery', undefined, { ...HOST, 'x-agenticos': '1' })).json, { id: 'facturation', step: 'discovery', mark: null });
+    assert.deepEqual((await send(makeApp(), 'DELETE', 'facturation', 'discovery', undefined, { ...HOST, 'x-izy-os': '1' })).json, { id: 'facturation', step: 'discovery', mark: null });
   });
 
   it('un corps éventuel est ignoré', async () => {
@@ -292,8 +292,8 @@ describe('DELETE /api/subjects/:id/steps/:step/mark', () => {
 describe('bout en bout par le vrai CLI (#39)', () => {
   // Passe par le vrai CLI (`sujet marquer`) ; les variables d'environnement posées sont restaurées en `finally`.
   it('POST puis DELETE : mark puis null', async () => {
-    const saved = { subjects: process.env.AGENTICOS_SUBJECTS_DIR, config: process.env.AGENTICOS_CONFIG };
-    const e2eDir = mkdtempSync(path.join(tmpdir(), 'agenticos-mark-e2e-'));
+    const saved = { subjects: process.env.IZY_OS_SUBJECTS_DIR, config: process.env.IZY_OS_CONFIG };
+    const e2eDir = mkdtempSync(path.join(tmpdir(), 'izy-os-mark-e2e-'));
     try {
       const subjects = path.join(e2eDir, 'sujets');
       mkdirSync(path.join(subjects, 'facturation'), { recursive: true });
@@ -312,8 +312,8 @@ describe('bout en bout par le vrai CLI (#39)', () => {
       ].join('\n'), 'utf8');
       const config = path.join(e2eDir, 'config.yaml');
       writeFileSync(config, '', 'utf8');
-      process.env.AGENTICOS_SUBJECTS_DIR = subjects;
-      process.env.AGENTICOS_CONFIG = config;
+      process.env.IZY_OS_SUBJECTS_DIR = subjects;
+      process.env.IZY_OS_CONFIG = config;
       const app = createApp({
         index: { list: () => [], get: () => undefined, report: () => null, errors: () => [], epoch: 1, startedAt: 0 } as unknown as IndexReader,
         marks: new MarksStore({ index: { get: () => undefined, setMarks: () => {} } }), search: new SearchIndex(), distDir: root, getPort: () => 1,
@@ -323,12 +323,12 @@ describe('bout en bout par le vrai CLI (#39)', () => {
       const posted = await send(app, 'POST', 'facturation', 'discovery', { state: 'fait' });
       assert.equal(posted.status, 200, JSON.stringify(posted.json));
       assert.equal(posted.json.mark.state, 'fait');
-      const deleted = await send(app, 'DELETE', 'facturation', 'discovery', undefined, { ...HOST, 'x-agenticos': '1' });
+      const deleted = await send(app, 'DELETE', 'facturation', 'discovery', undefined, { ...HOST, 'x-izy-os': '1' });
       assert.equal(deleted.status, 200, JSON.stringify(deleted.json));
       assert.equal(deleted.json.mark, null);
     } finally {
-      if (saved.subjects === undefined) delete process.env.AGENTICOS_SUBJECTS_DIR; else process.env.AGENTICOS_SUBJECTS_DIR = saved.subjects;
-      if (saved.config === undefined) delete process.env.AGENTICOS_CONFIG; else process.env.AGENTICOS_CONFIG = saved.config;
+      if (saved.subjects === undefined) delete process.env.IZY_OS_SUBJECTS_DIR; else process.env.IZY_OS_SUBJECTS_DIR = saved.subjects;
+      if (saved.config === undefined) delete process.env.IZY_OS_CONFIG; else process.env.IZY_OS_CONFIG = saved.config;
       rmSync(e2eDir, { recursive: true, force: true });
     }
   });

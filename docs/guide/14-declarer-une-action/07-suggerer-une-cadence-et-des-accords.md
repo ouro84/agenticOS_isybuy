@@ -48,24 +48,24 @@ Une suggestion fautive (heure invalide, action à paramètre obligatoire, param�
 
 ## Ce que voit l'utilisateur
 
-`agenticos suggestions` liste les suggestions des fournisseurs acceptés, face à ce qui est déjà en place sur le poste :
+`izy-os suggestions` liste les suggestions des fournisseurs acceptés, face à ce qui est déjà en place sur le poste :
 
 ```text
-sante-connecteurs — Santé des connecteurs claude.ai (AgenticOS)
+sante-connecteurs — Santé des connecteurs claude.ai (izy-os)
   [x] Cadence : Quotidien à 07:30 — à poser
-        agenticos schedule set sante-connecteurs --modele quotidien --heure 07:30
+        izy-os schedule set sante-connecteurs --modele quotidien --heure 07:30
 rituel-sync-po — Préparation de la Sync PO (AgentPO)
-      Cadence : Hebdomadaire, jeudi à 14:30 (equipe=RAS) — déjà posée (\AgenticOS\rituel-sync-po : Hebdomadaire, jeudi à 14:30)
+      Cadence : Hebdomadaire, jeudi à 14:30 (equipe=RAS) — déjà posée (\izy-os\rituel-sync-po : Hebdomadaire, jeudi à 14:30)
   [ ] Niveau automatique — à poser
         iZy OS répond seul aux questions de cette action et autorise ses propositions accordées, sans te demander, tant qu’elle n’est pas suspendue ni en pause.
-        agenticos autonomie rituel-sync-po --niveau automatique
+        izy-os autonomie rituel-sync-po --niveau automatique
 ```
 
 - `[x]` : cochée par défaut. Seule une cadence sans tâche existante l'est.
 - `[ ]` : décochée. Toute case d'autonomie, une tâche réglée autrement (autre heure, désactivée), une tâche héritée à reprendre.
 - Sans case : rien à poser (déjà posée, déjà accordée, niveau choisi autrement, tâche gérée à la main, sans objet, état inconnu).
 
-Rien ne remplace ce que l'utilisateur a réglé : une tâche à une autre heure garde son heure tant qu'il ne coche pas la case. `--json` donne la même liste à la procédure d'installation, avec pour chaque case les arguments exacts de la commande. La commande n'écrit rien : seuls `agenticos schedule` et `agenticos autonomie` posent une tâche ou un accord.
+Rien ne remplace ce que l'utilisateur a réglé : une tâche à une autre heure garde son heure tant qu'il ne coche pas la case. `--json` donne la même liste à la procédure d'installation, avec pour chaque case les arguments exacts de la commande. La commande n'écrit rien : seuls `izy-os schedule` et `izy-os autonomie` posent une tâche ou un accord.
 
 ## Les suggestions d'iZy OS
 

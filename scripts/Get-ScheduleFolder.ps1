@@ -1,10 +1,10 @@
 <#
 .SYNOPSIS
-Fonction Get-ScheduleFolder : dossier du Planificateur des taches d'AgenticOS, lu dans la configuration du poste.
+Fonction Get-ScheduleFolder : dossier du Planificateur des taches d'iZy OS, lu dans la configuration du poste.
 
 .DESCRIPTION
-Rien en dur (ADR-0026, #224) : le dossier vient de scheduleFolder, lu par src\config.ts (AGENTICOS_CONFIG, sinon
-%USERPROFILE%\.agenticos\config.yaml, sinon le defaut \AgenticOS\). Une valeur invalide de la configuration retombe sur
+Rien en dur (ADR-0026, #224) : le dossier vient de scheduleFolder, lu par src\config.ts (IZY_OS_CONFIG, sinon
+%USERPROFILE%\.izy-os\config.yaml, sinon le defaut \izy-os\). Une valeur invalide de la configuration retombe sur
 le defaut, comme pour le serveur. Le resultat est revalide ici : \Nom\ ou \Nom\Sous-dossier\, sans joker.
 
 A charger par dot-source : . (Join-Path $PSScriptRoot 'Get-ScheduleFolder.ps1'), puis

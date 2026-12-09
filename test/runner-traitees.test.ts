@@ -1,6 +1,6 @@
 // Fragment `prompts/_traitees.md` (#30, ADR-0031, lot B) : le runner l'ajoute après `_statut.md` pour une action à
 // paramètre `questions` et pour ses suites, jamais ailleurs (non-régression M5 : consigne et prompt système identiques à
-// l'octet, `test/fixtures/m5/`). De bout en bout par le faux claude (AGENTICOS_CLAUDE).
+// l'octet, `test/fixtures/m5/`). De bout en bout par le faux claude (IZY_OS_CLAUDE).
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -30,7 +30,7 @@ let config: string;
 let claudeConfig: string;
 
 before(() => {
-  scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-traitees-'));
+  scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-traitees-'));
   runsDir = path.join(scratch, 'runs');
   lockDir = path.join(scratch, 'lock');
   claudeConfig = path.join(scratch, 'claude');
@@ -69,11 +69,11 @@ const stdin = () => readFileSync(recorded('stdin.txt'), 'utf8');
 function cliRun(args: string[], scenario: string, extraEnv: NodeJS.ProcessEnv = {}) {
   for (const name of ['args.json', 'stdin.txt', 'sysprompt.md']) rmSync(recorded(name), { force: true });
   const env: NodeJS.ProcessEnv = {
-    ...process.env, AGENTICOS_CONFIG: config, AGENTICOS_RUNS_DIR: runsDir, AGENTICOS_LOCK_DIR: lockDir, AGENTICOS_CLAUDE: fakeClaude,
+    ...process.env, IZY_OS_CONFIG: config, IZY_OS_RUNS_DIR: runsDir, IZY_OS_LOCK_DIR: lockDir, IZY_OS_CLAUDE: fakeClaude,
     CLAUDE_CONFIG_DIR: claudeConfig, FAKE_CLAUDE_SCENARIO: scenario, FAKE_CLAUDE_ARGS: recorded('args.json'),
     FAKE_CLAUDE_STDIN: recorded('stdin.txt'), FAKE_CLAUDE_SYSPROMPT: recorded('sysprompt.md'), ...extraEnv,
   };
-  assert.equal(env.AGENTICOS_CLAUDE, fakeClaude, 'jamais de claude réel');
+  assert.equal(env.IZY_OS_CLAUDE, fakeClaude, 'jamais de claude réel');
   const result = spawnSync(process.execPath, [cli, ...args], { cwd: tmpdir(), encoding: 'utf8', env, timeout: 90_000 });
   const id = /^Run (\S+)/m.exec(result.stdout)?.[1];
   assert.ok(id, result.stdout + result.stderr);

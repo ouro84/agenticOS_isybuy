@@ -191,9 +191,9 @@ describe('RunIndex — reconstruction au démarrage (AC-2)', () => {
   });
 
   it('crée runs/ s’il manque', () => {
-    process.env.AGENTICOS_RUNS_DIR = path.join(fixture.root, 'neuf', 'runs');
+    process.env.IZY_OS_RUNS_DIR = path.join(fixture.root, 'neuf', 'runs');
     const idx = startIndex({ watch: false });
-    assert.ok(existsSync(process.env.AGENTICOS_RUNS_DIR));
+    assert.ok(existsSync(process.env.IZY_OS_RUNS_DIR));
     assert.equal(idx.list().length, 0);
   });
 });
@@ -282,7 +282,7 @@ describe('RunIndex — suivi sans redémarrage (AC-3)', () => {
     assert.deepEqual(removed, [M0_RUN]);
 
     const count = idx.list().length;
-    process.env.AGENTICOS_RUNS_DIR = path.join(fixture.root, 'absent');
+    process.env.IZY_OS_RUNS_DIR = path.join(fixture.root, 'absent');
     clock.advance(TICK_MS);
     assert.ok(idx.errors().some((error) => error.id === 'runs'), 'erreur de readdir');
     assert.equal(idx.list().length, count, 'aucun retrait sur readdir en échec');

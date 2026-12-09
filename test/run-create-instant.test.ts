@@ -9,8 +9,8 @@ import { after, describe, it } from 'node:test';
 import type { ScriptAction } from '../src/registry/schema.ts';
 import { createRun } from '../src/runs/store.ts';
 
-const runsDir = mkdtempSync(path.join(tmpdir(), 'agenticos-instant-runs-'));
-process.env.AGENTICOS_RUNS_DIR = runsDir;
+const runsDir = mkdtempSync(path.join(tmpdir(), 'izy-os-instant-runs-'));
+process.env.IZY_OS_RUNS_DIR = runsDir;
 after(() => rmSync(runsDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
 
 const action: ScriptAction = {

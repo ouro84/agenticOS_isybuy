@@ -1,6 +1,6 @@
 // Pièces jointes d'un sujet (#76, ADR-0044) : règles pures (nom, liste noire, doublons), lecture du dossier `pj/` et
 // bloc de contexte des actions qui déclarent `contexte_sujet`. Aucune écriture ici : le seul écrivain de `pj/` est
-// `agenticos sujet attach` (src/subjects/attach.ts). Rien ne dépend du serveur.
+// `izy-os sujet attach` (src/subjects/attach.ts). Rien ne dépend du serveur.
 
 import { lstatSync, readdirSync, realpathSync } from 'node:fs';
 import path from 'node:path';

@@ -16,9 +16,9 @@ const POWERSHELL = path.join(
 // Sortie forcée en UTF-8 : avec -File, PowerShell 5.1 écrit en page OEM et casse les accents.
 const BOOTSTRAP = [
   '[Console]::OutputEncoding = [Text.Encoding]::UTF8',
-  '$agenticosArgs = [object[]](ConvertFrom-Json $env:AGENTICOS_SCRIPT_ARGS)',
-  'if ($null -eq $agenticosArgs) { $agenticosArgs = @() }',
-  '& $env:AGENTICOS_SCRIPT @agenticosArgs',
+  '$izyOsArgs = [object[]](ConvertFrom-Json $env:IZY_OS_SCRIPT_ARGS)',
+  'if ($null -eq $izyOsArgs) { $izyOsArgs = @() }',
+  '& $env:IZY_OS_SCRIPT @izyOsArgs',
   'exit $LASTEXITCODE',
 ].join('; ');
 
@@ -52,8 +52,8 @@ export async function runScript(
   if (extension === '.ps1') {
     command = POWERSHELL;
     args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', BOOTSTRAP];
-    env.AGENTICOS_SCRIPT = action.command;
-    env.AGENTICOS_SCRIPT_ARGS = JSON.stringify(action.args);
+    env.IZY_OS_SCRIPT = action.command;
+    env.IZY_OS_SCRIPT_ARGS = JSON.stringify(action.args);
   } else if (extension === '.exe' || (process.platform !== 'win32' && extension === '')) {
     command = action.command;
     args = action.args;

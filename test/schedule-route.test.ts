@@ -18,10 +18,10 @@ import { parseTasks, planningView, taskFor } from '../src/server/schedule.ts';
 import type { PlanningContext, ScheduledTask, ScheduleSnapshot } from '../src/server/schedule.ts';
 import { buildTaskCommand } from '../src/schedule/command.ts';
 
-const FOLDER = '\\AgenticOS\\';
+const FOLDER = '\\izy-os\\';
 const CTX: PlanningContext = { scheduleFolder: FOLDER, systemRoot: 'C:\\Windows', unavailable: null };
 const NODE = 'C:\\Node\\node.exe';
-const ROOT = 'C:\\Poste\\AgenticOS';
+const ROOT = 'C:\\Poste\\izy-os';
 
 const task = (over: Partial<ScheduledTask> = {}): ScheduledTask => ({
   folder: FOLDER, name: 'simple', state: 'Ready', nextRunAt: null, lastRunAt: null, lastResult: 0, triggers: [], actions: [], ...over,
@@ -70,7 +70,7 @@ describe('planningView (pur)', () => {
     const view = planningView(simple as never, [task({ triggers: [DAILY], actions: command('simple') })], CTX);
     assert.equal(view.task!.modifiable, true);
     assert.equal(view.task!.reason, null);
-    assert.equal(view.task!.path, '\\AgenticOS\\simple');
+    assert.equal(view.task!.path, '\\izy-os\\simple');
     assert.equal(view.task!.enabled, true);
     assert.deepEqual(view.task!.frequency, { type: 'quotidien', heure: '07:30' });
   });
@@ -97,7 +97,7 @@ describe('planningView (pur)', () => {
   });
 });
 
-describe('cliArgs et traduction de `agenticos schedule`', () => {
+describe('cliArgs et traduction de `izy-os schedule`', () => {
   const base = { signal: null, stdout: '', timedOut: false, spawnError: null };
 
   it('set : modèle, options, paramètres, puis `--` et l’id', () => {
@@ -136,10 +136,10 @@ describe('route /api/schedule', () => {
   let refreshes: number;
   let tasks: ScheduledTask[];
   const HOST = { host: '127.0.0.1:1' };
-  const POST_HEADERS = { ...HOST, 'content-type': 'application/json', 'x-agenticos': '1' };
+  const POST_HEADERS = { ...HOST, 'content-type': 'application/json', 'x-izy-os': '1' };
 
   before(() => {
-    root = mkdtempSync(path.join(tmpdir(), 'agenticos-schedule-route-'));
+    root = mkdtempSync(path.join(tmpdir(), 'izy-os-schedule-route-'));
     registryFile = path.join(root, 'actions.yaml');
     writeFileSync(registryFile, [
       'provider: Test',
@@ -261,21 +261,21 @@ describe('route /api/schedule', () => {
 
 describe('planningView : tâche reconnue par sa commande, préférence pour scheduleFolder (sortie réelle capturée)', () => {
   const REAL = parseTasks(readFileSync(new URL('./fixtures/schedule/real-tasks.json', import.meta.url), 'utf8'));
-  const REAL_CTX: PlanningContext = { scheduleFolder: FOLDER, systemRoot: 'C:\\WINDOWS', unavailable: null, nodePath: 'C:\\Program Files\\nodejs\\node.exe', root: 'C:\\Poste\\AgenticOS' };
+  const REAL_CTX: PlanningContext = { scheduleFolder: FOLDER, systemRoot: 'C:\\WINDOWS', unavailable: null, nodePath: 'C:\\Program Files\\nodejs\\node.exe', root: 'C:\\Poste\\izy-os' };
   const pruneRuns = { id: 'prune-runs', runner: 'script' as const, params: [] };
 
-  it('prune-runs : la tâche \\AgenticOS\\prune est la sienne, en lecture seule `autre-nom`, sans reprise', () => {
+  it('prune-runs : la tâche \\izy-os\\prune est la sienne, en lecture seule `autre-nom`, sans reprise', () => {
     const view = planningView(pruneRuns as never, REAL, REAL_CTX);
-    assert.equal(view.task!.path, '\\AgenticOS\\prune');
+    assert.equal(view.task!.path, '\\izy-os\\prune');
     assert.equal(view.task!.modifiable, false);
     assert.equal(view.task!.reason, 'autre-nom');
-    assert.equal(view.task!.detail, 'Planifiée par la tâche \\AgenticOS\\prune, gérée hors de la fiche.');
+    assert.equal(view.task!.detail, 'Planifiée par la tâche \\izy-os\\prune, gérée hors de la fiche.');
     assert.equal(view.task!.reprisable, false);
     assert.deepEqual(view.task!.frequency, { type: 'quotidien', heure: '03:00' });
     assert.deepEqual(view.others, []);
   });
 
-  it('taskFor avec systemRoot : prune-runs trouve \\AgenticOS\\prune ; sans systemRoot, par le nom seul', () => {
+  it('taskFor avec systemRoot : prune-runs trouve \\izy-os\\prune ; sans systemRoot, par le nom seul', () => {
     assert.equal(taskFor('prune-runs', REAL, 'C:\\WINDOWS')?.name, 'prune');
     assert.equal(taskFor('prune-runs', REAL), null);
   });
@@ -291,7 +291,7 @@ describe('planningView : tâche reconnue par sa commande, préférence pour sche
   it('une tâche de scheduleFolder au nom de l’action passe avant celle d’un autre dossier, même désactivée (pas de reprise proposée)', () => {
     const mine: ScheduledTask = { ...structuredClone(REAL.find((t) => t.name === 'veille')!), folder: FOLDER, state: 'Disabled' };
     const view = planningView({ id: 'veille', runner: 'claude', params: [] } as never, [...REAL, mine], REAL_CTX);
-    assert.equal(view.task!.path, '\\AgenticOS\\veille');
+    assert.equal(view.task!.path, '\\izy-os\\veille');
     assert.equal(view.task!.enabled, false);
     assert.equal(view.task!.reprisable, false);
     assert.deepEqual(view.others, ['\\AgentPO\\veille']);
@@ -309,9 +309,9 @@ describe('planningView : tâche reconnue par sa commande, préférence pour sche
 });
 
 describe('route /api/schedule : relecture en échec après une écriture réussie', () => {
-  const FOLDER2 = '\\AgenticOS\\';
+  const FOLDER2 = '\\izy-os\\';
   const build = (refresh: () => Promise<boolean | void>) => {
-    const root = mkdtempSync(path.join(tmpdir(), 'agenticos-schedule-stale-'));
+    const root = mkdtempSync(path.join(tmpdir(), 'izy-os-schedule-stale-'));
     const registryFile = path.join(root, 'actions.yaml');
     writeFileSync(registryFile, 'provider: Test\nactions:\n  - { id: simple, label: Simple, runner: claude, prompt: x }\n', 'utf8');
     const registry = loadRegistry(registryFile);
@@ -329,7 +329,7 @@ describe('route /api/schedule : relecture en échec après une écriture réussi
   };
   const post = async (app: ReturnType<typeof build>['app']) => {
     const res = await app.request('/api/schedule/simple', {
-      method: 'POST', headers: { host: '127.0.0.1:1', 'content-type': 'application/json', 'x-agenticos': '1' }, body: JSON.stringify({ op: 'enable' }),
+      method: 'POST', headers: { host: '127.0.0.1:1', 'content-type': 'application/json', 'x-izy-os': '1' }, body: JSON.stringify({ op: 'enable' }),
     });
     return { status: res.status, json: (await res.json()) as any };
   };

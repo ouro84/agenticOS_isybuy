@@ -120,11 +120,11 @@ describe('login — claude lent (#85)', () => {
 
 describe('login — process réel contre le faux claude', () => {
   const sandbox = () => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-login-'));
+    const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-login-'));
     roots.push(dir);
     return { log: path.join(dir, 'auth.log') };
   };
-  const env = (extra: Record<string, string>) => ({ ...process.env, AGENTICOS_CLAUDE: FAKE, CLAUDE_CODE_OAUTH_TOKEN: 'jeton-de-test', ...extra });
+  const env = (extra: Record<string, string>) => ({ ...process.env, IZY_OS_CLAUDE: FAKE, CLAUDE_CODE_OAUTH_TOKEN: 'jeton-de-test', ...extra });
 
   it('lit le login du faux claude, sans CLAUDE_CODE_OAUTH_TOKEN, avec auth status --json', async () => {
     const { log } = sandbox();
@@ -187,12 +187,12 @@ describe('login — process réel contre le faux claude', () => {
   });
 
   it('sonde par défaut : journal dans le dossier d’état quand claudeDebugLog est vrai', async () => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-login-config-'));
+    const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-login-config-'));
     roots.push(dir);
     const config = path.join(dir, 'config.yaml');
     writeFileSync(config, 'claudeDebugLog: true\n');
-    const saved = { AGENTICOS_CONFIG: process.env.AGENTICOS_CONFIG, AGENTICOS_STATE_DIR: process.env.AGENTICOS_STATE_DIR, AGENTICOS_CLAUDE: process.env.AGENTICOS_CLAUDE };
-    Object.assign(process.env, { AGENTICOS_CONFIG: config, AGENTICOS_STATE_DIR: dir, AGENTICOS_CLAUDE: FAKE });
+    const saved = { IZY_OS_CONFIG: process.env.IZY_OS_CONFIG, IZY_OS_STATE_DIR: process.env.IZY_OS_STATE_DIR, IZY_OS_CLAUDE: process.env.IZY_OS_CLAUDE };
+    Object.assign(process.env, { IZY_OS_CONFIG: config, IZY_OS_STATE_DIR: dir, IZY_OS_CLAUDE: FAKE });
     resetConfigCache();
     try {
       await new LoginProbe().refresh();
@@ -207,16 +207,16 @@ describe('login — process réel contre le faux claude', () => {
   });
 
   it('claude introuvable : missing, aucun process', async () => {
-    assert.deepEqual(await runAuthStatus({ env: env({ AGENTICOS_CLAUDE: path.join(tmpdir(), 'absent', 'claude.exe') }) }), { kind: 'missing' });
+    assert.deepEqual(await runAuthStatus({ env: env({ IZY_OS_CLAUDE: path.join(tmpdir(), 'absent', 'claude.exe') }) }), { kind: 'missing' });
   });
 
-  it('coupée sans faux claude dans un dossier de test, ou par AGENTICOS_NO_LOGIN_PROBE', () => {
-    assert.match(loginProbeDisabled({ AGENTICOS_RUNS_DIR: 'x' })!, /AGENTICOS_RUNS_DIR/);
-    assert.equal(loginProbeDisabled({ AGENTICOS_RUNS_DIR: 'x', AGENTICOS_CLAUDE: FAKE }), null);
-    assert.equal(loginProbeDisabled({ AGENTICOS_NO_LOGIN_PROBE: '1', AGENTICOS_CLAUDE: FAKE }), 'AGENTICOS_NO_LOGIN_PROBE=1');
+  it('coupée sans faux claude dans un dossier de test, ou par IZY_OS_NO_LOGIN_PROBE', () => {
+    assert.match(loginProbeDisabled({ IZY_OS_RUNS_DIR: 'x' })!, /IZY_OS_RUNS_DIR/);
+    assert.equal(loginProbeDisabled({ IZY_OS_RUNS_DIR: 'x', IZY_OS_CLAUDE: FAKE }), null);
+    assert.equal(loginProbeDisabled({ IZY_OS_NO_LOGIN_PROBE: '1', IZY_OS_CLAUDE: FAKE }), 'IZY_OS_NO_LOGIN_PROBE=1');
     assert.equal(loginProbeDisabled({}), null);
     assert.match(loginProbeDisabled({ NODE_TEST_CONTEXT: 'child-v8' })!, /NODE_TEST_CONTEXT/);
-    assert.equal(loginProbeDisabled({ NODE_TEST_CONTEXT: 'child-v8', AGENTICOS_CLAUDE: FAKE }), null);
+    assert.equal(loginProbeDisabled({ NODE_TEST_CONTEXT: 'child-v8', IZY_OS_CLAUDE: FAKE }), null);
   });
 });
 
@@ -298,7 +298,7 @@ describe('login — /api/health', () => {
   };
 
   it('erreur login avec son fix, sans email ni organisation ; rien quand claude est introuvable', async () => {
-    const real = new LoginProbe({ run: () => runAuthStatus({ env: { ...process.env, AGENTICOS_CLAUDE: FAKE, FAKE_CLAUDE_AUTH: JSON.stringify({ ...REAL, loggedIn: false }) } }) });
+    const real = new LoginProbe({ run: () => runAuthStatus({ env: { ...process.env, IZY_OS_CLAUDE: FAKE, FAKE_CLAUDE_AUTH: JSON.stringify({ ...REAL, loggedIn: false }) } }) });
     await real.refresh();
     const body = await make(real, true)();
     const login = body.errors.find((error) => error.id === 'login');

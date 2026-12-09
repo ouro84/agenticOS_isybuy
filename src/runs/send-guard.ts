@@ -1,5 +1,5 @@
 // Envoi des questions d'un run à une autre action, côté CLI (issue #30, ADR-0031) : préparation (contrôles 1 à 5 de
-// `agenticos run <cible> --questions-from <id> --expect <empreinte>`, texte composé) et garde sous le verrou de la file
+// `izy-os run <cible> --questions-from <id> --expect <empreinte>`, texte composé) et garde sous le verrou de la file
 // (contrôle 6). Le CLI fait foi : le serveur pré-contrôle depuis son index, ce module recalcule tout depuis les fichiers.
 // Tout contenu relu (meta.json, reponses.json, marks.json) est une donnée modifiable : revalidé, jamais cru.
 // Lecture seule : marks.json et reponses.json n'ont qu'un écrivain, le serveur (ADR-0010).

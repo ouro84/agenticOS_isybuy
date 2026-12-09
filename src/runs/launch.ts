@@ -22,10 +22,10 @@ import { collectTriggerRuns } from './triggers.ts';
 import { EXIT_DUPLICATE, exitCodeFor, isFinal } from './status.ts';
 import { DEPOT_COPY, findImported } from '../cloud/depot.ts';
 import { cloudKey } from '../cloud/run-cloud.ts';
-import { AGENTICOS_ROOT, createRun, finishRun, isAlive, markOrphan, runPath, writeJsonAtomic } from './store.ts';
+import { IZY_OS_ROOT, createRun, finishRun, isAlive, markOrphan, runPath, writeJsonAtomic } from './store.ts';
 import type { RunInvocation, RunLink, RunMeta } from './store.ts';
 
-const CLI_PATH = path.join(AGENTICOS_ROOT, 'src', 'cli.ts');
+const CLI_PATH = path.join(IZY_OS_ROOT, 'src', 'cli.ts');
 const POLL_MS = 500;
 
 /** Préfixe de tout refus d'un départ de déclencheur (codes 4 et 5). */
@@ -50,7 +50,7 @@ function startWorker(id: string): Promise<number | null> {
     try {
       // Node par son chemin absolu : une tâche planifiée n'a pas le PATH interactif.
       child = spawn(process.execPath, [CLI_PATH, '__worker', id], {
-        cwd: AGENTICOS_ROOT, detached: true, stdio: 'ignore', windowsHide: true,
+        cwd: IZY_OS_ROOT, detached: true, stdio: 'ignore', windowsHide: true,
       });
     } catch (error) {
       fail((error as Error).message);

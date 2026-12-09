@@ -1,8 +1,8 @@
 // Transport HTTP du front (#199, W2) : le seul endroit où le contrat d'erreur de l'API est écrit. GET/POST/PUT/DELETE,
-// garde `X-AgenticOS` sur toute requête non GET, panne réseau (ApiError status 0) distinguée d'un abandon, lecture du corps
+// garde `X-Izy-Os` sur toute requête non GET, panne réseau (ApiError status 0) distinguée d'un abandon, lecture du corps
 // d'erreur, garde de forme facultative. `fetch` est reçu en paramètre : les tests injectent un faux, sans toucher au global.
 
-export const UNREACHABLE = 'Le serveur iZy OS ne répond pas. Vérifier que « agenticos serve » tourne.';
+export const UNREACHABLE = 'Le serveur iZy OS ne répond pas. Vérifier que « izy-os serve » tourne.';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -125,7 +125,7 @@ export function createTransport(config: TransportConfig): Transport {
     const { signal, body } = options;
     const headers: Record<string, string> = {};
     if (options.accept !== false) headers.Accept = 'application/json';
-    if (method !== 'GET') headers['X-AgenticOS'] = '1';
+    if (method !== 'GET') headers['X-Izy-Os'] = '1';
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     const init: RequestInit = { ...(method !== 'GET' && { method }), signal, headers, ...(body !== undefined && { body: JSON.stringify(body) }) };
     let res: Response;

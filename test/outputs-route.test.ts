@@ -73,7 +73,7 @@ const countingFs = (): { fs: OpenFs; seen: string[] } => {
 };
 
 before(() => {
-  root = mkdtempSync(path.join(tmpdir(), 'agenticos-outputs-route-'));
+  root = mkdtempSync(path.join(tmpdir(), 'izy-os-outputs-route-'));
   work = path.join(root, 'work');
   outside = path.join(root, 'dehors');
   mkdirSync(work);
@@ -255,7 +255,7 @@ describe('plafond de 50 entrées (#98)', () => {
       assert.equal(r.json.code, 'unknown', suffix);
     }
     for (const action of ['open', 'reveal']) {
-      const res = await app.request(`/api/runs/run-1/outputs/50/${action}`, { method: 'POST', headers: { ...HOST, 'x-agenticos': '1' } });
+      const res = await app.request(`/api/runs/run-1/outputs/50/${action}`, { method: 'POST', headers: { ...HOST, 'x-izy-os': '1' } });
       assert.equal(res.status, 404, action);
       assert.equal((await res.json()).code, 'unknown', action);
     }

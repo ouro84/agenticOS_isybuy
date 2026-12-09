@@ -4,7 +4,7 @@ Sur l'écran Runs, le champ de recherche cherche dans le libellé, l'id d'action
 
 Les exécutions des routines d'AgentPO d'avant le 24 novembre 2026, lancées par l'ancien lanceur, n'apparaissent plus depuis le 30 novembre (ADR-0043) : leurs comptes rendus restent dans `AgentPO\journal\routines\`.
 
-Pour savoir ce qui a été fait des runs, par exemple pour un taux d'acceptation, `agenticos marks` sort en JSON une ligne par run : statut, coût, minutes gagnées déclarées, lu ou non, refusé ou autorisé, rejoué, continué, et la mesure de qualité (champ `qualite` : tel quel, retouché ou rejeté, geste, motif et texte, ou `null`). `--since 2026-11-01` et `--provider AgentPO` filtrent ; `GET /api/marks?since=…&provider=…` rend les mêmes lignes.
+Pour savoir ce qui a été fait des runs, par exemple pour un taux d'acceptation, `izy-os marks` sort en JSON une ligne par run : statut, coût, minutes gagnées déclarées, lu ou non, refusé ou autorisé, rejoué, continué, et la mesure de qualité (champ `qualite` : tel quel, retouché ou rejeté, geste, motif et texte, ou `null`). `--since 2026-11-01` et `--provider AgentPO` filtrent ; `GET /api/marks?since=…&provider=…` rend les mêmes lignes.
 
 Un run tombé sur la limite d'usage de Claude finit en échec, avec pour cause « quota Claude atteint » et l'heure de remise à zéro quand Claude la donne. Rien n'est reprogrammé : « Rejouer » après cette heure.
 

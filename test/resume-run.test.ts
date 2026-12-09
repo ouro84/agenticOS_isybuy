@@ -1,6 +1,6 @@
 // Ligne RESUME de bout en bout (ADR-0048, #9) : le worker lit la phrase sous la ligne STATUT, la garde, l'écrit dans
 // `meta.resume` ; une phrase piégée ou absente ne laisse aucune clé `resume` (meta.json identique à avant #9) et une
-// ligne dans le transcript dit pourquoi. Faux claude (AGENTICOS_CLAUDE) et script node.
+// ligne dans le transcript dit pourquoi. Faux claude (IZY_OS_CLAUDE) et script node.
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -22,7 +22,7 @@ let config: string;
 let echoScript: string;
 
 before(() => {
-  scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-resume-'));
+  scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-resume-'));
   runsDir = path.join(scratch, 'runs');
   lockDir = path.join(scratch, 'lock');
   config = path.join(scratch, 'config.yaml');
@@ -42,10 +42,10 @@ after(() => rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retry
 
 function cliRun(action: string, extraEnv: NodeJS.ProcessEnv): string {
   const env: NodeJS.ProcessEnv = {
-    ...process.env, AGENTICOS_CONFIG: config, AGENTICOS_RUNS_DIR: runsDir, AGENTICOS_LOCK_DIR: lockDir, AGENTICOS_CLAUDE: fakeClaude,
+    ...process.env, IZY_OS_CONFIG: config, IZY_OS_RUNS_DIR: runsDir, IZY_OS_LOCK_DIR: lockDir, IZY_OS_CLAUDE: fakeClaude,
     FAKE_CLAUDE_SCENARIO: 'ok', ...extraEnv,
   };
-  assert.equal(env.AGENTICOS_CLAUDE, fakeClaude, 'jamais de claude réel');
+  assert.equal(env.IZY_OS_CLAUDE, fakeClaude, 'jamais de claude réel');
   const result = spawnSync(process.execPath, [cli, 'run', action, '--registry', registryFile], { cwd: tmpdir(), encoding: 'utf8', env, timeout: 90_000 });
   const id = /^Run (\S+)/m.exec(result.stdout)?.[1];
   assert.ok(id, result.stdout + result.stderr);

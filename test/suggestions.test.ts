@@ -1,5 +1,5 @@
 // Suggestions du manifeste (#222, ADR-0064) : lecture de `suggestion:`, liste du poste face au Planificateur et à
-// `autonomie.json`, instantané d'un run sans suggestion, commande `agenticos suggestions` lancée comme process.
+// `autonomie.json`, instantané d'un run sans suggestion, commande `izy-os suggestions` lancée comme process.
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -22,7 +22,7 @@ const JIRA = 'mcp__claude_ai_Atlassian__createJiraIssue';
 const NOTION = 'mcp__claude_ai_Notion__notion-create-pages';
 
 const load = (lines: string[]) => {
-  const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-suggestions-registry-'));
+  const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-suggestions-registry-'));
   const file = path.join(dir, 'actions.yaml');
   writeFileSync(file, lines.join('\n') + '\n', 'utf8');
   return { registry: loadRegistry(file), file };
@@ -32,7 +32,7 @@ const claude = (id: string, ...rest: string[]) => [
 ];
 const script = (id: string, ...rest: string[]) => [`  - id: ${id}`, `    label: ${id}`, '    runner: script', '    command: run.ps1', ...rest.map((line) => `    ${line}`)];
 const loadScript = (lines: string[]) => {
-  const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-suggestions-script-'));
+  const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-suggestions-script-'));
   writeFileSync(path.join(dir, 'run.ps1'), 'exit 0\n', 'utf8');
   const file = path.join(dir, 'actions.yaml');
   writeFileSync(file, lines.join('\n') + '\n', 'utf8');
@@ -145,8 +145,8 @@ describe('suggestion : manifeste', () => {
 
 // --- Liste du poste ---------------------------------------------------------------------------------------------------
 
-const commandContext = { systemRoot: 'C:\\WINDOWS', nodePath: 'C:\\Program Files\\nodejs\\node.exe', root: 'C:\\Poste\\AgenticOS' };
-const planning: PlanningContext = { scheduleFolder: '\\AgenticOS\\', unavailable: null, ...commandContext };
+const commandContext = { systemRoot: 'C:\\WINDOWS', nodePath: 'C:\\Program Files\\nodejs\\node.exe', root: 'C:\\Poste\\izy-os' };
+const planning: PlanningContext = { scheduleFolder: '\\izy-os\\', unavailable: null, ...commandContext };
 
 const daily = (time: string): RawTrigger => ({
   type: 'Daily', startBoundary: `2026-11-24T${time}:00`, endBoundary: null, enabled: true, randomDelay: null,
@@ -181,7 +181,7 @@ describe('suggestions : liste du poste', () => {
     const report = buildSuggestions(input());
     assert.deepEqual(report.actions.map((entry) => entry.action), ['sante', 'rituel', 'cloudy', 'auto']);
     assert.equal(report.schemaVersion, 1);
-    assert.deepEqual(report.planificateur, { lisible: true, erreur: null, dossier: '\\AgenticOS\\' });
+    assert.deepEqual(report.planificateur, { lisible: true, erreur: null, dossier: '\\izy-os\\' });
   });
 
   it('absente : cochée, commande schedule set complète', () => {
@@ -194,18 +194,18 @@ describe('suggestions : liste du poste', () => {
   });
 
   it('posée telle quelle : pas de case ; autre heure, autres paramètres ou désactivée : décochée', () => {
-    const same = buildSuggestions(input({ tasks: [task('\\AgenticOS\\', 'sante', 'sante'), task('\\AgenticOS\\', 'rituel', 'rituel', [daily('07:30')], 'Ready', [['equipe', 'RAS']])] }));
+    const same = buildSuggestions(input({ tasks: [task('\\izy-os\\', 'sante', 'sante'), task('\\izy-os\\', 'rituel', 'rituel', [daily('07:30')], 'Ready', [['equipe', 'RAS']])] }));
     assert.equal(cadenceOf(same, 'sante')?.etat, 'posee');
     assert.equal(cadenceOf(same, 'sante')?.commande, null);
-    assert.deepEqual(cadenceOf(same, 'sante')?.tache, { chemin: '\\AgenticOS\\sante', reglage: 'Quotidien à 07:30', active: true });
+    assert.deepEqual(cadenceOf(same, 'sante')?.tache, { chemin: '\\izy-os\\sante', reglage: 'Quotidien à 07:30', active: true });
     assert.equal(cadenceOf(same, 'rituel')?.etat, 'posee');
-    const other = buildSuggestions(input({ tasks: [task('\\AgenticOS\\', 'sante', 'sante', [daily('09:00')]), task('\\AgenticOS\\', 'rituel', 'rituel')] }));
+    const other = buildSuggestions(input({ tasks: [task('\\izy-os\\', 'sante', 'sante', [daily('09:00')]), task('\\izy-os\\', 'rituel', 'rituel')] }));
     for (const id of ['sante', 'rituel']) {
       assert.equal(cadenceOf(other, id)?.etat, 'differente', id);
       assert.equal(cadenceOf(other, id)?.cochee, false, id);
       assert.equal(cadenceOf(other, id)?.commande?.[1], 'set', id);
     }
-    const disabled = buildSuggestions(input({ tasks: [task('\\AgenticOS\\', 'sante', 'sante', [daily('07:30')], 'Disabled')] }));
+    const disabled = buildSuggestions(input({ tasks: [task('\\izy-os\\', 'sante', 'sante', [daily('07:30')], 'Disabled')] }));
     assert.equal(cadenceOf(disabled, 'sante')?.etat, 'differente');
     assert.equal(cadenceOf(disabled, 'sante')?.raison, 'tâche désactivée');
   });
@@ -216,15 +216,15 @@ describe('suggestions : liste du poste', () => {
     assert.deepEqual(cadenceOf(inherited, 'sante')?.commande, ['schedule', 'reprendre', 'sante']);
     assert.equal(cadenceOf(inherited, 'sante')?.cochee, false);
     const readOnly = buildSuggestions(input({ tasks: [
-      task('\\AgenticOS\\', 'sante', 'sante', [daily('07:30'), logon]),
-      task('\\AgenticOS\\', 'nuit', 'rituel'),
+      task('\\izy-os\\', 'sante', 'sante', [daily('07:30'), logon]),
+      task('\\izy-os\\', 'nuit', 'rituel'),
     ] }));
     for (const id of ['sante', 'rituel']) {
       assert.equal(cadenceOf(readOnly, id)?.etat, 'lecture-seule', id);
       assert.equal(cadenceOf(readOnly, id)?.commande, null, id);
     }
-    assert.match(cadenceOf(readOnly, 'rituel')?.raison ?? '', /\\AgenticOS\\nuit/);
-    const twice = buildSuggestions(input({ tasks: [task('\\AgenticOS\\', 'sante', 'sante'), task('\\AgentPO\\', 'sante', 'sante')] }));
+    assert.match(cadenceOf(readOnly, 'rituel')?.raison ?? '', /\\izy-os\\nuit/);
+    const twice = buildSuggestions(input({ tasks: [task('\\izy-os\\', 'sante', 'sante'), task('\\AgentPO\\', 'sante', 'sante')] }));
     assert.equal(cadenceOf(twice, 'sante')?.etat, 'lecture-seule');
     assert.match(cadenceOf(twice, 'sante')?.raison ?? '', /\\AgentPO\\sante/);
   });
@@ -239,7 +239,7 @@ describe('suggestions : liste du poste', () => {
     const unread = buildSuggestions(input({ tasks: null, taskError: 'Planificateur illisible (refus)' }));
     assert.equal(cadenceOf(unread, 'sante')?.etat, 'inconnu');
     assert.equal(cadenceOf(unread, 'sante')?.commande, null);
-    assert.deepEqual(unread.planificateur, { lisible: false, erreur: 'Planificateur illisible (refus)', dossier: '\\AgenticOS\\' });
+    assert.deepEqual(unread.planificateur, { lisible: false, erreur: 'Planificateur illisible (refus)', dossier: '\\izy-os\\' });
     const off = buildSuggestions(input({ context: { ...planning, unavailable: 'scheduleFolder hors taskFolders' } }));
     assert.equal(cadenceOf(off, 'sante')?.etat, 'inconnu');
     assert.equal(off.planificateur.erreur, 'scheduleFolder hors taskFolders');
@@ -284,12 +284,12 @@ describe('suggestions : liste du poste', () => {
 
 // --- Process -----------------------------------------------------------------------------------------------------------
 
-describe('agenticos suggestions (process)', () => {
+describe('izy-os suggestions (process)', () => {
   let scratch: string;
   let registryFile: string;
   let configFile: string;
   before(() => {
-    scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-suggestions-cli-'));
+    scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-suggestions-cli-'));
     for (const dir of ['runs', 'state', 'lock']) mkdirSync(path.join(scratch, dir), { recursive: true });
     registryFile = path.join(scratch, 'actions.yaml');
     writeFileSync(registryFile, ['actions:', ...claude('sante', 'suggestion:', '  cadence: { modele: quotidien, heure: "07:30" }', `  autonomie: { accords: [${JIRA}] }`), ''].join('\n'));
@@ -300,12 +300,12 @@ describe('agenticos suggestions (process)', () => {
 
   const run = (args: string[], folders: string) => {
     const inherited = { ...process.env };
-    delete inherited.AGENTICOS_SCHEDULER_REAL;
+    delete inherited.IZY_OS_SCHEDULER_REAL;
     const result = spawnSync(process.execPath, [path.join(import.meta.dirname, '..', 'src', 'cli.ts'), 'suggestions', ...args], {
       encoding: 'utf8', timeout: 60_000,
       env: {
-        ...inherited, AGENTICOS_RUNS_DIR: path.join(scratch, 'runs'), AGENTICOS_STATE_DIR: path.join(scratch, 'state'),
-        AGENTICOS_LOCK_DIR: path.join(scratch, 'lock'), AGENTICOS_CONFIG: configFile, AGENTICOS_TASK_FOLDERS: folders,
+        ...inherited, IZY_OS_RUNS_DIR: path.join(scratch, 'runs'), IZY_OS_STATE_DIR: path.join(scratch, 'state'),
+        IZY_OS_LOCK_DIR: path.join(scratch, 'lock'), IZY_OS_CONFIG: configFile, IZY_OS_TASK_FOLDERS: folders,
       },
     });
     return { code: result.status, out: result.stdout, err: result.stderr };
@@ -313,7 +313,7 @@ describe('agenticos suggestions (process)', () => {
 
   it('--json : forme lue par la procédure, code 0 même sans Planificateur lisible', () => {
     // Sous node --test, la lecture réelle du Planificateur est refusée : la cadence reste d'état inconnu.
-    const result = run(['--json', '--registry', registryFile], '\\AgenticOS\\');
+    const result = run(['--json', '--registry', registryFile], '\\izy-os\\');
     assert.equal(result.code, 0, result.err);
     const report = JSON.parse(result.out);
     assert.equal(report.schemaVersion, 1);
