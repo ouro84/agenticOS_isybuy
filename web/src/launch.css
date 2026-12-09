@@ -187,6 +187,10 @@
   color: var(--color-text-muted);
   font-size: var(--text-small);
 }
+/* Valeur de poste facultative non réglée (#231) : sous les paramètres, aussi discrète que « Aucun paramètre ». */
+.launchform__station {
+  margin-top: var(--space-2);
+}
 
 /* Modèle (#81) : le contrôle segmenté de l'historique, la mention « défaut » en plus discret ; passe à la ligne au besoin. */
 .launchform__model {

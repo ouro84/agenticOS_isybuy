@@ -22,7 +22,7 @@ export const MAX_STATION_VALUES = 32;
 export const MAX_STATION_PROVIDERS = 32;
 export const MAX_STATION_VALUE_LENGTH = 1024;
 const MAX_DESCRIPTION_LENGTH = 200;
-const DECLARATION_KEYS = new Set(['type', 'description', 'defaut']);
+const DECLARATION_KEYS = new Set(['type', 'description', 'defaut', 'facultative']);
 
 /** Table `poste` de `config.yaml` : fournisseur, puis nom de valeur, vers un texte. */
 export type StationConfig = Record<string, Record<string, string>>;
@@ -46,9 +46,15 @@ export interface StationDeclaration {
   description?: string;
   /** Défaut tel qu'écrit (`%LOCALAPPDATA%\…`), développé à la résolution. */
   defaut?: string;
+  /**
+   * Valeur facultative (#231, D475) : non réglée, ou défaut introuvable, l'entrée d'`add_dirs` ou la règle d'`allowedTools`
+   * qui la cite tombe sans erreur (D476) ; citée dans un autre champ, l'action est refusée sur tout poste (D477).
+   */
+  facultative?: true;
 }
 
-type Resolved = { ok: true; path: string } | { ok: false; problem: string };
+/** `omitted` : facultative non réglée (D476), qui fait tomber l'entrée plutôt que refuser l'action. */
+type Resolved = { ok: true; path: string } | { ok: false; problem: string; omitted?: true };
 
 /** Portée d'un manifeste chargé hors include : ses déclarations, son dossier, les valeurs réglées de son fournisseur. */
 export interface StationScope {
@@ -168,10 +174,21 @@ export function readStationDeclarations(
         continue;
       }
     }
+    // facultative (#231, D475) : un booléen ; `false` vaut l'absence du champ.
+    const facultativeNode: unknown = (body as YAMLMap).get('facultative', true);
+    let facultative = false;
+    if (facultativeNode !== undefined && !(isScalar(facultativeNode) && facultativeNode.value === null)) {
+      if (!isScalar(facultativeNode) || typeof facultativeNode.value !== 'boolean') {
+        fail(facultativeNode, `${name} : facultative attend true ou false`);
+        continue;
+      }
+      facultative = facultativeNode.value;
+    }
     declared.set(name, {
       name, type: type.text as StationValueType,
       ...(description.text !== undefined && { description: description.text }),
       ...(defaut.text !== undefined && { defaut: defaut.text }),
+      ...(facultative && { facultative: true as const }),
     });
   }
   return { declared, broken: false };
@@ -223,7 +240,10 @@ function resolveUncached(scope: StationScope, name: string): Resolved {
   // Propriété propre seulement : un nom comme `constructor` ou `toString` ne lit jamais Object.prototype.
   const configured = scope.configured !== undefined && Object.hasOwn(scope.configured, name) ? scope.configured[name] : undefined;
   const raw = configured ?? (declaration.defaut === undefined ? undefined : expandDefault(declaration.defaut, scope.env));
-  if (raw === undefined) return { ok: false, problem: `{{poste.${name}}} : valeur non réglée ; écrire ${key} (chemin d'${kind}) dans config.yaml` };
+  if (raw === undefined) {
+    if (declaration.facultative) return { ok: false, omitted: true, problem: `{{poste.${name}}} : valeur facultative non réglée` };
+    return { ok: false, problem: `{{poste.${name}}} : valeur non réglée ; écrire ${key} (chemin d'${kind}) dans config.yaml` };
+  }
   const origin = configured !== undefined ? `${key} de config.yaml` : `défaut du manifeste pour ${key}`;
   const fix = configured !== undefined ? `corriger ${key} dans config.yaml` : `régler ${key} dans config.yaml`;
   const problem = stationPathProblem(raw, scope.env.platform);
@@ -231,6 +251,11 @@ function resolveUncached(scope: StationScope, name: string): Resolved {
   const resolved = api.resolve(raw);
   const signature = scope.sign(resolved);
   const actual = signature.state === 'absent' ? 'absent' : scope.kind(resolved);
+  // Facultative dont le défaut est introuvable (D478) : l'outil n'est pas installé, elle vaut « non réglée ». Le chemin
+  // reste signé : l'installer à cet endroit relit le registre. Une valeur réglée introuvable reste une erreur.
+  if (actual === 'absent' && configured === undefined && declaration.facultative) {
+    return { ok: false, omitted: true, problem: `{{poste.${name}}} : valeur facultative non réglée, défaut introuvable : ${resolved}` };
+  }
   if (actual !== declaration.type) {
     const why = actual === 'absent' ? 'introuvable' : signature.state === 'error' && signature.code !== 'EISDIR' ? `illisible (${signature.code})` : `n'est pas ${kind}`;
     return { ok: false, problem: `{{poste.${name}}} : ${origin} ${why} : ${resolved} ; ${fix}` };
@@ -249,21 +274,48 @@ export function toSlashPath(value: string, platform: NodeJS.Platform): string {
   return platform === 'win32' ? value.replace(/\\/g, '/') : value;
 }
 
-type Substituted = { ok: true; text: string } | { ok: false; problems: string[] };
+/**
+ * `text: null` : l'entrée tombe (#231, D476), une facultative citée n'est pas réglée ; `omitted` nomme ces valeurs. Un
+ * problème d'une autre référence l'emporte : l'action est refusée.
+ */
+type Substituted = { ok: true; text: string } | { ok: true; text: null; omitted: string[] } | { ok: false; problems: string[] };
+
+/** Champs où une entrée peut tomber (D476) ; partout ailleurs, citer une facultative refuse l'action (D477). */
+const DROPPABLE_FIELDS = ['add_dirs', 'allowedTools'] as const;
+
+/** Valeur facultative citée dans un champ où son entrée ne peut pas tomber (D477), qu'elle soit réglée ou non. */
+function facultativeProblem(scope: StationScope, name: string): string | null {
+  if (!scope.declared.get(name)?.facultative) return null;
+  return `{{poste.${name}}} : valeur facultative, permise seulement dans ${DROPPABLE_FIELDS.join(' et ')}, où son entrée tombe si elle n'est pas réglée`;
+}
+
+/** Résultat d'une entrée : problèmes d'abord, puis l'entrée qui tombe, puis le texte substitué. */
+function settle(text: string, problems: string[], omitted: string[]): Substituted {
+  if (problems.length > 0) return { ok: false, problems: [...new Set(problems)] };
+  if (omitted.length > 0) return { ok: true, text: null, omitted: [...new Set(omitted)] };
+  return { ok: true, text };
+}
 
 /** Substitution libre dans un texte (règle d'outil ou argument) ; la forme rendue dépend du champ (D440). */
-function substituteInline(text: string, scope: StationScope, render: (value: string) => string): Substituted {
+function substituteInline(text: string, scope: StationScope, render: (value: string) => string, droppable: boolean): Substituted {
   const problems: string[] = [];
+  const omitted: string[] = [];
   const out = text.replace(REFERENCE, (_match, name: string) => {
+    const forbidden = droppable ? null : facultativeProblem(scope, name);
+    if (forbidden !== null) {
+      problems.push(forbidden);
+      return '';
+    }
     const value = resolveStationValue(scope, name);
     if (!value.ok) {
-      problems.push(value.problem);
+      if (value.omitted && droppable) omitted.push(name);
+      else problems.push(value.problem);
       return '';
     }
     return render(value.path);
   });
   if (problems.length === 0 && hasStationReference(out)) problems.push('{{poste.…}} mal formé');
-  return problems.length > 0 ? { ok: false, problems: [...new Set(problems)] } : { ok: true, text: out };
+  return settle(out, problems, omitted);
 }
 
 export function substituteRule(rule: string, scope: StationScope): Substituted {
@@ -274,15 +326,19 @@ export function substituteRule(rule: string, scope: StationScope): Substituted {
   }
   const platform = scope.env.platform;
   const render = PATH_RULE.test(rule) ? (value: string) => toRulePath(value, platform) : (value: string) => toSlashPath(value, platform);
-  return substituteInline(rule, scope, render);
+  // Une règle d'allowedTools ne fait qu'accorder : la retirer ne peut que restreindre le run (ADR-0006).
+  return substituteInline(rule, scope, render, true);
 }
 
 export function substituteArg(arg: string, scope: StationScope): Substituted {
-  return substituteInline(arg, scope, (value) => toSlashPath(value, scope.env.platform));
+  return substituteInline(arg, scope, (value) => toSlashPath(value, scope.env.platform), false);
 }
 
-/** Champ de chemin : `{{poste.nom}}` en tête, suivi au plus d'un suffixe relatif ; rend le chemin résolu. */
-export function substitutePath(entry: string, scope: StationScope): Substituted {
+/**
+ * Champ de chemin : `{{poste.nom}}` en tête, suivi au plus d'un suffixe relatif ; rend le chemin résolu. `droppable` :
+ * entrée d'`add_dirs`, qui tombe si la facultative citée n'est pas réglée (D476).
+ */
+export function substitutePath(entry: string, scope: StationScope, droppable = false): Substituted {
   const match = /^\{\{\s*poste\.([^{}\s]*)\s*\}\}(.*)$/s.exec(entry.trim());
   if (match === null) return { ok: false, problems: ['{{poste.…}} doit ouvrir le chemin, suivi au plus d\'un chemin relatif'] };
   const suffix = match[2];
@@ -292,8 +348,10 @@ export function substitutePath(entry: string, scope: StationScope): Substituted 
     const problem = relativeProblem(rest);
     if (problem !== null) return { ok: false, problems: [`« ${entry.slice(0, 80)} » : suffixe refusé (${problem})`] };
   }
+  const forbidden = droppable ? null : facultativeProblem(scope, match[1]);
+  if (forbidden !== null) return { ok: false, problems: [forbidden] };
   const value = resolveStationValue(scope, match[1]);
-  if (!value.ok) return { ok: false, problems: [value.problem] };
+  if (!value.ok) return value.omitted && droppable ? { ok: true, text: null, omitted: [match[1]] } : { ok: false, problems: [value.problem] };
   const api = scope.env.platform === 'win32' ? path.win32 : path.posix;
   return { ok: true, text: rest === '' ? value.path : api.join(value.path, ...rest.split(/[\\/]/)) };
 }
@@ -324,26 +382,58 @@ function scanForbidden(node: unknown, field: string, issues: StationIssue[]): vo
   }
 }
 
-/** Remplace un scalaire texte qui porte une référence ; signale chaque problème. */
-function apply(node: unknown, field: string, issues: StationIssue[], substitute: (text: string) => Substituted): void {
-  if (!isScalar(node) || typeof node.value !== 'string' || !hasStationReference(node.value)) return;
-  const result = substitute(node.value);
-  if (result.ok) node.value = result.text;
-  else for (const message of result.problems) issues.push({ field, node, message });
+/** Entrée retirée d'une action (#231, D476) : champ, texte tel qu'écrit, facultatives non réglées qu'elle cite. */
+export interface StationOmission {
+  field: (typeof DROPPABLE_FIELDS)[number];
+  entry: string;
+  names: string[];
 }
 
-function applySeqOrScalar(node: unknown, field: string, issues: StationIssue[], substitute: (text: string) => Substituted): void {
-  if (isSeq(node)) for (const item of node.items) apply(item, field, issues, substitute);
-  else apply(node, field, issues, substitute);
+/**
+ * Remplace un scalaire texte qui porte une référence ; signale chaque problème. Rend les facultatives non réglées si
+ * l'entrée tombe (seul l'appelant d'une liste peut la retirer), null sinon.
+ */
+function apply(node: unknown, field: string, issues: StationIssue[], substitute: (text: string) => Substituted): { omitted: string[] } | null {
+  if (!isScalar(node) || typeof node.value !== 'string' || !hasStationReference(node.value)) return null;
+  const result = substitute(node.value);
+  if (!result.ok) {
+    for (const message of result.problems) issues.push({ field, node, message });
+    return null;
+  }
+  if (result.text === null) return { omitted: result.omitted };
+  node.value = result.text;
+  return null;
+}
+
+function applySeqOrScalar(
+  node: unknown, field: string, issues: StationIssue[], substitute: (text: string) => Substituted, omissions?: StationOmission[],
+): void {
+  if (isSeq(node)) {
+    // Entrées qui tombent (D476) : retirées de la liste, rien n'est mis à leur place.
+    const kept: unknown[] = [];
+    for (const item of node.items) {
+      const entry = isScalar(item) ? String(item.value) : '';
+      const dropped = apply(item, field, issues, substitute);
+      if (dropped === null) kept.push(item);
+      else if (omissions !== undefined) omissions.push({ field: field as StationOmission['field'], entry, names: dropped.omitted });
+      // Sans liste d'omissions, rien ne peut tomber : jamais d'entrée gardée avec son texte brut.
+      else issues.push({ field, node: item, message: `${field} : valeur facultative non réglée, entrée non retirable` });
+    }
+    if (kept.length !== node.items.length) node.items = kept;
+  } else if (apply(node, field, issues, substitute) !== null) {
+    // Champ écrit en texte seul : rien à retirer sans changer sa forme ; il sera refusé comme liste attendue.
+    issues.push({ field, node, message: `${field} : une entrée qui cite une valeur facultative s'écrit dans une liste` });
+  }
 }
 
 /**
  * Substitue en place les références des champs permis d'une action (nœuds YAML d'un document lu pour ce chargement) et
- * refuse celles des autres champs. Rend les problèmes ; un seul suffit à refuser l'action (D443). Une action sans
- * référence n'est pas touchée (D445).
+ * refuse celles des autres champs. Rend les problèmes, dont un seul suffit à refuser l'action (D443), et les entrées
+ * retirées parce qu'une facultative n'est pas réglée (#231, D476). Une action sans référence n'est pas touchée (D445).
  */
-export function applyStationValues(map: YAMLMap, scope: StationScope): StationIssue[] {
+export function applyStationValues(map: YAMLMap, scope: StationScope): { issues: StationIssue[]; omissions: StationOmission[] } {
   const issues: StationIssue[] = [];
+  const omissions: StationOmission[] = [];
   // `command` et `args` d'une action script, `prepare` d'une action claude : ailleurs, ces clés sont étrangères au
   // runner et une référence y est refusée comme dans tout autre champ.
   const runnerNode: unknown = map.get('runner', true);
@@ -352,9 +442,10 @@ export function applyStationValues(map: YAMLMap, scope: StationScope): StationIs
     const key = isScalar(pair.key) ? String(pair.key.value) : '';
     const value: unknown = pair.value;
     const scriptOnly = SCRIPT_FIELDS.has(key) && runner !== 'script';
-    if (INLINE_RULE_FIELDS.has(key)) applySeqOrScalar(value, key, issues, (text) => substituteRule(text, scope));
+    if (INLINE_RULE_FIELDS.has(key)) applySeqOrScalar(value, key, issues, (text) => substituteRule(text, scope), omissions);
     else if (scriptOnly) scanForbidden(value, key, issues);
     else if (INLINE_ARG_FIELDS.has(key)) applySeqOrScalar(value, key, issues, (text) => substituteArg(text, scope));
+    else if (key === 'add_dirs') applySeqOrScalar(value, key, issues, (text) => substitutePath(text, scope, true), omissions);
     else if (PATH_FIELDS.has(key)) applySeqOrScalar(value, key, issues, (text) => substitutePath(text, scope));
     else if (key === 'prepare' && isMap(value) && runner === 'claude') {
       for (const sub of value.items as Pair[]) {
@@ -365,7 +456,7 @@ export function applyStationValues(map: YAMLMap, scope: StationScope): StationIs
       }
     } else scanForbidden(value, key, issues);
   }
-  return issues;
+  return { issues, omissions };
 }
 
 /** Forme de la clé `poste` de `config.yaml` (D439) : seule la forme ; le type et l'existence attendent le registre. */

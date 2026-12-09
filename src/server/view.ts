@@ -750,6 +750,18 @@ export interface ActionSummary {
   providesProposal?: true;
   /** Action cloud-trigger seulement : dernier run des actions qui déclarent `stateOf` vers elle ; null sinon. */
   stateRun: StateRun | null;
+  /**
+   * Valeurs de poste facultatives non réglées (#231, D479) : nom, description du manifeste, nombre de dossiers et de
+   * règles retirés (jamais leur texte, qui peut porter un chemin). Présent seulement si quelque chose est tombé.
+   */
+  stationOmitted?: StationOmittedSummary[];
+}
+
+export interface StationOmittedSummary {
+  name: string;
+  description: string | null;
+  addDirs: number;
+  allowedTools: number;
 }
 
 const stateRef = (entry: IndexedRun): StateRunRef => ({
@@ -845,6 +857,11 @@ export function actionSummary(
     ...(action.runner === 'claude' && action.provides === 'todo' && { providesTodo: true as const }),
     ...(action.runner === 'claude' && action.provides === 'proposition-notion' && { providesProposal: true as const }),
     stateRun,
+    ...(action.stationOmitted !== undefined && action.stationOmitted.length > 0 && {
+      stationOmitted: action.stationOmitted.map((entry) => ({
+        name: entry.name, description: entry.description ?? null, addDirs: entry.addDirs.length, allowedTools: entry.allowedTools.length,
+      })),
+    }),
   };
 }
 

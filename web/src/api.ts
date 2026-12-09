@@ -296,6 +296,11 @@ export interface ActionSummary {
   planning?: PlanningView | null;
   /** Routine cloud (ADR-0056) : présente pour une action `cloud: true` quand le déport est actif ; absente sinon. */
   cloud?: ActionCloudView;
+  /**
+   * Valeurs de poste facultatives non réglées (#231) : ce qu'elles ont retiré de l'action, en nombres. Absent si rien
+   * n'est tombé, et d'un ancien serveur.
+   */
+  stationOmitted?: { name: string; description: string | null; addDirs: number; allowedTools: number }[];
 }
 
 /** Action planifiée (R24, ADR-0018) : prochain passage du Planificateur et dernier run connu de l'index. */
