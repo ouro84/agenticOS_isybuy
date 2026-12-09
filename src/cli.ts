@@ -7,7 +7,8 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { keyProblem, sourceProblem } from './autonomy/triggers.ts';
 import { AGENTICOS_ROOT, configConsoleLines, currentConfig } from './config.ts';
-import { loadRegistry } from './registry/load.ts';
+import { parseProviderArgs, runProviderDecision } from './federation/command.ts';
+import { loadPosteRegistry } from './federation/poste.ts';
 import { questionsParamOf, SUBJECT_ID_PATTERN } from './registry/schema.ts';
 import type { RegistryIssue } from './registry/schema.ts';
 import { exportMarks, parseMarkFilter } from './runs/export.ts';
@@ -132,6 +133,12 @@ Commandes :
               proposable_tools de l'action ; un fichier illisible n'est jamais écrasé.
               --registry <fichier> autre registre. Codes : 0 écrit ou déjà dans cet état, 2 refus
               « Autonomie impossible : <raison> » ou erreur d'usage, 1 verrou non obtenu ou écriture impossible
+  fournisseur accepter|refuser --dossier <chemin absolu> [--registry <fichier>]
+              Accord d'un fournisseur découvert (#11) : seul écrivain de <stateDir>/fournisseurs.json, sous
+              le verrou de la file. Le dossier doit être un fournisseur découvert (hors liste explicite,
+              non écarté) ; un fichier illisible n'est jamais écrasé. Codes : 0 écrit ou déjà dans cet
+              état, 2 refus « Fournisseur impossible : <raison> » ou erreur d'usage, 1 verrou non obtenu
+              ou écriture impossible
   schedule set <action> --modele quotidien|jours-ouvres|hebdomadaire|toutes-les-n-heures [--heure HH:MM]
            [--jours lun,mer | tous|ouvres] [--semaines 1-4] [--heures 1-23 --debut HH:MM --fin HH:MM] [--param nom=valeur]...
   schedule enable|disable|delete|reprendre <action>
@@ -236,7 +243,7 @@ function commandActions(args: string[]): number {
       registry: { type: 'string' },
     },
   });
-  const registry = loadRegistry(values.registry ? path.resolve(values.registry) : defaultRegistry());
+  const registry = loadPosteRegistry(values.registry ? path.resolve(values.registry) : defaultRegistry());
 
   if (values.json) {
     process.stdout.write(JSON.stringify(registry, null, 2) + '\n');
@@ -400,7 +407,7 @@ async function commandRun(args: string[], argv: string[]): Promise<number> {
       return 2;
     }
   }
-  const registry = loadRegistry(registryFile ? path.resolve(registryFile) : defaultRegistry());
+  const registry = loadPosteRegistry(registryFile ? path.resolve(registryFile) : defaultRegistry());
   const action = registry.actions.find((candidate) => candidate.id === actionId);
   if (!action) {
     console.error(`${questionsFrom !== undefined ? SEND_PREFIX : ''}Action inconnue ou invalide : ${actionId}`);
@@ -604,9 +611,9 @@ async function commandSujetMarquer(args: string[]): Promise<number> {
   if (!SUBJECT_ID_PATTERN.test(stepId)) throw new UsageError(`id d'étape invalide : ${JSON.stringify(stepId.slice(0, 80))}`);
   if (!values.annuler && state !== 'fait' && state !== 'sans-objet') throw new UsageError(`état attendu : fait ou sans-objet (reçu ${JSON.stringify(String(state).slice(0, 40))})`);
   // Le registre n'est chargé qu'au contrôle 4 : un sujet introuvable ou clos est refusé avant.
-  let registry: ReturnType<typeof loadRegistry> | undefined;
+  let registry: ReturnType<typeof loadPosteRegistry> | undefined;
   const journeyHas = (journeyId: string, step: string): boolean => {
-    registry ??= loadRegistry(values.registry ? path.resolve(values.registry) : defaultRegistry());
+    registry ??= loadPosteRegistry(values.registry ? path.resolve(values.registry) : defaultRegistry());
     if (registry.rootBroken || (registry.journeys ?? []).length === 0) throw new BrokenRegistryError();
     return (registry.journeys ?? []).some((journey) => journey.id === journeyId && journey.steps.some((candidate) => candidate.id === step));
   };
@@ -637,7 +644,7 @@ function commandSujetNew(args: string[]): number {
   if (positionals.length > 0) throw new UsageError(`argument en trop : ${positionals[0]}`);
   if (values.titre === undefined) throw new UsageError('--titre manquant : agenticos sujet new --titre <texte> --parcours <id>');
   if (values.parcours === undefined) throw new UsageError('--parcours manquant : agenticos sujet new --titre <texte> --parcours <id>');
-  const registry = loadRegistry(values.registry ? path.resolve(values.registry) : defaultRegistry());
+  const registry = loadPosteRegistry(values.registry ? path.resolve(values.registry) : defaultRegistry());
   const known = (registry.journeys ?? []).map((journey) => journey.id);
   if (!SUBJECT_ID_PATTERN.test(values.parcours) || !known.includes(values.parcours)) {
     console.error(`parcours inconnu : ${JSON.stringify(values.parcours.slice(0, 80))} (${known.length > 0 ? `connus : ${known.join(', ')}` : 'aucun parcours déclaré'})`);
@@ -772,7 +779,7 @@ async function commandContinue(args: string[], argv: string[]): Promise<number> 
     ...(values['prompt-file'] !== undefined && { promptFile: values['prompt-file'] }),
     readPrompt: (limit) => readPromptBytes(values['prompt-file'], limit),
   }, {
-    loadActions: () => loadRegistry(values.registry ? path.resolve(values.registry) : defaultRegistry()).actions,
+    loadActions: () => loadPosteRegistry(values.registry ? path.resolve(values.registry) : defaultRegistry()).actions,
     warn: (line) => console.error(line),
   });
   if (!outcome.ok) {
@@ -799,7 +806,7 @@ async function commandAutonomie(args: string[]): Promise<number> {
   });
   const change = parseAutonomyArgs({ positionals, niveau: values.niveau, accorder: values.accorder, retirer: values.retirer, pause: values.pause });
   if ('error' in change) throw new UsageError(change.error);
-  const registry = loadRegistry(values.registry ? path.resolve(values.registry) : defaultRegistry());
+  const registry = loadPosteRegistry(values.registry ? path.resolve(values.registry) : defaultRegistry());
   try {
     return await withQueueLock(() => runAutonomyChange(change, registry.actions));
   } catch (error) {
@@ -807,6 +814,20 @@ async function commandAutonomie(args: string[]): Promise<number> {
     console.error(`${AUTONOMY_PREFIX}file d'attente occupée : verrou non obtenu`);
     return 1;
   }
+}
+
+/**
+ * `agenticos fournisseur` (#11) : seul écrivain de `fournisseurs.json`, sous le verrou de la file. Codes : 0 écrit ou déjà
+ * dans cet état, 2 refus « Fournisseur impossible : » ou erreur d'usage, 1 verrou non obtenu ou écriture impossible.
+ */
+async function commandFournisseur(args: string[]): Promise<number> {
+  const { values, positionals } = parseArgs({
+    args, allowPositionals: true, strict: true,
+    options: { dossier: { type: 'string' }, registry: { type: 'string' } },
+  });
+  const parsed = parseProviderArgs({ positionals, dossier: values.dossier });
+  if ('error' in parsed) throw new UsageError(parsed.error);
+  return await runProviderDecision(parsed.dir, parsed.decision, { registryFile: values.registry ? path.resolve(values.registry) : defaultRegistry() });
 }
 
 /**
@@ -823,7 +844,7 @@ async function commandSchedule(args: string[]): Promise<number> {
   });
   const parsed = parseScheduleArgs({ positionals, ...values });
   if ('error' in parsed) throw new UsageError(parsed.error);
-  const registry = loadRegistry(values.registry ? path.resolve(values.registry) : defaultRegistry());
+  const registry = loadPosteRegistry(values.registry ? path.resolve(values.registry) : defaultRegistry());
   const config = currentConfig().values;
   const folders = foldersFromEnv();
   let lock;
@@ -970,7 +991,7 @@ function commandCloud(args: string[]): number {
   const [sub, actionId, ...extra] = positionals;
   if (extra.length > 0) throw new UsageError(`argument en trop : ${extra[0]}`);
   if (actionId !== undefined && !/^[a-z0-9-]+$/.test(actionId)) throw new UsageError(`action « ${actionId.slice(0, 40)} » invalide`);
-  const registry = loadRegistry(values.registry ? path.resolve(values.registry) : defaultRegistry());
+  const registry = loadPosteRegistry(values.registry ? path.resolve(values.registry) : defaultRegistry());
   if (sub === 'paquet') {
     if (values.horaire !== undefined) throw new UsageError('--horaire va avec cloud preparer');
     if (currentConfig().values.cloudDropPage === null) {
@@ -1033,6 +1054,8 @@ async function main(argv: string[]): Promise<number> {
         return await commandSujet(rest);
       case 'autonomie':
         return await commandAutonomie(rest);
+      case 'fournisseur':
+        return await commandFournisseur(rest);
       case 'schedule':
         return await commandSchedule(rest);
       case 'show':

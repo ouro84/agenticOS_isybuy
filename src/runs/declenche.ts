@@ -8,7 +8,7 @@
 
 import path from 'node:path';
 import { currentConfig } from '../config.ts';
-import { loadRegistry } from '../registry/load.ts';
+import { loadPosteRegistry } from '../federation/poste.ts';
 import {
   CLI_FLAG_NAMES, ID_PATTERN, MAX_TRIGGER_RULES, PARAM_NAME_PATTERN, TRIGGER_EVENT_PATTERN, TRIGGER_SOURCE_PATTERN, triggerTemplateProblem,
 } from '../registry/schema.ts';
@@ -89,7 +89,7 @@ export function sameTriggerTable(a: readonly TriggerRule[], b: readonly TriggerR
  */
 export function registryTriggerTable(sourceId: string, registryFile: string = currentConfig().values.registry): TriggerRule[] | null {
   try {
-    const action = loadRegistry(registryFile).actions.find((candidate) => candidate.id === sourceId && candidate.runner === 'claude');
+    const action = loadPosteRegistry(registryFile).actions.find((candidate) => candidate.id === sourceId && candidate.runner === 'claude');
     return action !== undefined && action.runner === 'claude' ? action.declenche ?? null : null;
   } catch {
     return null;

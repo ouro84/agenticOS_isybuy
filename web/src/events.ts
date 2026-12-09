@@ -26,10 +26,21 @@ export type BusEvent =
   | { type: 'persona' }
   /** `autonomie.json` a changé (réglage du dashboard ou `agenticos autonomie` en CLI) : la pastille et le bandeau se relisent. */
   | { type: 'autonomy' }
+  /** `fournisseurs.json` a changé (accord du dashboard ou `agenticos fournisseur` en CLI) : l'écran Actions se relit (#11). */
+  | { type: 'providers' }
   /** Repli hors connexion : l'abonné relit sa requête courante. */
   | { type: 'tick' };
 
 export type Listener = (event: BusEvent) => void;
+
+/** Événements qui font relire une liste (runs, sujets, santé…) : partagés par les lectures en direct. */
+export const listChanged = (event: BusEvent): boolean =>
+  event.type === 'hello' ||
+  event.type === 'tick' ||
+  event.type === 'run' ||
+  event.type === 'removed' ||
+  event.type === 'end' ||
+  event.type === 'rescan';
 export type LinkState = 'idle' | 'connecting' | 'open' | 'offline' | 'paused';
 
 const MAX_WATCHED = 8;
@@ -167,6 +178,9 @@ function open(): void {
   });
   es.addEventListener('autonomy', () => {
     if (source === es) emit({ type: 'autonomy' });
+  });
+  es.addEventListener('providers', () => {
+    if (source === es) emit({ type: 'providers' });
   });
   es.onerror = () => {
     if (source !== es) return;

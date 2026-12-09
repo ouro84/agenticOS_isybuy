@@ -63,6 +63,7 @@ Le guide est découpé en un fichier par chapitre, et les plus longs en un fichi
   - [Déclarer un parcours](guide/14-declarer-une-action/02-declarer-un-parcours.md)
   - [Recevoir les questions d'un autre run](guide/14-declarer-une-action/03-recevoir-les-questions-d-un-autre-run.md)
   - [Déclarer une sonde](guide/14-declarer-une-action/04-declarer-une-sonde.md)
+  - [Déclarer un fournisseur](guide/14-declarer-une-action/05-declarer-un-fournisseur.md)
 - [Ce qu'un run a le droit de faire](guide/15-ce-qu-un-run-a-le-droit-de-faire.md)
 - [Où sont les fichiers](guide/16-ou-sont-les-fichiers.md)
 - [Configuration par utilisateur](guide/17-configuration-par-utilisateur.md)

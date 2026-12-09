@@ -1,0 +1,21 @@
+# Fixture neutre : un fournisseur à action cloud-trigger et sa lecture d'état (ADR-0001, ADR-0062).
+# Identifiants et URL factices : le vrai manifeste vit dans le dossier personnel du poste.
+provider: fournisseur-cloud
+
+actions:
+  - id: brief-matinal
+    label: Action cloud factice
+    runner: cloud-trigger
+    trigger_id: trig_00000000000000000000000000
+    url: https://claude.ai/artifact/00000000000000000000000000
+    schedule: "lun, mer, ven 6h52 (cloud, heure de Paris)"
+
+  - id: brief-etat
+    label: État de l'action cloud factice
+    runner: claude
+    model: haiku
+    mcp: claudeai
+    allowedTools: [ArtifactData]
+    timeout: 2m
+    prompt_file: consignes/brief-etat.md
+    state_of: brief-matinal

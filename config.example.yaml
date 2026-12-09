@@ -31,6 +31,17 @@
 # Un .exe seulement, jamais claude.cmd ni .bat. Défaut : aucun. Variable prioritaire : AGENTICOS_CLAUDE.
 # claudePath: 'C:\Users\moi\.local\bin\claude.exe'
 
+# Manifestes de fournisseurs (.yaml) ajoutés au registre : liste de chemins absolus, 32 au plus. Défaut : liste vide.
+# Aucune variable d'environnement. Citer un manifeste ici vaut accord (D387) : il se charge sans passer par l'encart
+# « Fournisseurs à accepter ».
+# providers: ['C:\Projets\AgentPO\.agenticos\actions.yaml']
+
+# Dossiers parcourus pour trouver <dossier>\*\.agenticos\actions.yaml : liste de chemins absolus, 32 au plus, hors
+# racine de volume. Défaut : le dossier qui contient la racine du code, sauf si c'est une racine de volume (code
+# dans C:\AgenticOS : aucun). Aucune variable d'environnement.
+# Un manifeste trouvé n'est pris en compte qu'une fois accordé.
+# providerRoots: ['C:\Projets']
+
 # Dossiers du Planificateur de tâches Windows lus pour l'écran Actions (forme \Nom\, 8 au plus ; [] : aucun).
 # Défaut : ['\AgenticOS\']. Variable prioritaire : AGENTICOS_TASK_FOLDERS (séparés par ;).
 # taskFolders: ['\AgenticOS\']

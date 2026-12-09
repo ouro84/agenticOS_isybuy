@@ -1,0 +1,35 @@
+// Registre du poste (#11, D398) : le serveur, `agenticos run`, le worker, les déclencheurs et le rapatriement lisent le
+// même ensemble de fournisseurs. La fédération ne vaut que pour le registre de la configuration : un `--registry` de
+// fixture reste un registre isolé.
+
+import { currentConfig } from '../config.ts';
+import { loadRegistry } from '../registry/load.ts';
+import type { LoadOptions } from '../registry/load.ts';
+import type { Registry } from '../registry/schema.ts';
+import { consentPath, readConsent } from './consent-file.ts';
+import type { ConsentRead } from './consent-file.ts';
+import { pathIdentity } from './discover.ts';
+import type { FederationInput } from './federate.ts';
+
+/**
+ * Fédération du poste : liste explicite et racines de la configuration, accords de `state/fournisseurs.json`. Les accords
+ * sont lus au premier accès, une fois : `loadFederation` y accède après avoir signé le fichier (stat avant lecture).
+ */
+export function posteFederation(): FederationInput {
+  const { values } = currentConfig();
+  const consentFile = consentPath();
+  let consent: ConsentRead | undefined;
+  return {
+    explicit: values.providers, roots: values.providerRoots, consentFile,
+    get consent(): ConsentRead {
+      consent ??= readConsent(consentFile);
+      return consent;
+    },
+  };
+}
+
+/** Charge un registre ; fédéré seulement s'il s'agit du registre de la configuration. */
+export function loadPosteRegistry(rootFile: string, options: LoadOptions = {}): Registry {
+  if (pathIdentity(rootFile) !== pathIdentity(currentConfig().values.registry)) return loadRegistry(rootFile, options);
+  return loadRegistry(rootFile, { ...options, federation: options.federation ?? posteFederation() });
+}

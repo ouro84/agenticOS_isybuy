@@ -63,6 +63,7 @@ import { buildAutonomyView } from './autonomy.ts';
 import { buildToneView, toneViewBefore } from '../izy/tone.ts';
 import type { AutonomyRunInput } from './autonomy.ts';
 import { readAutonomy } from '../autonomy/file.ts';
+import { readConsent } from '../federation/consent-file.ts';
 import { isProposableToolName } from '../runs/proposals.ts';
 import { readRunAuto } from '../runs/store.ts';
 import { autoReadReason } from '../runs/autoread.ts';
@@ -73,7 +74,7 @@ import type { LivePersona } from './persona.ts';
 import { parseCreateBody, PROPOSAL_ROLE, proposalActionOf, SubjectService } from './subject-service.ts';
 import { attachmentOf, lookupSubject } from './subjects.ts';
 import type { SubjectIndex, SubjectSnapshot } from './subjects.ts';
-import { planningView, plannedView, taskFor } from './schedule.ts';
+import { planningView, plannedView, taskFor, unknownActionTasks } from './schedule.ts';
 import type { PlanningContext, ScheduleReader } from './schedule.ts';
 import { DEFAULT_SCHEDULE_FOLDER, scheduleFolderProblem } from '../config.ts';
 import { checkParamValues, planifiability } from '../schedule/command.ts';
@@ -449,7 +450,7 @@ const isApi = (requestPath: string) => requestPath === '/api' || requestPath.sta
 
 /** Ce qu'une requête voit du registre courant. */
 export type RegistryView = Pick<LiveSnapshot, 'version' | 'errors' | 'errorsTruncated' | 'undeclared' | 'driftIncomplete'> & {
-  registry: Pick<Registry, 'actions' | 'journeys'>;
+  registry: Pick<Registry, 'actions' | 'journeys' | 'providers'>;
   root?: string;
 };
 
@@ -599,6 +600,12 @@ export function createApp(options: AppOptions): Hono {
     // Entrée mal formée : l'action retombe à « après 5 » et la commande refuse d'écrire tant qu'elle reste.
     return read.warnings.map((warning, n) => ({ id: `autonomie:${n}`, message: `${warning}. Corriger le fichier.`, at, level: 'warning' as const }));
   };
+  /** `fournisseurs.json` illisible (#11) : aucun fournisseur découvert n'est chargé, et la santé le dit. */
+  const providersHealth = (): HealthEntry[] => {
+    const read = readConsent();
+    if (read.state !== 'invalid') return [];
+    return [{ id: 'fournisseurs', message: `fournisseurs.json illisible : aucun fournisseur découvert n’est chargé (${read.error}). Corriger ou retirer le fichier.`, at: new Date().toISOString() }];
+  };
   const readCloud = cloudFileReader();
   const readPack = packInfoReader();
   /** État du rapatriement pour l'Historique (ADR-0056) : `{ cloud }`, ou rien quand le déport est coupé. */
@@ -648,8 +655,10 @@ export function createApp(options: AppOptions): Hono {
       ...runHealth(reading),
       ...(options.persona?.healthErrors() ?? []),
       ...(options.schedule?.healthErrors() ?? []),
+      ...(options.schedule ? unknownActionTasks(options.schedule.current().tasks, view.registry.actions, view.registry.providers ?? [], planningContext()) : []),
       ...(options.config?.healthErrors() ?? []),
       ...autonomyHealth(),
+      ...providersHealth(),
     ];
     return c.json({
       epoch: index.epoch,
@@ -1770,6 +1779,42 @@ export function createApp(options: AppOptions): Hono {
   );
 
   /**
+   * Accord d'un fournisseur découvert (#11) : POST /api/providers, corps { dir, decision }. Le dossier est cherché parmi les
+   * fournisseurs découverts de l'instantané du registre, et c'est la valeur de l'instantané (jamais la chaîne du corps) qui part au
+   * CLI, seul écrivain de `fournisseurs.json` (ADR-0015).
+   */
+  const sameDir = (a: string, b: string) => {
+    const [x, y] = [path.resolve(a), path.resolve(b)];
+    return process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y;
+  };
+  app.post(
+    '/api/providers',
+    requireJson,
+    bodyLimit({ maxSize: MAX_AUTONOMY_BODY, onError: (c) => c.json({ error: 'corps trop long (1 Ko au plus)' }, 413) }),
+    async (c) => {
+      const read = await readJsonBody(c);
+      if (!read.ok) return c.json({ error: read.error }, 400);
+      const value = read.value;
+      if (
+        !isPlainObject(value) || Object.keys(value).length !== 2
+        || typeof value.dir !== 'string' || value.dir === '' || value.dir.length > 1024
+        || (value.decision !== 'accepter' && value.decision !== 'refuser')
+      ) {
+        return c.json({ error: 'le corps doit être { "dir": chaîne, "decision": "accepter" | "refuser" }' }, 400);
+      }
+      if (!options.registryFile) return c.json({ error: 'accord indisponible sur ce serveur' }, 503);
+      const body = { dir: value.dir, decision: value.decision as 'accepter' | 'refuser' };
+      const known = (viewOf(c).registry.providers ?? []).find((provider) => provider.source === 'decouvert' && sameDir(provider.dir, body.dir));
+      if (!known) return c.json({ error: 'fournisseur inconnu' }, 404);
+      if (!options.launch) return c.json({ error: 'accord indisponible sur ce serveur' }, 503);
+      const done = launchedBy(c, await gate.launch(options.launch, { command: 'provider', decision: body.decision, dir: known.dir, registryFile: options.registryFile }, index));
+      if (!done.ok) return done.response;
+      events()?.notifyProviders();
+      return c.json({ providers: readRegistry().registry.providers ?? [] });
+    },
+  );
+
+  /**
    * Planification (#75, ADR-0051) : POST /api/schedule/:actionId, corps { op: 'set', modele, params? } ou { op: 'enable' | 'disable' | 'delete' |
    * 'reprendre' }. Lance `agenticos schedule` par la porte des lancements, seul écrivain du Planificateur ; le modèle (liste fermée) et les
    * paramètres (motif du manifeste et jeu fermé de caractères) sont validés ici, puis revalidés par le CLI. Après un succès, le serveur relit
@@ -1897,6 +1942,8 @@ export function createApp(options: AppOptions): Hono {
       ...publicRegistry(view),
       scheduler: snapshot ? { readAt: snapshot.readAt, pending: snapshot.pending, error: snapshot.error?.message ?? null } : null,
       journeys: journeysView(view.registry.journeys ?? []),
+      // Chemins absolus tels quels : `dir` identifie le fournisseur dans le corps du POST /api/providers (poste local, 127.0.0.1).
+      providers: view.registry.providers ?? [],
     });
   });
 

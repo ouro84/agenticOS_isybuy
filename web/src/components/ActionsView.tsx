@@ -36,6 +36,8 @@ import { QualityIcon } from './QualityIcons.tsx';
 import { SkeletonZone } from './Skeleton.tsx';
 import { ActionsBarSkeleton, ActionsSkeleton, ActionsSubtitleSkeleton } from './skeletons/ListSkeletons.tsx';
 import { RegistryErrors, UndeclaredPrompts } from './RegistryIssues.tsx';
+import { ProvidersPending, ProviderUnload } from './ProvidersPending.tsx';
+import { unloadTarget } from '../providersApi.ts';
 import { RoutineCard } from './RoutineCard.tsx';
 import { TriggerCards } from './TriggerCards.tsx';
 
@@ -238,7 +240,7 @@ interface ScreenProps {
  * vers la Qualité ferme la liste. `/actions` et `/actions/:id` le partagent ; seul le panneau Lancement change.
  */
 export function ActionsScreen({ selectedId, renderOrder }: ScreenProps) {
-  const { data, error, loading } = useActions();
+  const { data, error, loading, reload } = useActions();
   const screenError = useScreenError(error, 'Les actions n’ont pas pu être lues.');
   // Premier chargement : le squelette (#78) couvre le sous-titre, les filtres et le panneau.
   const waiting = isWaiting(loading, data, error, useLinkState());
@@ -317,6 +319,8 @@ export function ActionsScreen({ selectedId, renderOrder }: ScreenProps) {
   }, [launchable, effective.provider]);
 
   const filtered = useMemo(() => items.filter((action) => matchesActionFilters(action, effective)), [items, effective]);
+  // Filtre posé sur un fournisseur découvert accepté : la liste est son groupe d'actions, sa tête porte « Ne plus charger » (D401).
+  const unloadable = useMemo(() => unloadTarget(view?.providers, items, effective.provider), [view, items, effective.provider]);
   const shown = filtered.filter(isLaunchable).length;
   const blocks = useMemo(
     () => actionBlocks({ actions: filtered, journeys, activity, now, filtering }),
@@ -440,6 +444,8 @@ export function ActionsScreen({ selectedId, renderOrder }: ScreenProps) {
 
       {screenError ? <ErrorBanner title={screenError.title} detail={screenError.detail} /> : null}
 
+      {view ? <ProvidersPending providers={view.providers} onChanged={reload} /> : null}
+
       {view ? <RegistryErrors data={view} /> : null}
 
       {skeleton && !view ? <ActionsBarSkeleton /> : null}
@@ -451,6 +457,7 @@ export function ActionsScreen({ selectedId, renderOrder }: ScreenProps) {
       <div className="actions-grid" data-selected={selectedId === null ? undefined : ''}>
         <Panel className="cmdpanel" aria-labelledby={panelTitleId}>
           <ZoneHeader title="Que voulez-vous faire ?" id={panelTitleId} unit="par étape du sujet, puis à la demande" />
+          {unloadable ? <ProviderUnload provider={unloadable} count={unloadable.actions.length} onChanged={reload} /> : null}
           <SkeletonZone waiting={waiting} label="des actions" skeleton={<ActionsSkeleton />}>
           {view && launchable.length === 0 ? (
             <div className="empty">

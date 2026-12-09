@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { currentConfig } from '../config.ts';
-import { loadRegistry } from '../registry/load.ts';
+import { loadPosteRegistry } from '../federation/poste.ts';
 import { ID_PATTERN } from '../registry/schema.ts';
 import { readJsonFile } from '../runs/reader.ts';
 import { extractFencedJson } from '../runs/feed-block.ts';
@@ -247,7 +247,7 @@ export function processRetrieval(
     }
     let cloudActions: Set<string>;
     try {
-      const registry = loadRegistry(options.registryFile ?? currentConfig().values.registry);
+      const registry = loadPosteRegistry(options.registryFile ?? currentConfig().values.registry);
       cloudActions = new Set(registry.actions.filter((action) => action.runner === 'claude' && action.cloud === true).map((action) => action.id));
     } catch (error) {
       const reason = `registre illisible (${(error as Error).message.slice(0, 120)}), rien de rapatrié`;
