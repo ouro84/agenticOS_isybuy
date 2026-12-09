@@ -4,6 +4,9 @@
 # proposition d'un sujet dans Notion (`proposer-sujet-notion`, rôle `fournit: proposition-notion`) vit chez AgentPO
 # depuis le 9 décembre 2026 (#224, D427), parce que sa consigne nomme une base Notion d'iSYBUY (ADR-0001).
 # Les chemins d'un manifeste se résolvent par rapport au fichier qui les déclare.
+# `suggestion: cadence` (#222, ADR-0064) : cadence que la procédure d'installation propose, cochée par défaut, et que
+# `agenticos suggestions` compare au Planificateur ; rien n'est planifié sans `agenticos schedule`. `si: cloud` : sans
+# objet tant qu'aucune action `cloud: true` n'est au registre. Heures reprises du poste d'Arnaud (D455).
 
 # Actions de plomberie de l'OS (#34, D12) : sonde quotidienne des connecteurs claude.ai (lecture seule, Haiku).
 # Le serveur lit son dernier CR (src/server/connectors.ts) et montre chaque connecteur KO dans le bandeau.
@@ -23,6 +26,8 @@ actions:
       - mcp__claude_ai_Microsoft_365__outlook_email_search
     timeout: 5m
     prompt_file: prompts/sante-connecteurs.md
+    suggestion:
+      cadence: { modele: quotidien, heure: "07:30" }
 
   # Rétention des runs (#33, ADR-0028) : agenticos prune par le chemin unique des runs (ADR-0002), un run par jour
   # dont le CR dit les octets gagnés. Seuils dans la configuration (retentionCompressAfterDays, retentionDeleteAfterDays).
@@ -32,6 +37,8 @@ actions:
     runner: script
     command: scripts/Invoke-Prune.ps1
     timeout: 30m
+    suggestion:
+      cadence: { modele: quotidien, heure: "03:00" }
 
   # Paquets cloud (#7, ADR-0056) : agenticos cloud paquet écrit <état>/cloud/<action>.json pour chaque action cloud: true
   # (consigne lue sur la branche principale du fournisseur), que la routine claude.ai télécharge par OneDrive.
@@ -41,6 +48,8 @@ actions:
     runner: script
     command: scripts/Invoke-CloudPack.ps1
     timeout: 10m
+    suggestion:
+      cadence: { modele: quotidien, heure: "16:00", si: cloud }
 
   # Rapatriement des runs cloud (#7, ADR-0056) : relit les dépôts des routines claude.ai « iZy OS · <action> » dans la
   # page de dépôt (cloudDropPage), lance un run par dépôt nouveau (agenticos run <action> --depot) et un run PANNE par
@@ -57,3 +66,6 @@ actions:
       - RemoteTrigger
     timeout: 5m
     prompt_file: prompts/cloud-rapatrier.md
+    suggestion:
+      # Le déclencheur d'ouverture de session (rattrapage d'un poste éteint à 07:45) n'est pas un modèle : à la main.
+      cadence: { modele: jours-ouvres, heure: "07:45", si: cloud }

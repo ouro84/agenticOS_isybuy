@@ -6,7 +6,7 @@ import { hostname } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { keyProblem, sourceProblem } from './autonomy/triggers.ts';
-import { AGENTICOS_ROOT, configConsoleLines, currentConfig } from './config.ts';
+import { AGENTICOS_ROOT, configConsoleLines, currentConfig, scheduleFolderProblem } from './config.ts';
 import { parseProviderArgs, runProviderDecision } from './federation/command.ts';
 import { loadPosteRegistry } from './federation/poste.ts';
 import { questionsParamOf, SUBJECT_ID_PATTERN } from './registry/schema.ts';
@@ -27,7 +27,10 @@ import { AUTONOMY_PREFIX, parseAutonomyArgs, runAutonomyChange } from './autonom
 import { acquireQueueLock, LockTimeoutError, withQueueLock } from './runs/lock.ts';
 import { parseScheduleArgs, runScheduleOp, SCHEDULE_PREFIX } from './schedule/cli.ts';
 import { powerShellWriter } from './schedule/writer.ts';
+import { buildSuggestions, formatSuggestions } from './suggestions/list.ts';
+import { readAutonomy } from './autonomy/file.ts';
 import { foldersFromEnv, readWithPowerShell, parseTasks } from './server/schedule.ts';
+import type { ScheduledTask } from './server/schedule.ts';
 import { ServeError, startServer, untilSignal } from './server/serve.ts';
 import type { StepMarkState } from './subjects/marks.ts';
 import { linkNotion } from './subjects/link-notion.ts';
@@ -148,6 +151,12 @@ Commandes :
               en lecture seule. reprendre recrée une tâche héritée sous <scheduleFolder>, puis désactive
               l'ancienne (sans la supprimer). --registry <fichier> autre registre. Codes : 0 fait, 2 refus
               « Planification impossible : <raison> » ou erreur d'usage, 1 échec technique (verrou, lecture, écriture)
+  suggestions [--json] [--registry <fichier>]
+              Cadences et accords d'autonomie que les manifestes suggèrent (ADR-0064), face aux tâches du
+              Planificateur et à autonomie.json. Lecture seule : rien n'est planifié ni accordé. Chaque case
+              donne la commande à lancer (agenticos schedule … ou agenticos autonomie …) ; [x] cochée par
+              défaut (cadence sans tâche), [ ] décochée (autonomie, tâche réglée autrement, tâche héritée).
+              --json : forme lue par la procédure d'installation (schemaVersion 1). Code 0, 2 erreur d'usage
   sujet new --titre <texte> --parcours <id> [--notion <URL>] [--jira <CLE>]... [--document <[titre|]URL>]... [--id <slug>]
               Crée un sujet : <sujets>/<id>/sujet.yaml (ADR-0029), à compléter à la main.
               --jira se répète ou se sépare par des virgules ; --id déduit du titre sinon ;
@@ -870,6 +879,44 @@ async function commandSchedule(args: string[]): Promise<number> {
   }
 }
 
+/**
+ * `agenticos suggestions` (#222, ADR-0064) : lecture seule du registre, du Planificateur et d'`autonomie.json`. Un
+ * Planificateur ou un `autonomie.json` illisibles donnent des cases d'état inconnu, jamais un échec : code 0.
+ */
+async function commandSuggestions(args: string[]): Promise<number> {
+  const { values, positionals } = parseArgs({
+    args, allowPositionals: true, strict: true,
+    options: { json: { type: 'boolean', default: false }, registry: { type: 'string' } },
+  });
+  if (positionals.length > 0) throw new UsageError(`argument en trop : ${positionals[0]!.slice(0, 40)}`);
+  const registryFile = values.registry ? path.resolve(values.registry) : undefined;
+  const registry = loadPosteRegistry(registryFile ?? defaultRegistry());
+  const config = currentConfig().values;
+  const folders = foldersFromEnv();
+  const unavailable = scheduleFolderProblem(config.scheduleFolder, folders);
+  let tasks: ScheduledTask[] | null = [];
+  let taskError: string | null = null;
+  if (unavailable === null && registry.actions.some((action) => action.suggestion?.cadence !== undefined)) {
+    try {
+      tasks = parseTasks(await readWithPowerShell(folders).output);
+    } catch (error) {
+      tasks = null;
+      taskError = `Planificateur illisible (${error instanceof Error ? error.message.slice(0, 200) : 'erreur'})`;
+    }
+  }
+  const report = buildSuggestions({
+    actions: registry.actions, tasks, taskError, autonomy: readAutonomy(),
+    context: {
+      scheduleFolder: config.scheduleFolder, systemRoot: process.env.SystemRoot ?? process.env.windir ?? 'C:\\Windows', unavailable,
+      nodePath: process.execPath, root: AGENTICOS_ROOT,
+    },
+    ...(registryFile !== undefined && { registryFile }),
+  });
+  if (values.json) process.stdout.write(JSON.stringify(report, null, 2) + '\n');
+  else for (const line of formatSuggestions(report)) console.log(line);
+  return 0;
+}
+
 /** `agenticos prune [--dry-run]` (ADR-0028) : plan pur sur l'inventaire de runs/, puis exécution sauf essai à blanc. */
 async function commandPrune(args: string[]): Promise<number> {
   const { values, positionals } = parseArgs({
@@ -1056,6 +1103,8 @@ async function main(argv: string[]): Promise<number> {
         return await commandAutonomie(rest);
       case 'fournisseur':
         return await commandFournisseur(rest);
+      case 'suggestions':
+        return await commandSuggestions(rest);
       case 'schedule':
         return await commandSchedule(rest);
       case 'show':
