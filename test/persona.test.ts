@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
 import {
-  checkLine, countLines, defaultPersonaFile, DEFAULT_SETTINGS, LivePersona, MAX_LINE_LENGTH, MAX_PERSONA_BYTES, MIN_BANK_LINES,
+  addressPersona, checkLine, countLines, defaultPersonaFile, DEFAULT_SETTINGS, LivePersona, MAX_LINE_LENGTH, MAX_PERSONA_BYTES, MIN_BANK_LINES,
   parsePersona, PERSONA_EVENTS, personaProbe, sanitizeLine,
 } from '../src/server/persona.ts';
 import type { PersonaEventName, PersonaIssue } from '../src/server/persona.ts';
@@ -453,7 +453,7 @@ describe('LivePersona — relecture par signature, dernière version valide', ()
 describe('persona.yaml du dépôt', () => {
   const { data, issues } = parsePersona(readFileSync(repoPersona, 'utf8'), repoPersona);
   /** Variables qui peuvent manquer au tirage (coût inconnu, pas de cause) : il faut assez de répliques sans elles. */
-  const OPTIONAL_VARS = ['{cout}', '{cause}'];
+  const OPTIONAL_VARS = ['{cout}', '{cause}', '{prenom}'];
 
   it('valide, sans erreur ni avertissement', () => {
     assert.deepEqual(issues, []);
@@ -501,16 +501,17 @@ describe('persona.yaml du dépôt', () => {
     }
   });
 
-  it('noel : aucune {cout} ni {cause} (répliques toujours tirables), 54 répliques au total', () => {
+  it('noel : aucune {cout} ni {cause} (répliques toujours tirables), 56 répliques au total', () => {
     let total = 0;
     for (const name of NOEL_EVENTS) {
       const noel = data!.evenements[name as PersonaEventName]!.noel!;
       for (const line of [...noel.jarvis, ...(noel.glados ?? [])]) {
         total += 1;
-        for (const variable of OPTIONAL_VARS) assert.ok(!line.includes(variable), `${name} : ${line}`);
+        // {prenom} y est permise (#224) : sans nom réglé, la banque garde 5 répliques (test suivant).
+        for (const variable of ['{cout}', '{cause}']) assert.ok(!line.includes(variable), `${name} : ${line}`);
       }
     }
-    assert.equal(total, 54);
+    assert.equal(total, 56);
   });
 
   it('sans doublon (noel et tons compris), au moins 5 répliques par banque ordinaire sans variable facultative', () => {
@@ -649,5 +650,48 @@ describe('parsePersona — sous-blocs de ton et variable {resume} (ADR-0048)', (
   it('{resume} écartée sur run_inconnu : sans ligne STATUT, aucune phrase n’est lue', () => {
     const { issues } = parsePersona(`version: 1\nevenements:\n  run_inconnu:\n    jarvis:\n${bank('{action} sans verdict. {resume}')}\n`, 'persona.yaml');
     assert.equal(errors(issues).filter((issue) => /variable inconnue \{resume\}/.test(issue.message)).length, 5);
+  });
+});
+
+describe('addressPersona — {prenom} résolu par le serveur (#224)', () => {
+  const head = 'version: 1\nnom: iZy\nevenements:\n  debut_journee_vide:\n    jarvis:\n';
+  const persona = (lines: string) => parsePersona(`${head}${lines}\n    noel:\n      jarvis:\n${lines.replace(/^/gm, '  ')}\n`, 'p.yaml');
+  const lines = [bank('Bonjour', 5), '      - "Bonjour {prenom}. Rien de neuf."'].join('\n');
+
+  it('{prenom} est permise sur debut_journee et debut_journee_vide seulement', () => {
+    const allowed = Object.entries(PERSONA_EVENTS).filter(([, spec]) => (spec.vars as readonly string[]).includes('prenom')).map(([name]) => name);
+    assert.deepEqual(allowed.sort(), ['debut_journee', 'debut_journee_vide']);
+    const { issues } = persona(lines);
+    assert.deepEqual(issues, []);
+  });
+
+  it('nom réglé : remplacé partout, banques de saison comprises', () => {
+    const { data } = persona(lines);
+    const out = addressPersona(data!, 'Laurent');
+    assert.ok(out.evenements.debut_journee_vide!.jarvis.includes('Bonjour Laurent. Rien de neuf.'));
+    assert.ok(out.evenements.debut_journee_vide!.noel!.jarvis.includes('Bonjour Laurent. Rien de neuf.'));
+    assert.ok(!JSON.stringify(out).includes('{prenom}'));
+  });
+
+  it('sans nom : les répliques à {prenom} sont retirées, les autres restent', () => {
+    const { data } = persona(lines);
+    const out = addressPersona(data!, null);
+    assert.equal(out.evenements.debut_journee_vide!.jarvis.length, 5);
+    assert.equal(out.evenements.debut_journee_vide!.noel!.jarvis.length, 5);
+    assert.ok(!JSON.stringify(out).includes('{prenom}'));
+  });
+
+  it('LivePersona.payload salue le nom donné par l’option operator, sans changer l’empreinte', () => {
+    const file = tempFile();
+    writeAt(file, `${head}${lines}\n`, 0);
+    const named = new LivePersona(file, { operator: () => 'Laurent' }).payload();
+    const anonymous = new LivePersona(file, { operator: () => null }).payload();
+    assert.ok(named.evenements.debut_journee_vide!.jarvis.includes('Bonjour Laurent. Rien de neuf.'));
+    assert.equal(anonymous.evenements.debut_journee_vide!.jarvis.length, 5);
+    assert.equal(named.empreinte, anonymous.empreinte);
+  });
+
+  it('persona.yaml du dépôt : aucun prénom en dur', () => {
+    assert.doesNotMatch(readFileSync(repoPersona, 'utf8'), /Arnaud/);
   });
 });

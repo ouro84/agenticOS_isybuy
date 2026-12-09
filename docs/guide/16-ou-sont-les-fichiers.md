@@ -2,9 +2,8 @@
 
 ```
 AgenticOS/
-  actions.yaml              registre racine
+  actions.yaml              registre racine : la plomberie de l'OS seule (les fournisseurs vivent dans leur dépôt)
   config.example.yaml       modèle de configuration par utilisateur (à copier dans %USERPROFILE%\.agenticos\)
-  providers/brief-matinal/  manifeste et consigne du brief
   prompts/_statut.md        préambule injecté dans chaque consigne
   prompts/_skill.md         consigne commune des skills (aucune question, points à trancher)
   persona.yaml              répliques d'iZy, rechargées à chaud

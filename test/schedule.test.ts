@@ -102,7 +102,7 @@ describe('lecture des tâches', () => {
 
   it('sanitizeStderr : une ligne, sans contrôle ni chemin absolu, bornée ; vide → null', () => {
     assert.equal(
-      sanitizeStderr('tache illisible \\AgentPO\\audit : Accès refusé.\r\nAu caractère C:\\Users\\Arnaud\\x.ps1:3\n\\\\serveur\\partage\\y\u0007'),
+      sanitizeStderr('tache illisible \\AgentPO\\audit : Accès refusé.\r\nAu caractère C:\\Users\\demo\\x.ps1:3\n\\\\serveur\\partage\\y\u0007'),
       'tache illisible \\AgentPO\\audit : Accès refusé. | Au caractère <chemin> | <chemin>',
     );
     assert.equal(sanitizeStderr(' \r\n '), null);

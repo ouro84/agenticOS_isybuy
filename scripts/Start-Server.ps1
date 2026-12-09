@@ -3,7 +3,7 @@
 Lance le serveur AgenticOS (agenticos serve) au premier plan, pour la tâche planifiée de démarrage.
 
 .DESCRIPTION
-Ce script est l'action de la tâche \AgenticOS\serveur, créée par Install-StartupTask.ps1. Il ne résout rien :
+Ce script est l'action de la tâche <scheduleFolder>serveur (\AgenticOS\ par défaut), créée par Install-StartupTask.ps1. Il ne résout rien :
 node est reçu par -Node, en chemin absolu, parce qu'une tâche planifiée n'a pas le PATH d'une session interactive.
 
 Il remet à zéro state\serveur.out.log et state\serveur.err.log (première ligne : date, chemin et version de node),
@@ -17,7 +17,7 @@ Codes de sortie : 2 si -Node est absent ou introuvable (message daté dans state
 ne se lance pas ; sinon le code de node.
 
 Le serveur occupe le port 4680 et ne charge le code et le registre qu'une fois. Après une modification :
-Stop-ScheduledTask -TaskPath '\AgenticOS\' -TaskName serveur, puis Start-ScheduledTask avec les mêmes arguments.
+Stop-ScheduledTask -TaskPath '<scheduleFolder>' -TaskName serveur, puis Start-ScheduledTask avec les mêmes arguments.
 
 .PARAMETER Node
 Chemin absolu de node.exe.
