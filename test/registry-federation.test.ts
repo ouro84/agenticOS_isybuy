@@ -488,12 +488,13 @@ describe('loadPosteRegistry', () => {
   });
 
   /** Configuration de test : registre racine, liste explicite, racine de découverte ; état dans un dossier temporaire. */
-  function configure(p: Poste, explicit: string[]): void {
+  function configure(p: Poste, explicit: string[], extra: string[] = []): void {
     const quote = (value: string) => `'${value.replaceAll('\'', '\'\'')}'`;
     const file = write(path.join(path.dirname(p.consentFile), '..', 'config.yaml'), [
       `registry: ${quote(p.root)}`,
       `providers: [${explicit.map(quote).join(', ')}]`,
       `providerRoots: [${quote(p.roots)}]`,
+      ...extra,
       '',
     ].join('\n'));
     process.env.AGENTICOS_CONFIG = file;
@@ -518,6 +519,23 @@ describe('loadPosteRegistry', () => {
     const registry = loadPosteRegistry(p.root);
     assert.deepEqual(ids(registry), ['os-plomberie', 'po-a']);
     assert.equal(statusOf(registry.providers, path.join(p.roots, 'AgentQA')).state, 'en-attente');
+  });
+
+  it('valeurs de poste de la configuration (#221) : substituées dans le registre du poste, pas dans un autre', () => {
+    const p = poste();
+    const code = path.join(p.elsewhere, 'code');
+    mkdirSync(code, { recursive: true });
+    const body = `poste:\n  code: { type: dossier }\nactions:\n${action('po-a', "    add_dirs: ['{{poste.code}}']\n")}`;
+    const explicit = provider(p.elsewhere, 'AgentPO', body);
+    configure(p, [explicit], ['poste:', '  AgentPO:', `    code: '${code.replaceAll('\'', '\'\'')}'`]);
+    const registry = loadPosteRegistry(p.root);
+    assert.deepEqual(registry.errors, []);
+    const loaded = registry.actions.find((entry) => entry.id === 'po-a');
+    assert.deepEqual(loaded?.runner === 'claude' && loaded.addDirs, [code]);
+    // Un registre passé explicitement ne reçoit aucune valeur de la configuration.
+    const isolated = loadPosteRegistry(explicit);
+    assert.deepEqual(ids(isolated), []);
+    assert.match(isolated.errors.map((issue) => issue.message).join('\n'), /valeur non réglée ; écrire poste\.AgentPO\.code/);
   });
 
   it('un autre manifeste que le registre du poste reste isolé', () => {

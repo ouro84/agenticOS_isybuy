@@ -128,6 +128,7 @@ describe('défauts : les emplacements d’aujourd’hui', () => {
       cloudConnectors: {},
       cloudEnvironmentId: null,
       cloudModelIds: { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-5', opus: 'claude-opus-5-5' },
+      poste: {},
     });
     assert.equal(AGENTICOS_ROOT, path.resolve(import.meta.dirname, '..'));
   });
@@ -140,7 +141,7 @@ describe('défauts : les emplacements d’aujourd’hui', () => {
     const uncommented = example.split(/\r?\n/).map((line) => line.replace(/^# (?=[a-zA-Z]+: )/, '')).join('\n');
     const parsed = parseConfig(uncommented, { platform: 'win32' });
     assert.deepEqual(parsed.issues, []);
-    assert.equal(parsed.fromFile.length, 23);
+    assert.equal(parsed.fromFile.length, 24);
   });
 
   it('configuration d’Arnaud qui garde la production identique : dossiers et nom d’aujourd’hui, le reste par défaut', () => {
@@ -185,6 +186,7 @@ describe('clés valides', () => {
       '  Notion: { uuid: 6f8dc0cf-3253-423b-9405-393f793c0005, url: "https://mcp.notion.com/mcp" }',
       'cloudEnvironmentId: env_01VkBJpx9hfovJBskTd8qZeF',
       'cloudModelIds: { sonnet: claude-sonnet-9-9 }',
+      'poste: { AgentPO: { codeIsybuy: D:\\dev\\isybuy } }',
     ].join('\n'), { platform: 'win32' });
     assert.deepEqual(parsed.issues, []);
     assert.deepEqual(parsed.values, {
@@ -211,10 +213,22 @@ describe('clés valides', () => {
       cloudConnectors: { Notion: { uuid: '6f8dc0cf-3253-423b-9405-393f793c0005', url: 'https://mcp.notion.com/mcp' } },
       cloudEnvironmentId: 'env_01VkBJpx9hfovJBskTd8qZeF',
       cloudModelIds: { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-9-9', opus: 'claude-opus-5-5' },
+      poste: { AgentPO: { codeIsybuy: 'D:\\dev\\isybuy' } },
     });
     assert.deepEqual(parsed.fromFile.sort(), [
-      'autoRunsPerDay', 'claudeDebugLog', 'claudePath', 'cloudConnectors', 'cloudDrivePath', 'cloudDropPage', 'cloudEnvironmentId', 'cloudModelIds', 'defaultModel', 'jiraBrowseUrl', 'operatorName', 'personaFile', 'port', 'providerRoots', 'providers', 'registry', 'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'runsDir', 'scheduleFolder', 'stateDir', 'subjectsDir', 'taskFolders',
+      'autoRunsPerDay', 'claudeDebugLog', 'claudePath', 'cloudConnectors', 'cloudDrivePath', 'cloudDropPage', 'cloudEnvironmentId', 'cloudModelIds', 'defaultModel', 'jiraBrowseUrl', 'operatorName', 'personaFile', 'port', 'poste', 'providerRoots', 'providers', 'registry', 'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'runsDir', 'scheduleFolder', 'stateDir', 'subjectsDir', 'taskFolders',
     ]);
+  });
+
+  it('poste (#221) : forme seule ; une forme fautive ignore la clé entière avec config:poste', () => {
+    const ok = parseConfig('poste:\n  AgentPO:\n    codeIsybuy: \'C:\\dev\\isybuy\'\n    vide:\n  AgentQA:\n', { platform: 'win32' });
+    assert.deepEqual(ok.issues, []);
+    assert.deepEqual(ok.values.poste, { AgentPO: { codeIsybuy: 'C:\\dev\\isybuy' } });
+    for (const bad of ['[a]', '{ AgentPO: [x] }', '{ AgentPO: { "code-isybuy": C:\\x } }', '{ AgentPO: { code: 3 } }', '{ AgentPO: { code: "" } }', '{ constructor: { code: C:\\x } }']) {
+      const parsed = parseConfig(`poste: ${bad}`, { platform: 'win32' });
+      assert.deepEqual(parsed.values.poste, {}, bad);
+      assert.deepEqual(parsed.issues.map((issue) => issue.id), ['config:poste'], bad);
+    }
   });
 
   it('autoRunsPerDay : 0 coupe tout départ de déclencheur, 100 est la borne haute', () => {

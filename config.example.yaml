@@ -42,6 +42,14 @@
 # Un manifeste trouvé n'est pris en compte qu'une fois accordé.
 # providerRoots: ['C:\Projets']
 
+# Valeurs de poste des fournisseurs (#221, ADR-0065) : ce qu'un manifeste déclare sous poste: (clone, Python, dossier
+# de travail), réglé ici par fournisseur (nom de provider: ou de son dossier), puis par nom de valeur. Chaque valeur est
+# un chemin absolu à lettre de lecteur, vers un dossier ou un fichier qui existe, selon le type déclaré. Une valeur que
+# le manifeste déclare avec un defaut: peut être omise. Une action qui cite une valeur absente ou invalide est retirée,
+# avec une erreur qui nomme la clé ; une valeur que le fournisseur ne déclare pas est signalée. Défaut : aucune valeur.
+# Le serveur prend une modification au redémarrage ; un run lancé ensuite la voit tout de suite.
+# poste: { AgentPO: { codeIsybuy: 'D:\dev\isybuy\ibatsolution', python: 'D:\Outils\Python312\python.exe' } }
+
 # Dossiers du Planificateur de tâches Windows lus pour l'écran Actions (forme \Nom\, 8 au plus ; [] : aucun).
 # Défaut : ['\AgenticOS\']. Variable prioritaire : AGENTICOS_TASK_FOLDERS (séparés par ;).
 # taskFolders: ['\AgenticOS\']

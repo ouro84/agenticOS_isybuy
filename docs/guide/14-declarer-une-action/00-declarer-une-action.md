@@ -46,7 +46,7 @@ Les autres champs :
 | `params` | aucun | `name`, `type` (`string`, `text`, `path`, `questions`), `required`, `default`, `pattern`, `from_subject` ; le type `questions` est décrit plus bas |
 | `timeout` | `15m` | `90s`, `15m`, `1h` |
 | `allowedTools` | aucun | Règles d'outil accordées en plus des réglages du dossier |
-| `add_dirs` | aucun | Dossiers lisibles en plus du `cwd` : un chemin, ou `{{param}}` d'un paramètre `path` |
+| `add_dirs` | aucun | Dossiers lisibles en plus du `cwd` : un chemin, `{{param}}` d'un paramètre `path`, ou une [valeur de poste](06-declarer-des-valeurs-de-poste.md#déclarer-des-valeurs-de-poste) (`{{poste.nom}}`, aussi permise dans `allowedTools`, `skill_file`, `prompt_file`, `command` et `args`) |
 | `proposable_tools` | aucun | Outils MCP que l'agent peut proposer (nom complet, 20 au plus) |
 | `outputs` | aucun | Globs des fichiers produits, sous le `cwd` |
 | `model` | celui de la fiche d'agent, sinon `defaultModel` de la [configuration](../17-configuration-par-utilisateur.md#configuration-par-utilisateur) (Sonnet) | Passé à `--model`. Un choix au lancement passe avant (ADR-0042) |

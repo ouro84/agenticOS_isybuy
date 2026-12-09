@@ -1,0 +1,398 @@
+// Valeurs de poste d'un fournisseur (#221, ADR-0065, D436 à D445) : déclarées dans le manifeste sous `poste:`, réglées
+// dans `config.yaml` sous `poste.<fournisseur>.<nom>` (ou par le défaut du manifeste, sous le profil), validées puis
+// substituées au chargement. La valeur vient toujours de la configuration de l'utilisateur ou du manifeste, jamais d'un
+// run (ADR-0015) : le registre ne contient ensuite que des chaînes concrètes.
+//
+// Ce module ne lit pas `config.yaml` : le chargeur lui passe la table `poste` et l'accès au disque (signature).
+
+import path from 'node:path';
+import { isMap, isScalar, isSeq } from 'yaml';
+import type { Pair, YAMLMap } from 'yaml';
+import type { FileSignature } from './schema.ts';
+
+export type StationValueType = 'dossier' | 'fichier';
+export const STATION_VALUE_TYPES: readonly StationValueType[] = ['dossier', 'fichier'];
+
+/** Nom d'une valeur : une lettre puis lettres et chiffres (`codeIsybuy`). */
+export const STATION_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9]{0,63}$/;
+/** Valeur fournie d'office : le dossier du fournisseur (D441). */
+export const STATION_PROVIDER_DIR = 'fournisseur';
+export const MAX_STATION_VALUES = 32;
+/** Plafond des fournisseurs de la clé `poste` de `config.yaml`. */
+export const MAX_STATION_PROVIDERS = 32;
+export const MAX_STATION_VALUE_LENGTH = 1024;
+const MAX_DESCRIPTION_LENGTH = 200;
+const DECLARATION_KEYS = new Set(['type', 'description', 'defaut']);
+
+/** Table `poste` de `config.yaml` : fournisseur, puis nom de valeur, vers un texte. */
+export type StationConfig = Record<string, Record<string, string>>;
+
+/** Développement des défauts (`%USERPROFILE%`, `%LOCALAPPDATA%`) et plateforme des chemins ; injectable (tests). */
+export interface StationEnv {
+  home: string;
+  localAppData: string;
+  platform: NodeJS.Platform;
+}
+
+/** Déclarations lues ; `broken` : bloc refusé en entier (pas une table, trop de valeurs), la faute est au manifeste. */
+export interface StationDeclarations {
+  declared: Map<string, StationDeclaration>;
+  broken: boolean;
+}
+
+export interface StationDeclaration {
+  name: string;
+  type: StationValueType;
+  description?: string;
+  /** Défaut tel qu'écrit (`%LOCALAPPDATA%\…`), développé à la résolution. */
+  defaut?: string;
+}
+
+type Resolved = { ok: true; path: string } | { ok: false; problem: string };
+
+/** Portée d'un manifeste chargé hors include : ses déclarations, son dossier, les valeurs réglées de son fournisseur. */
+export interface StationScope {
+  provider: string;
+  providerDir: string;
+  declared: Map<string, StationDeclaration>;
+  configured: Record<string, string> | undefined;
+  env: StationEnv;
+  /** Signe un chemin (ADR-0013) : un dossier créé ou un fichier installé relit le registre. */
+  sign: (file: string) => FileSignature;
+  /**
+   * Genre réel du chemin : la signature range tout non-fichier (appareil, tube nommé) avec les dossiers ; seul un vrai
+   * dossier part en `--add-dir` ou dans une règle.
+   */
+  kind: (file: string) => 'dossier' | 'fichier' | 'autre' | 'absent';
+  cache: Map<string, Resolved>;
+}
+
+/** Référence `{{poste.nom}}` ; le nom est capturé tel quel pour signaler un nom refusé. */
+const REFERENCE = /\{\{\s*poste\.([^{}\s]*)\s*\}\}/g;
+/** Présence d'une référence, même mal formée. */
+const ANY_REFERENCE = /\{\{\s*poste\./;
+/**
+ * Caractères qui changeraient le sens d'une règle d'outil ou d'un motif. claude découpe `--allowedTools` sur les espaces
+ * et les virgules hors parenthèses : une parenthèse ou une virgule dans une valeur pourrait fermer la règle et en ouvrir
+ * une autre (`C:\a) Edit(//c/**`).
+ */
+const FORBIDDEN_CHARS = /["*?<>|{}[\](),]/;
+/**
+ * Règle `Outil(…)` où une référence est permise : une seule paire de parenthèses, sans parenthèse intérieure, rien
+ * après. Hors d'elle (`Read(a) {{poste.x}} Edit(b)`), une valeur à espace deviendrait un nom d'outil (`Bash` seul).
+ */
+const STRICT_RULE = /^\s*[A-Za-z][A-Za-z0-9_-]*\s*\([^()]*\)\s*$/;
+/** Nom d'outil de la règle, avant sa parenthèse. */
+const RULE_HEAD = /^\s*[A-Za-z][A-Za-z0-9_-]*\s*\(/;
+const CONTROL = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
+const DEFAULT_PATTERN = /^%(USERPROFILE|LOCALAPPDATA)%[\\/](.+)$/i;
+/** Règles dont le spécificateur est un chemin (motif gitignore de Claude Code : `//` = absolu). */
+const PATH_RULE = /^\s*(?:Read|Edit|Write|MultiEdit|NotebookEdit|Glob|Grep)\s*\(/;
+
+export function hasStationReference(text: string): boolean {
+  return ANY_REFERENCE.test(text);
+}
+
+/** Suffixe relatif (`archives/2026`) : segments non vides, sans `..`, `%`, gabarit ni caractère refusé. */
+function relativeProblem(rest: string): string | null {
+  const parts = rest.split(/[\\/]/);
+  if (parts.some((part) => part === '' || part === '.' || part === '..')) return 'chemin relatif attendu, sans segment vide, . ni ..';
+  if (rest.includes('%') || FORBIDDEN_CHARS.test(rest) || CONTROL.test(rest)) return 'caractère refusé (%, guillemet, joker, accolade, crochet, parenthèse, virgule ou contrôle)';
+  return null;
+}
+
+/**
+ * Bloc `poste:` d'un manifeste. Une déclaration fautive est signalée et omise : les actions qui la citent seront refusées.
+ */
+export function readStationDeclarations(
+  value: unknown,
+  fail: (at: unknown, message: string) => void,
+  warn: (at: unknown, message: string) => void,
+): StationDeclarations {
+  const declared = new Map<string, StationDeclaration>();
+  if (value === undefined || (isScalar(value) && value.value === null)) return { declared, broken: false };
+  if (!isMap(value)) {
+    fail(value, 'doit être une table : nom de valeur vers { type, description, defaut }');
+    return { declared, broken: true };
+  }
+  if (value.items.length > MAX_STATION_VALUES) {
+    fail(value, `${value.items.length} valeurs, ${MAX_STATION_VALUES} au plus`);
+    return { declared, broken: true };
+  }
+  for (const pair of value.items as Pair[]) {
+    const name = isScalar(pair.key) ? String(pair.key.value) : '';
+    const at = pair.key ?? value;
+    if (!STATION_NAME_PATTERN.test(name)) {
+      fail(at, `nom « ${name.slice(0, 40)} » refusé : une lettre puis lettres et chiffres`);
+      continue;
+    }
+    if (name === STATION_PROVIDER_DIR) {
+      fail(at, `« ${STATION_PROVIDER_DIR} » est réservé : {{poste.${STATION_PROVIDER_DIR}}} vaut d'office le dossier du fournisseur`);
+      continue;
+    }
+    const body = pair.value;
+    if (!isMap(body)) {
+      fail(body ?? at, `${name} : table { type, description, defaut } attendue`);
+      continue;
+    }
+    for (const item of (body as YAMLMap).items as Pair[]) {
+      const key = isScalar(item.key) ? String(item.key.value) : '';
+      if (!DECLARATION_KEYS.has(key)) warn(item.key, `${name} : champ « ${key.slice(0, 40)} » inconnu, ignoré`);
+    }
+    const field = (key: string): { text?: string; node: unknown; bad: boolean } => {
+      const node: unknown = (body as YAMLMap).get(key, true);
+      if (node === undefined || (isScalar(node) && node.value === null)) return { node, bad: false };
+      if (isScalar(node) && typeof node.value === 'string' && node.value.trim()) return { text: node.value.trim(), node, bad: false };
+      return { node, bad: true };
+    };
+    const type = field('type');
+    if (type.text === undefined || !(STATION_VALUE_TYPES as readonly string[]).includes(type.text)) {
+      fail(type.node ?? body, `${name} : type ${type.text ? `« ${type.text.slice(0, 40)} » inconnu` : 'requis'} (attendu : ${STATION_VALUE_TYPES.join(', ')})`);
+      continue;
+    }
+    const description = field('description');
+    if (description.bad || (description.text !== undefined && (description.text.length > MAX_DESCRIPTION_LENGTH || CONTROL.test(description.text)))) {
+      fail(description.node, `${name} : description d'une ligne, ${MAX_DESCRIPTION_LENGTH} caractères au plus`);
+      continue;
+    }
+    const defaut = field('defaut');
+    if (defaut.bad) {
+      fail(defaut.node, `${name} : défaut texte attendu`);
+      continue;
+    }
+    if (defaut.text !== undefined) {
+      const match = DEFAULT_PATTERN.exec(defaut.text);
+      const problem = match === null ? 'il commence par %USERPROFILE%\\ ou %LOCALAPPDATA%\\' : relativeProblem(match[2]);
+      if (problem !== null) {
+        fail(defaut.node, `${name} : défaut refusé (${problem})`);
+        continue;
+      }
+    }
+    declared.set(name, {
+      name, type: type.text as StationValueType,
+      ...(description.text !== undefined && { description: description.text }),
+      ...(defaut.text !== undefined && { defaut: defaut.text }),
+    });
+  }
+  return { declared, broken: false };
+}
+
+/** Ce qui refuse une valeur comme chemin absolu (avant tout accès au disque), ou null. */
+export function stationPathProblem(value: string, platform: NodeJS.Platform): string | null {
+  if (value.length === 0 || value.length > MAX_STATION_VALUE_LENGTH) return `chemin de 1 à ${MAX_STATION_VALUE_LENGTH} caractères attendu`;
+  if (CONTROL.test(value)) return 'caractère de contrôle refusé';
+  if (FORBIDDEN_CHARS.test(value)) return 'caractère refusé (guillemet, joker, chevron, barre, accolade, crochet, parenthèse ou virgule)';
+  const api = platform === 'win32' ? path.win32 : path.posix;
+  const absolute = platform === 'win32' ? /^[A-Za-z]:[\\/]/.test(value) : value.startsWith('/') && !value.startsWith('//');
+  if (!absolute) return platform === 'win32' ? 'chemin absolu à lettre de lecteur attendu (ni partage réseau, ni préfixe d\'appareil)' : 'chemin absolu attendu';
+  const resolved = api.resolve(value);
+  if (api.parse(resolved).root === resolved) return 'racine de volume refusée';
+  return null;
+}
+
+function expandDefault(defaut: string, env: StationEnv): string {
+  const match = DEFAULT_PATTERN.exec(defaut)!;
+  const api = env.platform === 'win32' ? path.win32 : path.posix;
+  const base = match[1].toUpperCase() === 'USERPROFILE' ? env.home : env.localAppData;
+  return api.join(base, ...match[2].split(/[\\/]/));
+}
+
+/** Valeur d'un nom pour cette portée : chemin résolu et vérifié, ou la raison du refus (gardée en cache). */
+export function resolveStationValue(scope: StationScope, name: string): Resolved {
+  const known = scope.cache.get(name);
+  if (known) return known;
+  const result = resolveUncached(scope, name);
+  scope.cache.set(name, result);
+  return result;
+}
+
+function resolveUncached(scope: StationScope, name: string): Resolved {
+  const api = scope.env.platform === 'win32' ? path.win32 : path.posix;
+  if (name === STATION_PROVIDER_DIR) {
+    // Même contrôle qu'une valeur réglée : un dossier de fournisseur sous un partage réseau, à la racine d'un disque ou
+    // dont le nom porte une parenthèse ne doit pas entrer dans une règle.
+    const own = api.resolve(scope.providerDir);
+    const problem = stationPathProblem(own, scope.env.platform);
+    return problem === null ? { ok: true, path: own } : { ok: false, problem: `{{poste.${STATION_PROVIDER_DIR}}} : dossier du fournisseur refusé (${problem}) : ${own}` };
+  }
+  if (!STATION_NAME_PATTERN.test(name)) return { ok: false, problem: `{{poste.${name.slice(0, 40)}}} : nom de valeur refusé (une lettre puis lettres et chiffres)` };
+  const declaration = scope.declared.get(name);
+  if (!declaration) return { ok: false, problem: `{{poste.${name}}} : valeur non déclarée dans le bloc poste: du manifeste` };
+  const key = `poste.${scope.provider}.${name}`;
+  const kind = declaration.type === 'dossier' ? 'un dossier' : 'un fichier';
+  // Propriété propre seulement : un nom comme `constructor` ou `toString` ne lit jamais Object.prototype.
+  const configured = scope.configured !== undefined && Object.hasOwn(scope.configured, name) ? scope.configured[name] : undefined;
+  const raw = configured ?? (declaration.defaut === undefined ? undefined : expandDefault(declaration.defaut, scope.env));
+  if (raw === undefined) return { ok: false, problem: `{{poste.${name}}} : valeur non réglée ; écrire ${key} (chemin d'${kind}) dans config.yaml` };
+  const origin = configured !== undefined ? `${key} de config.yaml` : `défaut du manifeste pour ${key}`;
+  const fix = configured !== undefined ? `corriger ${key} dans config.yaml` : `régler ${key} dans config.yaml`;
+  const problem = stationPathProblem(raw, scope.env.platform);
+  if (problem !== null) return { ok: false, problem: `{{poste.${name}}} : ${origin} refusé (${problem}) ; ${fix}` };
+  const resolved = api.resolve(raw);
+  const signature = scope.sign(resolved);
+  const actual = signature.state === 'absent' ? 'absent' : scope.kind(resolved);
+  if (actual !== declaration.type) {
+    const why = actual === 'absent' ? 'introuvable' : signature.state === 'error' && signature.code !== 'EISDIR' ? `illisible (${signature.code})` : `n'est pas ${kind}`;
+    return { ok: false, problem: `{{poste.${name}}} : ${origin} ${why} : ${resolved} ; ${fix}` };
+  }
+  return { ok: true, path: resolved };
+}
+
+/** `C:\dev\x` vers `//c/dev/x` (règle de chemin, motif absolu de Claude Code). */
+export function toRulePath(value: string, platform: NodeJS.Platform): string {
+  if (platform !== 'win32') return `/${value}`;
+  return `//${value[0].toLowerCase()}${value.slice(2).replace(/\\/g, '/')}`;
+}
+
+/** `C:\dev\x` vers `C:/dev/x` (règle Bash, argument). */
+export function toSlashPath(value: string, platform: NodeJS.Platform): string {
+  return platform === 'win32' ? value.replace(/\\/g, '/') : value;
+}
+
+type Substituted = { ok: true; text: string } | { ok: false; problems: string[] };
+
+/** Substitution libre dans un texte (règle d'outil ou argument) ; la forme rendue dépend du champ (D440). */
+function substituteInline(text: string, scope: StationScope, render: (value: string) => string): Substituted {
+  const problems: string[] = [];
+  const out = text.replace(REFERENCE, (_match, name: string) => {
+    const value = resolveStationValue(scope, name);
+    if (!value.ok) {
+      problems.push(value.problem);
+      return '';
+    }
+    return render(value.path);
+  });
+  if (problems.length === 0 && hasStationReference(out)) problems.push('{{poste.…}} mal formé');
+  return problems.length > 0 ? { ok: false, problems: [...new Set(problems)] } : { ok: true, text: out };
+}
+
+export function substituteRule(rule: string, scope: StationScope): Substituted {
+  // Référence entre les parenthèses d'une règle `Outil(…)` seulement : hors d'elles, la valeur serait un nom d'outil.
+  const head = RULE_HEAD.exec(rule);
+  if (head === null || !STRICT_RULE.test(rule) || hasStationReference(rule.slice(0, head[0].length))) {
+    return { ok: false, problems: [`« ${rule.slice(0, 80)} » : {{poste.…}} seulement entre les parenthèses d'une règle Outil(…)`] };
+  }
+  const platform = scope.env.platform;
+  const render = PATH_RULE.test(rule) ? (value: string) => toRulePath(value, platform) : (value: string) => toSlashPath(value, platform);
+  return substituteInline(rule, scope, render);
+}
+
+export function substituteArg(arg: string, scope: StationScope): Substituted {
+  return substituteInline(arg, scope, (value) => toSlashPath(value, scope.env.platform));
+}
+
+/** Champ de chemin : `{{poste.nom}}` en tête, suivi au plus d'un suffixe relatif ; rend le chemin résolu. */
+export function substitutePath(entry: string, scope: StationScope): Substituted {
+  const match = /^\{\{\s*poste\.([^{}\s]*)\s*\}\}(.*)$/s.exec(entry.trim());
+  if (match === null) return { ok: false, problems: ['{{poste.…}} doit ouvrir le chemin, suivi au plus d\'un chemin relatif'] };
+  const suffix = match[2];
+  if (suffix !== '' && !/^[\\/]/.test(suffix)) return { ok: false, problems: [`« ${entry.slice(0, 80)} » : le suffixe commence par / ou \\`] };
+  const rest = suffix.replace(/^[\\/]+/, '').replace(/[\\/]+$/, '');
+  if (rest !== '') {
+    const problem = relativeProblem(rest);
+    if (problem !== null) return { ok: false, problems: [`« ${entry.slice(0, 80)} » : suffixe refusé (${problem})`] };
+  }
+  const value = resolveStationValue(scope, match[1]);
+  if (!value.ok) return { ok: false, problems: [value.problem] };
+  const api = scope.env.platform === 'win32' ? path.win32 : path.posix;
+  return { ok: true, text: rest === '' ? value.path : api.join(value.path, ...rest.split(/[\\/]/)) };
+}
+
+/** Champs d'une action où `{{poste.…}}` est permis (D438), et leur mode. */
+const INLINE_RULE_FIELDS = new Set(['allowedTools']);
+const INLINE_ARG_FIELDS = new Set(['args']);
+const PATH_FIELDS = new Set(['add_dirs', 'skill_file', 'prompt_file', 'command']);
+const SCRIPT_FIELDS = new Set(['command', 'args']);
+export const STATION_FIELDS = ['allowedTools', 'add_dirs', 'skill_file', 'prompt_file', 'command', 'args', 'prepare.command', 'prepare.args'] as const;
+
+export interface StationIssue {
+  field: string;
+  node: unknown;
+  message: string;
+}
+
+/** Toute chaîne d'un nœud (récursif) qui porte une référence : refusée hors des champs permis. */
+function scanForbidden(node: unknown, field: string, issues: StationIssue[]): void {
+  if (isScalar(node)) {
+    if (typeof node.value === 'string' && hasStationReference(node.value)) {
+      issues.push({ field, node, message: `{{poste.…}} interdit dans ${field} (champs permis : ${STATION_FIELDS.join(', ')})` });
+    }
+  } else if (isMap(node)) {
+    for (const pair of node.items as Pair[]) scanForbidden(pair.value, field, issues);
+  } else if (isSeq(node)) {
+    for (const item of node.items) scanForbidden(item, field, issues);
+  }
+}
+
+/** Remplace un scalaire texte qui porte une référence ; signale chaque problème. */
+function apply(node: unknown, field: string, issues: StationIssue[], substitute: (text: string) => Substituted): void {
+  if (!isScalar(node) || typeof node.value !== 'string' || !hasStationReference(node.value)) return;
+  const result = substitute(node.value);
+  if (result.ok) node.value = result.text;
+  else for (const message of result.problems) issues.push({ field, node, message });
+}
+
+function applySeqOrScalar(node: unknown, field: string, issues: StationIssue[], substitute: (text: string) => Substituted): void {
+  if (isSeq(node)) for (const item of node.items) apply(item, field, issues, substitute);
+  else apply(node, field, issues, substitute);
+}
+
+/**
+ * Substitue en place les références des champs permis d'une action (nœuds YAML d'un document lu pour ce chargement) et
+ * refuse celles des autres champs. Rend les problèmes ; un seul suffit à refuser l'action (D443). Une action sans
+ * référence n'est pas touchée (D445).
+ */
+export function applyStationValues(map: YAMLMap, scope: StationScope): StationIssue[] {
+  const issues: StationIssue[] = [];
+  // `command` et `args` d'une action script, `prepare` d'une action claude : ailleurs, ces clés sont étrangères au
+  // runner et une référence y est refusée comme dans tout autre champ.
+  const runnerNode: unknown = map.get('runner', true);
+  const runner = isScalar(runnerNode) && typeof runnerNode.value === 'string' ? runnerNode.value.trim() : undefined;
+  for (const pair of map.items as Pair[]) {
+    const key = isScalar(pair.key) ? String(pair.key.value) : '';
+    const value: unknown = pair.value;
+    const scriptOnly = SCRIPT_FIELDS.has(key) && runner !== 'script';
+    if (INLINE_RULE_FIELDS.has(key)) applySeqOrScalar(value, key, issues, (text) => substituteRule(text, scope));
+    else if (scriptOnly) scanForbidden(value, key, issues);
+    else if (INLINE_ARG_FIELDS.has(key)) applySeqOrScalar(value, key, issues, (text) => substituteArg(text, scope));
+    else if (PATH_FIELDS.has(key)) applySeqOrScalar(value, key, issues, (text) => substitutePath(text, scope));
+    else if (key === 'prepare' && isMap(value) && runner === 'claude') {
+      for (const sub of value.items as Pair[]) {
+        const subKey = isScalar(sub.key) ? String(sub.key.value) : '';
+        if (subKey === 'command') apply(sub.value, 'prepare.command', issues, (text) => substitutePath(text, scope));
+        else if (subKey === 'args') applySeqOrScalar(sub.value, 'prepare.args', issues, (text) => substituteArg(text, scope));
+        else scanForbidden(sub.value, `prepare.${subKey}`, issues);
+      }
+    } else scanForbidden(value, key, issues);
+  }
+  return issues;
+}
+
+/** Forme de la clé `poste` de `config.yaml` (D439) : seule la forme ; le type et l'existence attendent le registre. */
+export function parseStationConfig(value: unknown): { ok: true; value: StationConfig } | { ok: false; reason: string } {
+  const reason = `table fournisseur: { nom: chemin } attendue, ${MAX_STATION_PROVIDERS} fournisseurs et ${MAX_STATION_VALUES} valeurs par fournisseur au plus`;
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return { ok: false, reason };
+  const entries = Object.entries(value as Record<string, unknown>);
+  if (entries.length > MAX_STATION_PROVIDERS) return { ok: false, reason };
+  const out: StationConfig = {};
+  for (const [provider, values] of entries) {
+    if (provider.trim() === '' || provider.length > 100 || CONTROL.test(provider)) return { ok: false, reason };
+    // Clés d'Object.prototype refusées : `__proto__` remplacerait le prototype de la table au lieu d'y créer une clé.
+    if (['__proto__', 'constructor', 'prototype'].includes(provider)) return { ok: false, reason: `nom de fournisseur « ${provider} » refusé` };
+    if (values === null) continue;
+    if (typeof values !== 'object' || Array.isArray(values)) return { ok: false, reason };
+    const items = Object.entries(values as Record<string, unknown>);
+    if (items.length > MAX_STATION_VALUES) return { ok: false, reason };
+    const table: Record<string, string> = {};
+    for (const [name, raw] of items) {
+      if (!STATION_NAME_PATTERN.test(name)) return { ok: false, reason: `nom de valeur « ${name.slice(0, 40)} » refusé (une lettre puis lettres et chiffres)` };
+      if (raw === null) continue;
+      if (typeof raw !== 'string' || raw.trim() === '' || raw.length > MAX_STATION_VALUE_LENGTH || /[\r\n]/.test(raw)) {
+        return { ok: false, reason: `poste.${provider.slice(0, 40)}.${name} : chemin d'une ligne, ${MAX_STATION_VALUE_LENGTH} caractères au plus` };
+      }
+      table[name] = raw.trim();
+    }
+    out[provider] = table;
+  }
+  return { ok: true, value: out };
+}

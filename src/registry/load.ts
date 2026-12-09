@@ -4,6 +4,7 @@
 // relit le registre quand une signature change (ADR-0013). stat et lecture sont injectables (tests : EBUSY).
 
 import { readFileSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
 import path from 'node:path';
 import { LineCounter, isMap, isScalar, isSeq, parseDocument } from 'yaml';
 import type { Pair, YAMLMap } from 'yaml';
@@ -18,6 +19,10 @@ import { readJourneys, resolveJourneys } from './journeys.ts';
 import { loadFederation } from '../federation/federate.ts';
 import type { FederationInput, ManifestProbe } from '../federation/federate.ts';
 import { MAX_PROVIDER_SUMMARY_ACTIONS } from '../contract/providers.ts';
+import type { ProviderStatus } from '../contract/providers.ts';
+import { providerDir } from '../federation/discover.ts';
+import { applyStationValues, hasStationReference, readStationDeclarations, STATION_PROVIDER_DIR } from './station-values.ts';
+import type { StationConfig, StationDeclaration, StationEnv, StationScope } from './station-values.ts';
 import {
   isAgentName, isDeviceOrNetworkPath, isExitCode, isHookMode, isMcpMode, isPrepareCommandExtension, isPrepareTimeoutMs, isSettingSource,
 } from './snapshot.ts';
@@ -77,7 +82,7 @@ import type {
   TriggerRule,
 } from './schema.ts';
 
-const MANIFEST_KEYS = new Set(['provider', 'include', 'actions', 'drift', 'parcours']);
+const MANIFEST_KEYS = new Set(['provider', 'include', 'actions', 'drift', 'parcours', 'poste']);
 const DRIFT_KEYS = new Set(['dir', 'glob', 'ignore']);
 
 /** Stat d'un fichier, au format bigint (ino exact) ; injectable. */
@@ -88,6 +93,29 @@ export interface LoadOptions {
   now?: () => number;
   /** Fournisseurs du poste (#11) : chargés après le manifeste racine. Absent : registre isolé, comme avant. */
   federation?: FederationInput;
+  /**
+   * Valeurs de poste réglées dans `config.yaml` (#221, ADR-0065). Absent : aucune valeur réglée (registre isolé, tests) ;
+   * les défauts des manifestes valent toujours.
+   */
+  poste?: StationConfig;
+  /** Développement des défauts `%USERPROFILE%` et `%LOCALAPPDATA%` (tests) ; défaut : profil et variables du process. */
+  stationEnv?: StationEnv;
+}
+
+/** Genre réel d'un chemin de valeur de poste (la signature ne distingue pas un dossier d'un appareil). */
+function pathKind(file: string): 'dossier' | 'fichier' | 'autre' | 'absent' {
+  try {
+    const stats = statSync(file);
+    return stats.isDirectory() ? 'dossier' : stats.isFile() ? 'fichier' : 'autre';
+  } catch {
+    return 'absent';
+  }
+}
+
+/** Profil et plateforme du process, pour les défauts des valeurs de poste. */
+function processStationEnv(): StationEnv {
+  const home = homedir();
+  return { home, localAppData: process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local'), platform: process.platform };
 }
 
 const defaultStat: RegistryStat = (file) => statSync(file, { bigint: true });
@@ -142,12 +170,19 @@ interface Context {
   manifestProvider?: string;
   stat: RegistryStat;
   read: (file: string) => string;
+  /** Valeurs de poste réglées et environnement des défauts (#221). */
+  station: { config: StationConfig | undefined; env: StationEnv };
+  /** Valeurs déclarées par fournisseur, manifestes chargés hors include : pour signaler une valeur orpheline (D444). */
+  stationDeclared: Map<string, Set<string>>;
+  /** Fournisseurs dont le bloc `poste:` est refusé en entier : la faute est au manifeste, pas d'orpheline en plus. */
+  stationBroken: Set<string>;
 }
 
-function newContext(stat: RegistryStat, read: (file: string) => string): Context {
+function newContext(stat: RegistryStat, read: (file: string) => string, station: Context['station']): Context {
   return {
     actions: [], journeys: [], errors: [], warnings: [], declared: new Map(), providers: new Map(), triggerRefs: [], stateRefs: [],
-    files: new Map(), promptRefs: [], drift: [], fileErrors: 0, rootBroken: false, stat, read,
+    files: new Map(), promptRefs: [], drift: [], fileErrors: 0, rootBroken: false, stat, read, station, stationDeclared: new Map(),
+    stationBroken: new Set(),
   };
 }
 
@@ -164,7 +199,9 @@ function watch(ctx: Context, file: string): FileSignature {
 /** Charge le registre à partir du fichier racine. */
 export function loadRegistry(rootFile: string, options: LoadOptions = {}): Registry {
   const statAt = (options.now ?? Date.now)();
-  const ctx = newContext(options.stat ?? defaultStat, options.read ?? ((file) => readFileSync(file, 'utf8')));
+  const ctx = newContext(options.stat ?? defaultStat, options.read ?? ((file) => readFileSync(file, 'utf8')), {
+    config: options.poste, env: options.stationEnv ?? processStationEnv(),
+  });
   loadManifest(path.resolve(rootFile), [], ctx);
   // Fournisseurs du poste (#11) : avant les vérifications croisées, qui portent sur le registre entier.
   const federation = options.federation && loadFederation(options.federation, {
@@ -175,6 +212,7 @@ export function loadRegistry(rootFile: string, options: LoadOptions = {}): Regis
     error: (issue) => ctx.errors.push(issue),
     warning: (issue) => ctx.warnings.push(issue),
   });
+  if (options.poste) checkStationOrphans(options.poste, ctx, federation?.providers ?? []);
   // Sondes d'abord : une sonde retirée ne doit laisser aucun `state_of` pendant.
   checkTriggerRefs(ctx);
   checkStateRefs(ctx);
@@ -193,7 +231,7 @@ export function loadRegistry(rootFile: string, options: LoadOptions = {}): Regis
  * qui ne fusionne rien au registre (ni action, ni erreur, ni fichier surveillé).
  */
 function probeManifest(file: string, ctx: Context): ManifestProbe {
-  const scratch = newContext(ctx.stat, ctx.read);
+  const scratch = newContext(ctx.stat, ctx.read, ctx.station);
   loadManifest(file, [], scratch);
   const actions = scratch.actions.slice(0, MAX_PROVIDER_SUMMARY_ACTIONS).map((action) => ({
     id: action.id, label: action.label, allowedTools: [...action.allowedTools],
@@ -208,6 +246,29 @@ function probeManifest(file: string, ctx: Context): ManifestProbe {
 }
 
 /** state_of : la cible doit être une autre action cloud-trigger du registre ; une cible visée deux fois est signalée. */
+/**
+ * Valeur de `config.yaml` qu'un fournisseur chargé ne déclare pas, ou dont aucun fournisseur connu ne porte le nom
+ * (D444) : erreur visible. Fournisseur connu mais non chargé (en attente, refusé, écarté, absent, invalide) : silence.
+ */
+function checkStationOrphans(config: StationConfig, ctx: Context, providers: readonly ProviderStatus[]): void {
+  for (const [provider, values] of Object.entries(config)) {
+    if (ctx.stationBroken.has(provider)) continue;
+    const declared = ctx.stationDeclared.get(provider);
+    if (declared === undefined && providers.some((status) => status.name === provider)) continue;
+    for (const name of Object.keys(values)) {
+      if (declared?.has(name)) continue;
+      ctx.errors.push({
+        file: '<config>', line: 0, field: `poste.${provider}.${name}`,
+        message: declared === undefined
+          ? `poste.${provider}.${name} : aucun fournisseur nommé « ${provider} » ; corriger ou retirer la clé de config.yaml`
+          : name === STATION_PROVIDER_DIR
+            ? `poste.${provider}.${name} : valeur réservée, fournie d'office ; retirer la clé de config.yaml`
+            : `poste.${provider}.${name} : valeur que le manifeste de ${provider} ne déclare pas ; corriger ou retirer la clé de config.yaml`,
+      });
+    }
+  }
+}
+
 function checkStateRefs(ctx: Context): void {
   const byTarget = new Map<string, { id: string; at: RegistryIssue }[]>();
   for (const ref of ctx.stateRefs) {
@@ -401,7 +462,9 @@ function identity(file: string): string {
  * `federated` : manifeste d'un fournisseur chargé par la fédération (#11), cité depuis la configuration (`includedFrom`
  * vaut `<config>`) : ses erreurs de fichier portent le champ `providers`, et son bloc `drift` est permis (D400).
  */
-function loadManifest(file: string, stack: string[], ctx: Context, includedFrom?: SourceLocation, federated = false): void {
+function loadManifest(
+  file: string, stack: string[], ctx: Context, includedFrom?: SourceLocation, federated = false, inherited?: StationScope,
+): void {
   const where = federated ? { ...includedFrom!, field: 'providers' } : includedFrom ?? { file, line: 0 };
   // Signé avant tout, même dans un cycle ou introuvable : le créer ou le réparer recharge le registre.
   const signature = watch(ctx, file);
@@ -476,6 +539,34 @@ function loadManifest(file: string, stack: string[], ctx: Context, includedFrom?
   }
   if (stack.length === 0) ctx.manifestProvider = provider;
 
+  // Valeurs de poste (#221, D436) : déclarées dans un manifeste chargé hors include ; un inclus prend celles qui l'incluent.
+  const posteNode: unknown = root.get('poste', true);
+  const included = includedFrom !== undefined && !federated;
+  let declared = new Map<string, StationDeclaration>();
+  if (included) {
+    if (posteNode !== undefined) {
+      const keyNode = root.items.find((pair) => keyOf(pair) === 'poste')?.key;
+      ctx.warnings.push({ file, line: lineOf(keyNode, 0), field: 'poste', message: 'poste ignoré dans un manifeste inclus : les valeurs du manifeste qui l\'inclut s\'appliquent' });
+    }
+  } else {
+    const read = readStationDeclarations(
+      posteNode,
+      (at, message) => ctx.errors.push({ file, line: lineOf(at, 0), field: 'poste', message }),
+      (at, message) => ctx.warnings.push({ file, line: lineOf(at, 0), field: 'poste', message }),
+    );
+    declared = read.declared;
+    if (read.broken) ctx.stationBroken.add(provider);
+    const known = ctx.stationDeclared.get(provider) ?? new Set<string>();
+    for (const name of declared.keys()) known.add(name);
+    ctx.stationDeclared.set(provider, known);
+  }
+  const station: StationScope = included && inherited ? inherited : {
+    provider, providerDir: providerDir(file), declared, env: ctx.station.env,
+    // Propriété propre seulement : un fournisseur nommé `constructor` ne lit pas Object.prototype.
+    configured: ctx.station.config !== undefined && Object.hasOwn(ctx.station.config, provider) ? ctx.station.config[provider] : undefined,
+    sign: (target) => watch(ctx, target), kind: pathKind, cache: new Map(),
+  };
+
   const dir = path.dirname(file);
   const driftNode = root.get('drift', true);
   if (driftNode !== undefined) {
@@ -496,7 +587,7 @@ function loadManifest(file: string, stack: string[], ctx: Context, includedFrom?
     } else {
       for (const item of includeNode.items) {
         if (isScalar(item) && typeof item.value === 'string' && item.value.trim()) {
-          loadManifest(path.resolve(dir, item.value), nextStack, ctx, { file, line: lineOf(item) });
+          loadManifest(path.resolve(dir, item.value), nextStack, ctx, { file, line: lineOf(item) }, false, station);
         } else {
           ctx.errors.push({ file, line: lineOf(item), field: 'include', message: 'chaque élément doit être un chemin' });
         }
@@ -520,7 +611,7 @@ function loadManifest(file: string, stack: string[], ctx: Context, includedFrom?
       ctx.errors.push({ file, line: lineOf(item), field: 'actions', message: 'chaque action doit être un objet' });
       continue;
     }
-    readAction(item, { file, dir, provider, lineOf }, ctx);
+    readAction(item, { file, dir, provider, lineOf, station }, ctx);
   }
 }
 
@@ -673,11 +764,16 @@ interface ManifestInfo {
   dir: string;
   provider: string;
   lineOf: (node: unknown, fallback?: number) => number;
+  /** Valeurs de poste du manifeste (#221) ; absent : les références sont refusées comme non déclarées. */
+  station?: StationScope;
 }
 
 function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
   const { file, dir, provider, lineOf } = manifest;
   const start = lineOf(map, 0);
+  // Valeurs de poste (#221, ADR-0065) : substituées dans les nœuds avant toute autre lecture, pour que le reste de
+  // l'action ne voie que des chaînes concrètes. Un problème refuse l'action, une fois ses consignes déclarées (dérive).
+  const stationIssues = manifest.station ? applyStationValues(map, manifest.station) : [];
   const errors: RegistryIssue[] = [];
   const fail = (field: string, message: string, node?: unknown) => {
     errors.push({ file, line: node === undefined ? start : lineOf(node, start), field, message });
@@ -721,11 +817,16 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
   for (const key of ['prompt_file', 'skill_file']) {
     const fileNode = map.get(key, true);
     if (!isScalar(fileNode) || typeof fileNode.value !== 'string' || !fileNode.value.trim()) continue;
+    if (hasStationReference(fileNode.value)) continue; // Valeur de poste refusée : l'action l'est aussi.
     const resolved = path.resolve(dir, fileNode.value.trim());
     const ref: PromptRef = { path: resolved, source: { file, line: start }, valid: false };
     promptRefs.push(ref);
     ctx.promptRefs.push(ref);
     watch(ctx, resolved);
+  }
+  if (stationIssues.length > 0) {
+    for (const issue of stationIssues) ctx.errors.push({ file, line: lineOf(issue.node, start), field: issue.field, message: issue.message });
+    return;
   }
   /** Fichier référencé (prompt_file, command) : signé et surveillé même introuvable. */
   const existingFile = (key: string, required: boolean): string | undefined => {

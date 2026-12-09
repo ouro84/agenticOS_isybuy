@@ -28,8 +28,9 @@ export function posteFederation(): FederationInput {
   };
 }
 
-/** Charge un registre ; fédéré seulement s'il s'agit du registre de la configuration. */
+/** Charge un registre ; fédéré, avec les valeurs de poste, seulement s'il s'agit du registre de la configuration. */
 export function loadPosteRegistry(rootFile: string, options: LoadOptions = {}): Registry {
   if (pathIdentity(rootFile) !== pathIdentity(currentConfig().values.registry)) return loadRegistry(rootFile, options);
-  return loadRegistry(rootFile, { ...options, federation: options.federation ?? posteFederation() });
+  // Valeurs de poste (#221, ADR-0065) : celles de la configuration, pour le seul registre du poste.
+  return loadRegistry(rootFile, { ...options, federation: options.federation ?? posteFederation(), poste: options.poste ?? currentConfig().values.poste });
 }
