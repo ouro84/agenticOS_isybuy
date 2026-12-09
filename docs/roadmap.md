@@ -133,7 +133,7 @@ Critère de sortie : un ticket entrant ou une réunion à venir produit un broui
 
 - Prompt d'installation et prompt de mise à jour dans le README, pour Claude Code ou Cowork. Pas d'installeur script.
 - `runs/` par poste et renommage complet des identifiants techniques, avec migration des tâches planifiées.
-- Fédération générale des manifestes : chaque fournisseur déclare ses actions, pas seulement AgentPO (#11, ADR-0062).
+- Fédération générale des manifestes : chaque fournisseur déclare ses actions, pas seulement AgentPO (#11, ADR-0062). Livrée le 9 décembre 2026 (PR #219, ouro84/agentpo#236), bascule et preuve réelle faites en production le même jour.
 - Avatars d'iZy au choix (#83) : 5 avatars SVG (robot, renard, ours, Claude, axolotl), même grammaire de mines, choix gardé dans les préférences du navigateur. Livrée le 2 décembre 2026 (PR #147, ADR-0049).
 
 Critère de sortie : Laurent installe iZy OS sur son poste avec le seul prompt du README.
