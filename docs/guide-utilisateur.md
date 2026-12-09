@@ -71,3 +71,6 @@ Le guide est découpé en un fichier par chapitre, et les plus longs en un fichi
 - [Quand ça ne marche pas](guide/18-quand-ca-ne-marche-pas.md)
 - [Ce qui n'est pas encore là](guide/19-ce-qui-n-est-pas-encore-la.md)
 - [Lexique](guide/20-lexique.md)
+- [Installer et mettre à jour](guide/21-installer-et-mettre-a-jour/00-installer-et-mettre-a-jour.md)
+  - [Le diagnostic du poste](guide/21-installer-et-mettre-a-jour/01-le-diagnostic-du-poste.md)
+  - [La procédure d'un fournisseur](guide/21-installer-et-mettre-a-jour/02-la-procedure-d-un-fournisseur.md)

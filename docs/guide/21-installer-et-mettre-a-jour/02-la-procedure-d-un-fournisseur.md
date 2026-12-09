@@ -1,0 +1,31 @@
+# La procédure d'un fournisseur
+
+iZy OS n'installe que sa coquille. Ce qu'un fournisseur demande en plus (Python, clones du code, jetons, graphes, configuration PO pour AgentPO) reste chez lui (ADR-0001, ADR-0063). Pour que la procédure d'iZy OS l'enchaîne, il livre deux fichiers à un emplacement fixe, à côté de son manifeste :
+
+```text
+<fournisseur>/
+  .agenticos/
+    actions.yaml        manifeste (ADR-0062)
+    INSTALL.md          sa procédure : étapes, questions, gestes humains
+    Test-Station.ps1    son diagnostic
+```
+
+## Le diagnostic du fournisseur
+
+`Test-Station.ps1` suit le même contrat que celui d'iZy OS :
+
+- Windows PowerShell 5.1, fichier en ASCII, lecture seule, aucun secret lu ;
+- paramètres : `-AgenticOS <racine d'iZy OS>`, et `-AppDesktop` quand le diagnostic est lancé depuis l'app desktop ;
+- sortie : un objet JSON `{ "format": 1, "controles": [ … ] }`, chaque contrôle avec `id`, `etat`, `gravite`, `constat` et `correction` éventuelle (`code`, `mode`, `commande`, `dossier`), comme décrit dans [Le diagnostic du poste](01-le-diagnostic-du-poste.md) ;
+- code de sortie 0 ou 1 (écart bloquant) ; tout autre code, une sortie illisible ou plus de 5 minutes donnent l'écart `diagnostic-fournisseur-illisible`.
+
+Un `id` fait au plus 64 caractères (lettres, chiffres, `:`, `.`, `_`, `#`, `-`) ; un `code`, des minuscules, chiffres et tirets. Un contrôle hors format est écarté et compté.
+
+## Ce que fait iZy OS
+
+- Il n'appelle le diagnostic que d'un fournisseur chargé : liste explicite de `config.yaml`, ou découvert et accepté. Jamais celui d'un fournisseur en attente, refusé ou écarté : son code ne tourne pas avant l'accord.
+- Il préfixe chaque `id` par le nom du fournisseur (`AgentPO:python`) et garde codes et commandes tels quels.
+- Il ajoute `<nom>:procedure`, qui dit si `INSTALL.md` et `Test-Station.ps1` sont présents.
+- La session suit ensuite l'`INSTALL.md` du fournisseur, jusqu'à ce que ses contrôles soient verts. La mise à jour suit le même enchaînement.
+
+AgentPO écrit les siens dans ouro84/agentpo#239.
