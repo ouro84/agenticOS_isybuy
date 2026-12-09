@@ -43,11 +43,15 @@
 6. Lancer `brief-etat` : il doit finir `OK`.
 7. Contrôler qu'aucune tâche planifiée ne remonte `planificateur:action-inconnue:<dossier><tâche>` dans la santé : toutes les tâches lues comptent (`\AgenticOS\`, `\AgentPO\`…) dès que leur commande lance `cli.ts run <id>` ; une tâche encore sur `Invoke-Routine.ps1` n'est pas regardée.
 
+## Bascule faite le 9 décembre 2026
+
+Faite à 8 h 30, hors créneaux et sans run en cours. La copie du brief ne différait que par ses fins de ligne, repassées en LF. L'ancienne configuration est gardée dans `config.yaml.avant-11`. Avant le pull, le registre fédéré a été chargé à blanc avec le nouveau code et la vraie configuration. Après le redémarrage : mêmes 45 ids, 0 erreur, `undeclared` inchangé, 3 fournisseurs `explicite` / `charge`, santé sans `action-inconnue`, `brief-etat` `OK`.
+
 ## Preuve réelle prévue
 
-Un dossier factice `<parent>/essai-fournisseur/.agenticos/actions.yaml` apparaît « à accepter » ; accepté, son action se lance ; refusé, il se tait. À faire après la fusion, sur la production.
+Un dossier factice `<parent>/essai-fournisseur/.agenticos/actions.yaml` apparaît « à accepter » ; accepté, son action se lance ; refusé, il se tait. Faite le 9 décembre 2026 en production : le dossier est apparu « en attente » ; accepté depuis l'IHM, son action a été chargée et son run (`20261209-085323-essai-fournisseur-387d`) a fini `OK` ; « Ne plus charger » l'a refusé, et un lancement rend `404 action inconnue` ; le dossier factice a ensuite été supprimé. L'entrée `refuse` reste dans `fournisseurs.json`, sans effet.
 
 ## Ce qui reste
 
-- Revue finale faite et ses constats corrigés ; restent `npm run ci` lancé seul, la PR AgenticOS, puis la PR AgentPO.
-- La ligne M10 de la roadmap ne passe à « livrée » qu'après la fusion et la bascule.
+- Rien pour #11 : CI locale verte (5 793 tests), PR #219 et ouro84/agentpo#236 fusionnées le 9 décembre, bascule et preuve réelle faites, issue fermée.
+- M10 reste ouvert : #49 et #50 (prompts d'installation et de mise à jour dans le README).
