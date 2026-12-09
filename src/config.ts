@@ -15,6 +15,7 @@ import { parseDocument } from 'yaml';
 import { DEFAULT_PORT } from './paths.ts';
 import { httpUrlProblem } from './registry/schema.ts';
 import { type DefaultModel, isModelChoice } from './runs/model.ts';
+import { parseStationConfig, type StationConfig } from './registry/station-values.ts';
 
 /** Racine d'AgenticOS, déduite de l'emplacement du code (ce fichier est dans `src/`), jamais du dossier courant. */
 export const AGENTICOS_ROOT = path.resolve(import.meta.dirname, '..');
@@ -78,6 +79,11 @@ export interface UserConfig {
   cloudEnvironmentId: string | null;
   /** Identifiant complet de modèle par alias, pour le corps d'une routine (le cloud n'accepte pas l'alias). */
   cloudModelIds: Record<'haiku' | 'sonnet' | 'opus', string>;
+  /**
+   * Valeurs de poste des fournisseurs (#221, ADR-0065) : fournisseur, puis nom de valeur, vers un chemin. Seule la forme
+   * est validée ici ; le type et l'existence se vérifient au chargement du registre, qui connaît la déclaration.
+   */
+  poste: StationConfig;
 }
 
 /** Connecteur claude.ai attaché à une routine (ADR-0056). */
@@ -95,7 +101,7 @@ export const CONFIG_KEYS: readonly ConfigKey[] = [
   'runsDir', 'stateDir', 'registry', 'personaFile', 'port', 'claudePath', 'providers', 'providerRoots', 'taskFolders', 'scheduleFolder', 'operatorName',
   'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'subjectsDir', 'jiraBrowseUrl', 'claudeDebugLog',
   'defaultModel', 'autoRunsPerDay', 'cloudDropPage', 'cloudDrivePath', 'cloudConnectors', 'cloudEnvironmentId',
-  'cloudModelIds',
+  'cloudModelIds', 'poste',
 ];
 
 /** Page de dépôt claude.ai (ADR-0056) : adresse d'un artefact, rien d'autre. */
@@ -199,6 +205,7 @@ export function defaultConfig(root: string = AGENTICOS_ROOT): UserConfig {
     cloudConnectors: {},
     cloudEnvironmentId: null,
     cloudModelIds: { ...DEFAULT_CLOUD_MODEL_IDS },
+    poste: {},
   };
 }
 
@@ -373,6 +380,7 @@ const CHECKS: Record<ConfigKey, Check> = {
     }
     return { ok: true, value: out };
   },
+  poste: (value) => parseStationConfig(value),
 };
 
 /** Clé inconnue telle qu'un message peut la citer : nom simple et court, sinon rien. */
