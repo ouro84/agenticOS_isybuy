@@ -10,6 +10,7 @@ import { LineCounter, isMap, isScalar, isSeq, parseDocument } from 'yaml';
 import type { Pair, YAMLMap } from 'yaml';
 import { isProposableToolName } from '../runs/proposals.ts';
 import { runsDir, stateDir } from '../runs/store.ts';
+import { readSuggestion } from '../suggestions/manifest.ts';
 import { isInside } from '../paths.ts';
 import { OS_PROVIDER } from './provider.ts';
 import { cloudProblem } from '../cloud/eligibility.ts';
@@ -134,6 +135,7 @@ export function fileSignature(file: string, stat: RegistryStat = defaultStat): F
 const COMMON_KEYS = [
   'id', 'label', 'runner', 'cwd', 'params', 'timeout',
   'allowedTools', 'outputs', 'model', 'gain_minutes', 'url', 'schedule', 'description', 'details', 'state_of', 'fournit', 'echeance',
+  'suggestion',
 ];
 const RUNNER_KEYS: Record<RunnerKind, string[]> = {
   claude: ['prompt', 'prompt_file', 'skill', 'skill_file', 'skill_args', 'add_dirs', 'proposable_tools', 'prepare', 'mcp', 'hooks', 'setting_sources', 'agent', 'contexte_sujet', 'contexte_sujets', 'corrections', 'declenche', 'cloud'],
@@ -1272,6 +1274,20 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
       return;
     }
     ctx.providers.set(action.provides, { id: action.id, source: action.source });
+  }
+  // Suggestions du fournisseur (#222, ADR-0064) : lues une fois l'action acceptée ; une sous-clé fautive est ignorée seule,
+  // avec un avertissement, et l'action charge sans elle (D449). Sans `suggestion:`, l'action reste identique à l'octet.
+  const suggestionNode = node('suggestion');
+  if (suggestionNode !== undefined) {
+    let raw: unknown;
+    try {
+      raw = (suggestionNode as { toJSON?: () => unknown }).toJSON?.() ?? (isScalar(suggestionNode) ? suggestionNode.value : undefined);
+    } catch {
+      raw = Symbol('illisible');
+    }
+    const read = readSuggestion(raw, action);
+    for (const issue of read.issues) ctx.warnings.push({ file, line: lineOf(suggestionNode, start), field: issue.field, message: issue.message });
+    if (read.suggestion !== undefined) action = { ...action, suggestion: read.suggestion };
   }
   ctx.declared.set(action.id, action.source);
   ctx.actions.push(action);

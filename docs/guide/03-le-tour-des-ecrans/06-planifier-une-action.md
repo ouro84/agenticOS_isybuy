@@ -15,5 +15,7 @@ Le bloc **Planification** de la fiche d'une action règle sa tâche du Planifica
 
 En ligne de commande, le même geste : `agenticos schedule set <action> --modele quotidien --heure 07:30` (autres options : `--jours lun,jeu --semaines 2` ; `--heures 2 --debut 08:00 --fin 18:00 --jours ouvres` ; `--param nom=valeur`), puis `enable`, `disable`, `delete`, `reprendre`. Un refus sort en code 2 sous la forme « Planification impossible : <raison> ». La commande coupe proprement à 100 s (code 1, sous les 120 s du launcher) et ne laisse jamais deux tâches actives. Sous `node --test`, la lecture et l'écriture réelles du Planificateur refusent de s'exécuter.
 
+Pour voir les cadences que les fournisseurs suggèrent, face aux tâches déjà posées : `agenticos suggestions` (voir [Suggérer une cadence et des accords](../14-declarer-une-action/07-suggerer-une-cadence-et-des-accords.md#ce-que-voit-lutilisateur)). La commande ne planifie rien ; elle donne pour chaque case la commande `schedule` à lancer.
+
 ---
 [Sommaire](../../guide-utilisateur.md)

@@ -167,17 +167,21 @@ function readPromptSource(kind: string, file: string): string {
  * `addDirs` : substitués puis vérifiés un par un. Toute exception ici = aucun run créé (launchRun, code 2).
  */
 export function snapshotAction(action: Action, values: ParamValues, now: Date = new Date(), read: SourceReader = readPromptSource): Action {
-  return withoutEcheance(buildSnapshot(action, values, now, read));
+  return withoutRegistryOnly(buildSnapshot(action, values, now, read));
 }
 
 /** Lecture d'un fichier de consigne (`kind` le nomme dans l'erreur) ; le paquet cloud lit la branche principale du fournisseur (ADR-0056). */
 export type SourceReader = (kind: string, file: string) => string;
 
-/** `echeance` (ADR-0054) se lit dans le registre courant, à la lecture : elle n'entre pas dans l'instantané. */
-function withoutEcheance(action: Action): Action {
-  if (!Object.hasOwn(action, 'echeance')) return action;
+/**
+ * `echeance` (ADR-0054) se lit dans le registre courant, à la lecture ; `suggestion` (ADR-0064) ne sert qu'à
+ * `agenticos suggestions`. Ni l'une ni l'autre n'entre dans l'instantané : un run reste identique à l'octet.
+ */
+function withoutRegistryOnly(action: Action): Action {
+  if (!Object.hasOwn(action, 'echeance') && !Object.hasOwn(action, 'suggestion')) return action;
   const copy = { ...action };
   delete copy.echeance;
+  delete copy.suggestion;
   return copy;
 }
 

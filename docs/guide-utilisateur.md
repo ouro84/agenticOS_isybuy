@@ -65,6 +65,7 @@ Le guide est découpé en un fichier par chapitre, et les plus longs en un fichi
   - [Déclarer une sonde](guide/14-declarer-une-action/04-declarer-une-sonde.md)
   - [Déclarer un fournisseur](guide/14-declarer-une-action/05-declarer-un-fournisseur.md)
   - [Déclarer des valeurs de poste](guide/14-declarer-une-action/06-declarer-des-valeurs-de-poste.md)
+  - [Suggérer une cadence et des accords](guide/14-declarer-une-action/07-suggerer-une-cadence-et-des-accords.md)
 - [Ce qu'un run a le droit de faire](guide/15-ce-qu-un-run-a-le-droit-de-faire.md)
 - [Où sont les fichiers](guide/16-ou-sont-les-fichiers.md)
 - [Configuration par utilisateur](guide/17-configuration-par-utilisateur.md)
