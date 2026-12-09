@@ -22,9 +22,25 @@ Règles de permission de Claude Code (vérifiées le 17 novembre 2026) : une éc
 
 La suite complète dure 2 min 30 à 6 minutes et ses tests de délai échouent quand la machine est chargée ou passe en veille moderne (tests figés 290 secondes, événements 506 et 507 de Kernel-Power dans le journal Système) : la lancer seule, veille bloquée, avant de conclure à une régression.
 
+Commande vérifiée le 9 décembre 2026 (#231), à lancer par l'outil PowerShell depuis le dossier du clone, en arrière-plan :
+
+```powershell
+$t = Add-Type -Name Veille -Namespace AgenticOS -PassThru -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint esFlags);'
+# ES_CONTINUOUS | ES_SYSTEM_REQUIRED : 0x80000001 écrit en décimal, le littéral hexadécimal est un Int32 négatif sous PowerShell 5.1.
+if ($t::SetThreadExecutionState([uint32]2147483649) -eq 0) { throw 'veille non bloquée' }
+try { cmd /c "npm run ci > C:\dev\ci-<n>.log 2>&1"; $code = $LASTEXITCODE } finally { [void]$t::SetThreadExecutionState([uint32]2147483648) }
+exit $code
+```
+
+Deux erreurs à ne pas refaire. `SetThreadExecutionState(0x80000001)` échoue à la conversion en `UInt32` : la veille n'est pas bloquée, et sans contrôle du retour, rien ne s'arrête. `npm run ci *> fichier` sous PowerShell 5.1 écrit le journal en UTF-16, que `grep` ne lit pas ; la redirection par `cmd /c` le garde en UTF-8. Bilan : `grep -aE "(tests|pass|fail|cancelled) [0-9]+$"` dans le journal.
+
 ## Configuration lue par un test hors `node --test`
 
 Configuration (ADR-0026) : un test lancé hors `node --test` (`node test/x.test.ts`, `--test-isolation=none`) lit la vraie configuration du poste (`NODE_TEST_CONTEXT` absent) ; les tests qui lancent un run posent `AGENTICOS_CONFIG` vers un fichier temporaire.
+
+## Serveur isolé pour vérifier un affichage
+
+Un second serveur lancé par `AGENTICOS_CONFIG` (port, `runsDir`, `stateDir` et `subjectsDir` temporaires) ne touche pas la production. Mais avec un `runsDir` vide et les vrais fournisseurs, il lance de lui-même les rôles qu'il ne trouve pas à jour : constaté le 9 décembre 2026 (#231), trois runs réels de lecture (`notion-todo`, `agenda-du-jour`, `attentes-jira`) dans la minute qui a suivi le démarrage du serveur et l'ouverture du dashboard. Ils lisent Notion, Outlook et Jira et consomment des jetons. Pour une vérification d'affichage, garder dans la configuration isolée un fournisseur sans rôle `fournit` (fixture de test), ou arrêter les runs nés par `agenticos stop <id>` avec la même `AGENTICOS_CONFIG`, puis le serveur.
 
 ## Scripts lancés par le serveur ou un worker
 
