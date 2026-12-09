@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, it } from 'node:test';
+import { after, describe, it } from 'node:test';
 import {
   CONNECTORS_ACTION_ID, MAX_CONNECTOR_ERROR, MAX_CONNECTORS_BLOCK_BYTES, STALE_AFTER_MS, connectorHealthErrors,
 } from '../src/server/connectors.ts';
@@ -98,9 +100,9 @@ describe('connectorHealthErrors', () => {
   });
 
   it("message d'erreur : tronqué, nettoyé des caractères de contrôle, sans chemin absolu", () => {
-    const dirty = `C:\\Users\\Arnaud\\secret\\x.json boom\u0007\u202e\nligne /home/arnaud/.claude/token ${'a'.repeat(500)}`;
+    const dirty = `C:\\Users\\demo\\secret\\x.json boom\u0007\u202e\nligne /home/demo/.claude/token ${'a'.repeat(500)}`;
     const [issue] = connectorHealthErrors(run(report({ notion: { ok: false, error: dirty }, jira: ok, outlook: ok }), { status: 'PARTIEL' }), NOW);
-    assert.doesNotMatch(issue.message, /Users|home|arnaud|secret/i);
+    assert.doesNotMatch(issue.message, /Users|home|demo|secret/i);
     assert.doesNotMatch(issue.message, /[\u0000-\u0008\u000A-\u001F\u202e]/);
     assert.match(issue.message, /<chemin>/);
     const detail = issue.message.replace(/^Connecteur Notion coupé : /, '');
@@ -151,16 +153,33 @@ describe('connectorHealthErrors — statut, noms, refus', () => {
   });
 });
 
-describe('Install-RoutineTask.ps1', () => {
-  const script = path.join(import.meta.dirname, '..', 'scripts', 'Install-RoutineTask.ps1');
-  const call = (...args: string[]) => spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, ...args], { encoding: 'utf8', timeout: 60_000 });
+// Configuration d'essai : jamais celle du poste (piège « test hors node --test »). Absente : défauts neutres.
+const configDir = mkdtempSync(path.join(tmpdir(), 'agenticos-schedule-folder-'));
+after(() => rmSync(configDir, { recursive: true, force: true }));
+const essaiConfig = path.join(configDir, 'config.yaml');
+writeFileSync(essaiConfig, "scheduleFolder: '\\Essai iZy\\'\ntaskFolders: ['\\Essai iZy\\']\n");
+const scriptsDir = path.join(import.meta.dirname, '..', 'scripts');
+const powershell = (script: string, config: string, ...args: string[]) => spawnSync(
+  'powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(scriptsDir, script), ...args],
+  { encoding: 'utf8', timeout: 60_000, env: { ...process.env, AGENTICOS_CONFIG: config } },
+);
 
-  it('-WhatIf décrit la tâche sans rien enregistrer', () => {
+describe('Install-RoutineTask.ps1', () => {
+  const call = (...args: string[]) => powershell('Install-RoutineTask.ps1', path.join(configDir, 'absente.yaml'), ...args);
+
+  it('-WhatIf décrit la tâche sans rien enregistrer ; sans configuration : \\AgenticOS\\', () => {
     const r = call('-TaskName', 'sante-connecteurs', '-Action', 'sante-connecteurs', '-At', '07:30', '-WhatIf');
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.match(r.stdout, /\\AgenticOS\\sante-connecteurs/);
     assert.match(r.stdout, /07:30/);
     assert.match(r.stdout, /run sante-connecteurs/);
+  });
+
+  it('dossier du Planificateur lu dans scheduleFolder de la configuration (#224)', () => {
+    const r = powershell('Install-RoutineTask.ps1', essaiConfig, '-TaskName', 'sante-connecteurs', '-Action', 'sante-connecteurs', '-At', '07:30', '-WhatIf');
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /\\Essai iZy\\sante-connecteurs/);
+    assert.doesNotMatch(r.stdout, /\\AgenticOS\\/);
   });
 
   it('refuse un nom, une action ou une heure invalides', () => {
@@ -171,5 +190,13 @@ describe('Install-RoutineTask.ps1', () => {
       const r = call(...args);
       assert.equal(r.status, 1, `${flag} ${JSON.stringify(value)} : ${r.stdout}${r.stderr}`);
     }
+  });
+});
+
+describe('Install-StartupTask.ps1', () => {
+  it('dossier du Planificateur lu dans scheduleFolder (#224) : -Uninstall d’une tâche absente ne touche rien', () => {
+    const r = powershell('Install-StartupTask.ps1', essaiConfig, '-Uninstall', '-TaskName', 'absente-224');
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /\\Essai iZy\\absente-224 n'existe pas/);
   });
 });

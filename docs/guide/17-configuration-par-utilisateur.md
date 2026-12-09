@@ -2,11 +2,12 @@
 
 Ce qui dépend du poste ou de la personne se règle dans un fichier à soi, `%USERPROFILE%\.agenticos\config.yaml` (ADR-0026), jamais dans le code. Sans ce fichier, tout reste à sa place : runs dans `runs/`, état dans `state/`, registre `actions.yaml`, répliques `persona.yaml`, port 4680, recherche habituelle de claude. Trois réglages ont un défaut neutre : le Planificateur ne lit que `\AgenticOS\`, les consignes envoyées à claude parlent de « l'utilisateur », et une action claude sans modèle déclaré ni fiche d'agent part en Sonnet (`defaultModel`).
 
-Pour l'écrire, copier `config.example.yaml` du dépôt à cet emplacement et décommenter les seules clés à changer. Le mien :
+Pour l'écrire, copier `config.example.yaml` du dépôt à cet emplacement et décommenter les seules clés à changer. Par exemple, pour Camille, dont un fournisseur range aussi des tâches sous `\Fournisseur\` :
 
 ```yaml
-operatorName: Arnaud
-taskFolders: ['\AgentPO\', '\AgenticOS\']
+operatorName: Camille
+jiraBrowseUrl: 'https://exemple.atlassian.net/browse/'
+taskFolders: ['\Fournisseur\', '\AgenticOS\']
 ```
 
 | clé | rôle | défaut |
@@ -21,12 +22,12 @@ taskFolders: ['\AgentPO\', '\AgenticOS\']
 | `providerRoots` | dossiers dont chaque sous-dossier peut porter `.agenticos/actions.yaml` : chemins absolus, 32 au plus, hors racine de volume (#11) | le dossier qui contient la racine du code |
 | `poste` | [valeurs de poste](14-declarer-une-action/06-declarer-des-valeurs-de-poste.md#déclarer-des-valeurs-de-poste) des fournisseurs : nom du fournisseur, puis nom de la valeur, vers un chemin absolu à lettre de lecteur (`poste: { AgentPO: { codeIsybuy: 'D:\dev\isybuy\ibatsolution' } }`), 32 fournisseurs et 32 valeurs par fournisseur au plus (#221). Le type et l'existence se vérifient au chargement du registre : une action qui cite une valeur absente ou invalide est retirée, avec une erreur qui nomme la clé ; une valeur qu'aucun fournisseur chargé ne déclare est signalée | aucune |
 | `taskFolders` | dossiers du Planificateur lus pour « Prochain passage » | `['\AgenticOS\']` |
-| `scheduleFolder` | dossier du Planificateur où [`agenticos schedule`](03-le-tour-des-ecrans/06-planifier-une-action.md#planifier-une-action) écrit les tâches ; doit figurer dans `taskFolders` (au moins un niveau, jamais la racine) | `\AgenticOS\` |
+| `scheduleFolder` | dossier du Planificateur où [`agenticos schedule`](03-le-tour-des-ecrans/06-planifier-une-action.md#planifier-une-action) écrit les tâches, et où `scripts\Install-StartupTask.ps1` et `scripts\Install-RoutineTask.ps1` posent les leurs ; doit figurer dans `taskFolders` (au moins un niveau, jamais la racine) | `\AgenticOS\` |
 | `retentionCompressAfterDays`, `retentionDeleteAfterDays` | [rétention des runs](16-ou-sont-les-fichiers.md#rétention-des-runs) : jours après la fin d'un run avant la compression, puis la suppression, du transcript et du dossier préparé (1 à 3650) | 7, 90 |
 | `defaultModel` | Modèle d'une action claude qui ne déclare ni `model:` ni fiche d'agent : `haiku`, `sonnet` ou `opus` ; `inherit` ne passe aucun `--model`, le modèle de `%USERPROFILE%\.claude\settings.json` s'applique (ADR-0042). Pris par le run suivant tout de suite, par le sélecteur du lanceur au redémarrage du serveur | `sonnet` |
 | `autoRunsPerDay` | plafond des runs de déclencheur par jour local, de 0 à 100 ; 0 coupe tout départ de déclencheur. Une valeur écrite mais invalide (négative, au-delà de 100, non entière, texte) vaut 0, avec un avertissement : le garde-fou reste fermé | 10 |
 | `claudeDebugLog` | `true` : `claude` écrit son journal de débogage, horodaté à la milliseconde, dans `claude-debug.log` du dossier de chaque run et dans `claude-auth-debug.log` du dossier d'état pour la sonde du login (voir [Quand ça ne marche pas](18-quand-ca-ne-marche-pas.md#quand-ça-ne-marche-pas)). Pris par le run suivant tout de suite, par la sonde au redémarrage du serveur. Plusieurs Mo par run, hors rétention : à couper après la mesure | `false` |
-| `operatorName` | nom cité dans les consignes envoyées à claude : « Réponses de… », « un texte de… » et « Note de… » (réponses aux questions), « Autorisation d’iZy OS : X a examiné » et « Précision de… » (autorisation) ; lettres, apostrophe, espace, point et trait d'union, 60 caractères au plus | `l'utilisateur` |
+| `operatorName` | nom cité dans les consignes envoyées à claude : « Réponses de… », « un texte de… » et « Note de… » (réponses aux questions), « Autorisation d’iZy OS : X a examiné » et « Précision de… » (autorisation). C'est aussi le nom par lequel iZy salue le matin (« Bonjour Camille. ») ; sans nom réglé, iZy dit seulement « Bonjour. » ; lettres, apostrophe, espace, point et trait d'union, 60 caractères au plus | `l'utilisateur` |
 | `cloudDropPage` | adresse `https://claude.ai/artifact/<id>` de la page privée où les routines déposent leurs comptes rendus ([runs cloud](03-le-tour-des-ecrans/07-faire-tourner-une-action-sur-claude-ai.md)). Absente : déport coupé, ni paquet ni rapatriement | aucune |
 | `cloudDrivePath` | chemin du dossier d'état vu depuis la racine du OneDrive, tel que la routine le lit (`Documents/AgenticOS/state`) | déduit de `stateDir` sous `%OneDriveCommercial%`, sinon `%OneDrive%` |
 | `cloudConnectors` | connecteurs claude.ai attachés aux routines, par nom d'outil (`Notion: { uuid, url }`) | aucun |

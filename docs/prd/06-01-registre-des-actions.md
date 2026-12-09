@@ -1,6 +1,6 @@
 # 6.1 Registre des actions
 
-- R1. Un fichier central `actions.yaml` à la racine d'iZy OS déclare les actions de plomberie de l'OS et inclut `providers/notion-sujets`. Les fournisseurs externes ne s'y listent plus : ils viennent de la clé `providers` de la configuration du poste et de la découverte sous `providerRoots` (R215 à R222, ADR-0062).
+- R1. Un fichier central `actions.yaml` à la racine d'iZy OS déclare les seules actions de plomberie de l'OS. Les fournisseurs ne s'y listent pas : ils viennent de la clé `providers` de la configuration du poste et de la découverte sous `providerRoots` (R215 à R222, ADR-0062). Depuis le 9 décembre 2026 (#224, D427), le dépôt ne livre plus aucun fournisseur : `proposer-sujet-notion`, qui nomme une base Notion d'iSYBUY, est passée chez AgentPO.
 - R2. Le serveur recharge le registre à chaud quand un manifeste change.
 - R3. Détection de dérive : une consigne présente dans un dossier que le manifeste d'un fournisseur déclare par `drift` (par exemple `AgentPO\scripts\consignes\`) sans action déclarée apparaît avec un badge « non déclarée » (R222).
 - R4. Un manifeste invalide est signalé dans l'interface avec la ligne fautive ; les actions valides restent utilisables.
@@ -8,9 +8,7 @@
 Exemple de manifestes :
 
 ```yaml
-# actions.yaml racine d'AgenticOS : la plomberie de l'OS et le fournisseur livré avec le code, rien d'autre
-include:
-  - providers/notion-sujets/actions.yaml
+# actions.yaml racine d'AgenticOS : la plomberie de l'OS, rien d'autre
 actions:
   - id: prune-runs
     label: Rétention des runs

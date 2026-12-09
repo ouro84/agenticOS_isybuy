@@ -17,7 +17,7 @@ import type { RunMeta } from '../src/runs/store.ts';
 
 const T = Date.parse('2026-10-16T10:00:00.000Z');
 const ALIVE = new Set([1, 2, 3, 4, 5, 6, 7, 8]);
-const ctx: QueueContext = { now: T, isAlive: (pid) => ALIVE.has(pid), host: 'PC-ARNAUD', queueMaxWaitMs: 60_000 };
+const ctx: QueueContext = { now: T, isAlive: (pid) => ALIVE.has(pid), host: 'PC-DEMO', queueMaxWaitMs: 60_000 };
 const iso = (ms: number) => new Date(ms).toISOString();
 
 const action: ScriptAction = {
@@ -36,7 +36,7 @@ function meta(id: string, patch: Record<string, unknown> = {}): RunMeta {
   const raw = {
     schemaVersion: 1, id, actionId: 'essai', provider: 'Test', runner: 'script', params: {}, action,
     invocation: { argv: [], cwd: tmpdir(), detached: true }, status: 'EN_COURS', cause: null,
-    createdAt: iso(T - 30_000), startedAt: iso(T - 10_000), queuedAt: null, host: 'pc-arnaud',
+    createdAt: iso(T - 30_000), startedAt: iso(T - 10_000), queuedAt: null, host: 'pc-demo',
     endedAt: null, durationMs: null, exitCode: null, pid: 1, childPid: null, costUsd: null, sessionId: null,
     parentRunId: null, permissionDenials: null, outputs: null,
     ...patch,
@@ -195,7 +195,7 @@ describe('queue : clé de doublon (AC-3)', () => {
       params: { cle: 'a', mode: 'complet', cible: 'sortie' }, action: withDefault,
       invocation: { argv: [], cwd: 'C:\\base', detached: true },
     });
-    assert.equal(findDuplicate([existing], keyOf({ cle: 'a', cible: 'C:\\BASE\\sortie' }), { host: 'pc-arnaud', platform: 'win32' })?.id, existing.id);
+    assert.equal(findDuplicate([existing], keyOf({ cle: 'a', cible: 'C:\\BASE\\sortie' }), { host: 'pc-demo', platform: 'win32' })?.id, existing.id);
   });
 
   it('un text reste sensible à la casse ; l’ordre des paramètres ne compte pas', () => {
@@ -211,8 +211,8 @@ describe('queue : clé de doublon (AC-3)', () => {
     const foreign = meta('20261016-090000-essai-0002', { params, host: 'AUTRE-PC', createdAt: iso(T - 40_000) });
     const other = meta('20261016-090000-essai-0003', { params: { cle: 'b', mode: 'complet' } });
     const waiting = queued('20261016-090000-essai-0004', 20_000, { params });
-    assert.equal(findDuplicate([final, foreign, other, waiting], wanted, { host: 'pc-arnaud', platform: 'win32' })?.id, waiting.id);
-    assert.equal(findDuplicate([final, foreign, other], wanted, { host: 'pc-arnaud', platform: 'win32' }), null);
+    assert.equal(findDuplicate([final, foreign, other, waiting], wanted, { host: 'pc-demo', platform: 'win32' })?.id, waiting.id);
+    assert.equal(findDuplicate([final, foreign, other], wanted, { host: 'pc-demo', platform: 'win32' }), null);
   });
 });
 

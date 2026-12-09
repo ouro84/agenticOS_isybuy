@@ -34,7 +34,7 @@ Le `actions.yaml` du code incluait en dur `../AgentPO`, `../AgentQA` et `provide
 
 ## Conséquences
 
-- Le `actions.yaml` du code ne garde que la plomberie de l'OS et l'include de `providers/notion-sujets`. Le dépôt ne contient plus de trigger ni de chemin de poste.
+- Le `actions.yaml` du code ne garde que la plomberie de l'OS et l'include de `providers/notion-sujets`. Le dépôt ne contient plus de trigger ni de chemin de poste. Depuis le 9 décembre 2026 (#224, D427), l'include est retiré aussi : `proposer-sujet-notion` vit chez AgentPO (voir ADR-0037).
 - La bascule du poste d'Arnaud est ordonnée (bilan du 8 décembre) : `providers:` dans `config.yaml` avant de tirer le code, sans quoi AgentPO, AgentQA et brief disparaissent ; la PR AgentPO qui porte `drift` est fusionnée avant.
 - Un poste neuf découvre les dossiers voisins et en présente chaque manifeste, sans le charger, dans l'encart « Fournisseurs à accepter » de l'écran Actions.
 - Un fournisseur s'exécute avec les droits de son manifeste dès l'accord : accepter est une décision de confiance, d'où l'affichage des actions et des outils déclarés avant le geste.

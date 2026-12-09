@@ -64,7 +64,7 @@ describe('familles et noms d’outils', () => {
   });
 
   it('réduit les chemins longs à leurs deux derniers segments', () => {
-    assert.equal(shortArg('C:\\Users\\Arnaud\\Projets\\AgentPO\\journal\\x.md'), '…/journal/x.md');
+    assert.equal(shortArg('C:\\Users\\demo\\Projets\\AgentPO\\journal\\x.md'), '…/journal/x.md');
     assert.equal(shortArg('select:mcp__claude_ai_Atlassian__getJiraIssue'), 'select:getJiraIssue');
     assert.equal(shortArg(undefined), '');
   });

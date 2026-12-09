@@ -1,11 +1,9 @@
 # Registre des actions d'AgenticOS (PRD, section 6.1).
 # Les fournisseurs externes ne sont plus listés ici (ADR-0062) : ils se déclarent dans `providers:` de la config du
-# poste ou se découvrent sous `providerRoots`, puis s'acceptent. Ce registre ne garde que la plomberie de l'OS et
-# le fournisseur livré avec le code (notion-sujets).
+# poste ou se découvrent sous `providerRoots`, puis s'acceptent. Ce registre ne garde que la plomberie de l'OS : la
+# proposition d'un sujet dans Notion (`proposer-sujet-notion`, rôle `fournit: proposition-notion`) vit chez AgentPO
+# depuis le 9 décembre 2026 (#224, D427), parce que sa consigne nomme une base Notion d'iSYBUY (ADR-0001).
 # Les chemins d'un manifeste se résolvent par rapport au fichier qui les déclare.
-
-include:
-  - providers/notion-sujets/actions.yaml
 
 # Actions de plomberie de l'OS (#34, D12) : sonde quotidienne des connecteurs claude.ai (lecture seule, Haiku).
 # Le serveur lit son dernier CR (src/server/connectors.ts) et montre chaque connecteur KO dans le bandeau.

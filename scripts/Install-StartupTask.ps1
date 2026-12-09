@@ -1,6 +1,7 @@
 ﻿<#
 .SYNOPSIS
-Installe, contrôle ou retire la tâche planifiée \AgenticOS\serveur qui démarre le serveur AgenticOS à l'ouverture de session.
+Installe, contrôle ou retire la tâche planifiée <scheduleFolder>serveur qui démarre le serveur AgenticOS à l'ouverture de session.
+Le dossier du Planificateur est scheduleFolder de la configuration du poste (\AgenticOS\ par défaut, #224).
 
 .DESCRIPTION
 Sans option : contrôle node et l'utilisateur, construit dist\ (npm run build), épingle le dossier AgenticOS
@@ -18,13 +19,13 @@ au serveur (LastTaskResult 0xC000013A, constaté les 15 et 16 octobre 2026). con
 Attention, deux points qui surprennent en développement :
 - Le serveur de la tâche occupe le port configuré (4680 par défaut). Un autre serveur (pane, dev) ne peut pas écouter en même temps.
 - Il ne charge le code et le registre qu'une fois. Après une modification (code, actions.yaml, manifeste) :
-  Stop-ScheduledTask -TaskPath '\AgenticOS\' -TaskName serveur, puis Start-ScheduledTask -TaskPath '\AgenticOS\' -TaskName serveur.
+  Stop-ScheduledTask -TaskPath '<scheduleFolder>' -TaskName serveur, puis Start-ScheduledTask -TaskPath '<scheduleFolder>' -TaskName serveur.
   Réinstaller n'arrête pas l'instance en cours : le script le signale.
 
 Pour retirer la tâche : scripts\Install-StartupTask.ps1 -Uninstall. Le dossier épinglé n'est pas désépinglé
-(attrib -P "<racine>\*" /S /D le ferait), et le dossier de tâches \AgenticOS\ reste.
+(attrib -P "<racine>\*" /S /D le ferait), et le dossier de tâches <scheduleFolder> reste.
 
-Le script ne touche qu'à la tâche nommée par -TaskName sous \AgenticOS\ : jamais de joker, jamais les tâches
+Le script ne touche qu'à la tâche nommée par -TaskName sous <scheduleFolder> : jamais de joker, jamais les tâches
 \AgentPO\. Il ne demande aucune élévation : un accès refusé arrête le script avec un message.
 
 Codes de sortie : 0 si tout va bien (ou tâche déjà absente avec -Uninstall), 1 pour toute erreur ou tout écart de -Verify.
@@ -36,7 +37,7 @@ Arrête puis retire la tâche. Tâche absente : message et code 0.
 Relit la tâche enregistrée et contrôle chaque réglage ; sort en 1 au premier écart. Seul, n'enregistre rien.
 
 .PARAMETER TaskName
-Nom de la tâche sous \AgenticOS\ (défaut : serveur). Lettres, chiffres, point, tiret et tiret bas seulement.
+Nom de la tâche sous <scheduleFolder> (défaut : serveur). Lettres, chiffres, point, tiret et tiret bas seulement.
 
 .PARAMETER Script
 Script lancé par la tâche (défaut : scripts\Start-Server.ps1 à côté de ce script). Il reçoit -Node.
@@ -61,7 +62,6 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$TaskPath = '\AgenticOS\'
 $root = Split-Path -Parent $PSScriptRoot
 if ([string]::IsNullOrWhiteSpace($Script)) { $Script = Join-Path $PSScriptRoot 'Start-Server.ps1' }
 $ACCESS_DENIED = '(?i)acc[eè]s (est )?refus|access is denied|0x80070005|UnauthorizedAccess'
@@ -81,7 +81,7 @@ function Fail-OnAccessDenied {
     Fail "$Action a échoué : $text"
 }
 
-# Une tâche nommée sans joker ni séparateur : ce script ne peut viser que \AgenticOS\<nom>.
+# Une tâche nommée sans joker ni séparateur : ce script ne peut viser que <scheduleFolder><nom>.
 if ($TaskName -notmatch '^[A-Za-z0-9._-]+$') {
     Fail "-TaskName « $TaskName » invalide (lettres, chiffres, point, tiret, tiret bas ; ni joker ni séparateur)."
 }
@@ -106,6 +106,11 @@ function Resolve-Node {
     if ([int]$Matches[1] -lt 24) { Fail "node 24 ou plus requis (reçu : $text)." }
     return $path
 }
+
+$node = Resolve-Node
+# Dossier du Planificateur : scheduleFolder de la configuration du poste, lu par src\config.ts (rien en dur, #224).
+. (Join-Path $PSScriptRoot 'Get-ScheduleFolder.ps1')
+try { $TaskPath = Get-ScheduleFolder -Node $node -Root $root } catch { Fail $_.Exception.Message }
 
 $conhost = Join-Path $env:SystemRoot 'System32\conhost.exe'
 
@@ -195,7 +200,6 @@ if ($Uninstall) {
 
 # --- Contrôles communs -----------------------------------------------------------------------------
 
-$node = Resolve-Node
 $scriptPath = [System.IO.Path]::GetFullPath($Script)
 
 if ($Verify) {

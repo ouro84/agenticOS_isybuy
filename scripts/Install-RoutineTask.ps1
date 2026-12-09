@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-Cree, met a jour ou retire une tache planifiee quotidienne \AgenticOS\<TaskName> qui lance "agenticos run <Action>".
+Cree, met a jour ou retire une tache planifiee quotidienne <scheduleFolder><TaskName> qui lance "agenticos run <Action>".
+Le dossier du Planificateur est scheduleFolder de la configuration du poste (\AgenticOS\ par defaut, #224).
 
 .DESCRIPTION
 Script generique et idempotent (sante-connecteurs, prune...). Relancer le script met la definition a jour sans doublon
@@ -9,14 +10,14 @@ conhost.exe --headless "<node>" "<racine>\src\cli.ts" run <Action>, utilisateur 
 sans elevation, -AllowStartIfOnBatteries, StartWhenAvailable (un passage manque, ex. PC eteint a l'heure dite,
 part au demarrage suivant). Une instance a la fois, duree maximale 1 h.
 
-Le script ne touche qu'a la tache nommee sous \AgenticOS\ : jamais de joker, jamais les taches \AgentPO\ ni
-\AgenticOS\serveur sauf si -TaskName le dit. Aucune elevation : un acces refuse arrete le script.
+Le script ne touche qu'a la tache nommee sous <scheduleFolder> : jamais de joker, jamais les taches \AgentPO\ ni
+<scheduleFolder>serveur sauf si -TaskName le dit. Aucune elevation : un acces refuse arrete le script.
 Il ne lance pas la tache et ne lance aucun run.
 
 Codes de sortie : 0 si tout va bien (ou tache deja absente avec -Uninstall, ou essai a blanc), 1 pour toute erreur.
 
 .PARAMETER TaskName
-Nom de la tache sous \AgenticOS\. Commence par une lettre ou un chiffre ; lettres, chiffres, point, tiret, tiret bas seulement. Obligatoire.
+Nom de la tache sous <scheduleFolder>. Commence par une lettre ou un chiffre ; lettres, chiffres, point, tiret, tiret bas seulement. Obligatoire.
 
 .PARAMETER Action
 Id de l'action du registre a lancer (agenticos run <Action>). Meme alphabet que -TaskName. Obligatoire sauf -Uninstall.
@@ -60,7 +61,6 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$TaskPath = '\AgenticOS\'
 $root = Split-Path -Parent $PSScriptRoot
 $ACCESS_DENIED = '(?i)acc.s (est )?refus|access is denied|0x80070005|UnauthorizedAccess'
 
@@ -76,6 +76,18 @@ if (-not $Uninstall) {
     if ([string]::IsNullOrEmpty($Action) -or $Action -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*\z') { Fail "-Action invalide ou absente (commence par une lettre ou un chiffre ; lettres, chiffres, point, tiret, tiret bas)." }
     if ([string]::IsNullOrEmpty($At) -or $At -notmatch '^([01][0-9]|2[0-3]):[0-5][0-9]\z') { Fail "-At invalide ou absent (HH:mm, 24 h, ex. 07:30)." }
 }
+
+$command = Get-Command node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($null -eq $command) { Fail 'node introuvable dans le PATH de cette session.' }
+$node = $command.Source
+if ($node -notmatch '\.exe\z') { Fail "node doit etre un .exe (recu : $node)." }
+$version = ''
+try { $version = (& $node -v | Select-Object -First 1).ToString().Trim() } catch { Fail "node -v a echoue : $($_.Exception.Message)" }
+if ($version -notmatch '^v(\d+)\.' -or [int]$Matches[1] -lt 24) { Fail "node 24 ou plus requis (recu : $version)." }
+
+# Dossier du Planificateur : scheduleFolder de la configuration du poste, lu par src\config.ts (rien en dur, #224).
+. (Join-Path $PSScriptRoot 'Get-ScheduleFolder.ps1')
+try { $TaskPath = Get-ScheduleFolder -Node $node -Root $root } catch { Fail $_.Exception.Message }
 
 function Get-RoutineTask {
     $found = @(Get-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -ErrorAction SilentlyContinue)
@@ -98,14 +110,6 @@ if ($Uninstall) {
     Write-Host "Tache $TaskPath$TaskName retiree."
     exit 0
 }
-
-$command = Get-Command node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-if ($null -eq $command) { Fail 'node introuvable dans le PATH de cette session.' }
-$node = $command.Source
-if ($node -notmatch '\.exe\z') { Fail "node doit etre un .exe (recu : $node)." }
-$version = ''
-try { $version = (& $node -v | Select-Object -First 1).ToString().Trim() } catch { Fail "node -v a echoue : $($_.Exception.Message)" }
-if ($version -notmatch '^v(\d+)\.' -or [int]$Matches[1] -lt 24) { Fail "node 24 ou plus requis (recu : $version)." }
 
 $cli = Join-Path $root 'src\cli.ts'
 if (-not (Test-Path -LiteralPath $cli -PathType Leaf)) { Fail "racine AgenticOS invalide (src\cli.ts absent) : $root" }

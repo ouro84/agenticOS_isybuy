@@ -41,13 +41,13 @@ const parentMeta = (overrides: Partial<RunMeta> = {}): RunMeta => ({
   schemaVersion: 1, id: '20261109-100000-agent-abcd', actionId: 'agent', provider: 'P', runner: 'claude', params: { a: '1' },
   action: claudeAction({ prompt: 'Consigne du parent' }), invocation: { argv: [], cwd: workDir, detached: true },
   status: 'OK', cause: null, createdAt: '2026-11-09T09:00:00.000Z', startedAt: '2026-11-09T09:00:01.000Z', queuedAt: null,
-  host: 'PC-ARNAUD', endedAt: '2026-11-09T09:01:00.000Z', durationMs: 59_000, exitCode: 0, pid: 1, childPid: 2,
+  host: 'PC-DEMO', endedAt: '2026-11-09T09:01:00.000Z', durationMs: 59_000, exitCode: 0, pid: 1, childPid: 2,
   costUsd: 0.1, sessionId: SID, parentRunId: null, permissionDenials: null, outputs: null,
   ...overrides,
 });
 
 const ctx = (overrides: Partial<Parameters<typeof checkContinuable>[1]> = {}) => ({
-  actions: [claudeAction()], host: 'pc-arnaud', configDir, ...overrides,
+  actions: [claudeAction()], host: 'pc-demo', configDir, ...overrides,
 });
 
 describe('checkContinuable', () => {
@@ -242,7 +242,7 @@ describe('linkDuplicateKey', () => {
   it('deux suites du même parent → doublon ; suite et run simple → distincts ; parents différents → distincts', () => {
     const suiteA = simple('20261109-100100-agent-0001', { parentRunId: 'A' });
     const runSimple = simple('20261109-100100-agent-0002');
-    const host = { host: 'PC-ARNAUD' };
+    const host = { host: 'PC-DEMO' };
     assert.equal(linkDuplicateKey(suiteA), 'continue:A');
     assert.equal(findDuplicate([suiteA], linkDuplicateKey(suiteA), host)?.id, suiteA.id);
     assert.equal(findDuplicate([suiteA], linkDuplicateKey(runSimple), host), null);

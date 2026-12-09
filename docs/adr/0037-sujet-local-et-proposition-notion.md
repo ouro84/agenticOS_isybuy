@@ -2,6 +2,8 @@
 
 Statut : Acceptée · 26 novembre 2026
 
+Mise à jour du 9 décembre 2026 (#224, D427) : l'écart à ADR-0001 est levé, comme la conséquence « Si AgentPO prend un jour cette action » le prévoyait. `proposer-sujet-notion` et sa consigne vivent dans le manifeste d'AgentPO (`.agenticos/actions.yaml`, `scripts/consignes/proposer-sujet-notion.md`), avec le même id et le même rôle ; `providers/notion-sujets/` et son `include` sont retirés de ce dépôt. L'identifiant de la base n'a plus qu'un dépôt, et un test d'AgentPO vérifie que les deux consignes citent la même source de données. Le code ne change pas : le serveur trouve l'action par `fournit`.
+
 Issue #38 (M7), décisions D145 à D161 du grilling du 26 novembre 2026, et défauts retenus D162 et D163. Précise ADR-0005, ADR-0010, ADR-0015, ADR-0026, ADR-0029, ADR-0030 et ADR-0032 sans les remplacer. Complète la règle « Écrivains » d'ADR-0029. Écart assumé et borné à ADR-0001. Plan : `.paul/phases/08-sujets/38-sujet-local-PLAN.md`.
 
 ## Contexte

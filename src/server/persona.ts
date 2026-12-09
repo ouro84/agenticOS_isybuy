@@ -11,7 +11,7 @@ import type { Pair, YAMLMap } from 'yaml';
 import { fileSignature } from '../registry/load.ts';
 import type { RegistryStat } from '../registry/load.ts';
 import type { FileSignature } from '../registry/schema.ts';
-import { currentConfig } from '../config.ts';
+import { currentConfig, DEFAULT_OPERATOR_NAME } from '../config.ts';
 import type { IndexError } from './index.ts';
 import { stripBom } from '../util/guards.ts';
 
@@ -29,7 +29,8 @@ export const FRESH_MTIME_MS = 2_000;
  * `noel` (ADR-0035) et des sous-blocs de ton `confiant` et `prudent` (ADR-0048). `noel` n'est permise que sur les cinq
  * événements joyeux : le schéma tient la règle de ton (aucun ton festif sur panne, échec, à valider, à répondre, lien
  * coupé ou CR oublié). `{resume}` (ADR-0048) est la phrase de l'agent, sur les cinq fins de run à verdict (pas run_inconnu : sans ligne STATUT, pas de phrase) ; celle
- * de `lot_termine` est le décompte du lot, plus ancienne.
+ * de `lot_termine` est le décompte du lot, plus ancienne. `{prenom}` (#224) est `operatorName` de la configuration, résolu
+ * par le serveur dans `payload()` : le client ne la voit jamais.
  */
 export const PERSONA_EVENTS = {
   run_lance: { vars: ['action'], glados: false, noel: false, ton: false },
@@ -43,8 +44,8 @@ export const PERSONA_EVENTS = {
   run_arrete: { vars: ['action'], glados: false, noel: false, ton: false },
   lot_termine: { vars: ['n', 'resume'], glados: false, noel: true, ton: false },
   inbox_zero: { vars: [], glados: false, noel: true, ton: false },
-  debut_journee: { vars: ['heure', 'n_cr'], glados: false, noel: true, ton: true },
-  debut_journee_vide: { vars: ['heure'], glados: false, noel: true, ton: false },
+  debut_journee: { vars: ['heure', 'n_cr', 'prenom'], glados: false, noel: true, ton: true },
+  debut_journee_vide: { vars: ['heure', 'prenom'], glados: false, noel: true, ton: false },
   inactivite: { vars: [], glados: false, noel: false, ton: true },
   cr_oublie: { vars: ['action', 'jours'], glados: true, noel: false, ton: false },
   lien_coupe: { vars: [], glados: true, noel: false, ton: false },
@@ -397,6 +398,40 @@ export function countLines(data: PersonaData): number {
   return total;
 }
 
+const PRENOM = '{prenom}';
+
+/**
+ * Résout `{prenom}` (#224) : remplacée par le nom réglé, ou réplique retirée quand aucun nom n'est réglé (même règle
+ * que le client pour une variable sans valeur). Une banque glados vidée ainsi disparaît ; jarvis reste, et le fichier
+ * du dépôt garde des répliques sans nom dans chaque banque (test du dépôt).
+ */
+export function addressPersona(data: PersonaData, name: string | null): PersonaData {
+  const lines = (bank: string[]): string[] => (name === null
+    ? bank.filter((line) => !line.includes(PRENOM))
+    : bank.map((line) => line.replaceAll(PRENOM, () => name)));
+  const sub = (banks: PersonaNoelBanks): PersonaNoelBanks => {
+    const glados = banks.glados && lines(banks.glados);
+    return { jarvis: lines(banks.jarvis), ...(glados && glados.length > 0 && { glados }) };
+  };
+  const evenements: PersonaData['evenements'] = {};
+  for (const [event, banks] of Object.entries(data.evenements) as [PersonaEventName, PersonaEventBanks | undefined][]) {
+    if (!banks) continue;
+    const { glados: ordinary, noel, confiant, prudent, ...rest } = banks;
+    const glados = ordinary && lines(ordinary);
+    evenements[event] = {
+      ...rest, jarvis: lines(banks.jarvis), ...(glados && glados.length > 0 && { glados }),
+      ...(noel && { noel: sub(noel) }), ...(confiant && { confiant: sub(confiant) }), ...(prudent && { prudent: sub(prudent) }),
+    };
+  }
+  return { ...data, evenements };
+}
+
+/** Nom à saluer : `operatorName` de la configuration, null quand il garde son défaut neutre (« l'utilisateur »). */
+export function operatorGreetingName(): string | null {
+  const name = currentConfig().values.operatorName;
+  return name === DEFAULT_OPERATOR_NAME ? null : name;
+}
+
 export interface PersonaSnapshot {
   /** Version servie : celle du fichier, ou la dernière valide si le fichier est devenu inutilisable. */
   data: PersonaData;
@@ -415,6 +450,8 @@ export interface LivePersonaOptions {
   stat?: RegistryStat;
   read?: (file: string) => string;
   now?: () => number;
+  /** Nom à saluer dans `{prenom}` ; null : répliques à `{prenom}` retirées. Défaut : `operatorGreetingName`. */
+  operator?: () => string | null;
 }
 
 const sameSignature = (a: FileSignature, b: FileSignature): boolean => JSON.stringify(a) === JSON.stringify(b);
@@ -426,6 +463,7 @@ export class LivePersona {
   private readonly stat: RegistryStat | undefined;
   private readonly read: (file: string) => string;
   private readonly now: () => number;
+  private readonly operator: () => string | null;
   private snapshot: PersonaSnapshot | null = null;
   private lastValid: PersonaData | null = null;
   private signature: FileSignature | null = null;
@@ -437,6 +475,7 @@ export class LivePersona {
     this.stat = options.stat;
     this.read = options.read ?? ((target) => readFileSync(target, 'utf8'));
     this.now = options.now ?? Date.now;
+    this.operator = options.operator ?? operatorGreetingName;
   }
 
   /** Persona courante : relue si la signature du fichier a changé ou si son mtime est récent. Ne lève jamais. */
@@ -451,7 +490,7 @@ export class LivePersona {
   /** Corps JSON de GET /api/persona (toujours 200). */
   payload(): PersonaPayload {
     const { data, issues, fingerprint } = this.current();
-    return { ...data, erreurs: issues, empreinte: fingerprint };
+    return { ...addressPersona(data, this.operator()), erreurs: issues, empreinte: fingerprint };
   }
 
   /** Erreurs pour /api/health (les avertissements restent dans /api/persona). */
