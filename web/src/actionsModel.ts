@@ -508,3 +508,16 @@ export function scheduledSummary(actions: readonly ActionSummary[], now: number)
   const left = countdown(next.at, now);
   return `${head} · la prochaine ${left === 'maintenant' ? 'maintenant' : `dans ${left}`} : ${next.action.label}`;
 }
+
+/**
+ * Ligne discrète de la fiche (#231, D479) : une valeur de poste facultative non réglée et ce qu'elle a retiré de l'action.
+ * Ni erreur ni avertissement : l'action se lance sans ces dossiers ni ces règles.
+ */
+export function stationOmittedText(entry: NonNullable<ActionSummary['stationOmitted']>[number]): string {
+  const parts = [
+    entry.addDirs > 0 ? plural(entry.addDirs, 'dossier', 'dossiers') : null,
+    entry.allowedTools > 0 ? plural(entry.allowedTools, 'règle d’outil', 'règles d’outil') : null,
+  ].filter(Boolean);
+  const what = parts.length > 0 ? `${parts.join(' et ')} en moins pour l’agent` : 'rien de retiré';
+  return `Valeur de poste ${entry.name} non réglée (facultative) : ${what}.`;
+}

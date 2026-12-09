@@ -37,7 +37,7 @@ Dans l'ordre de la sortie :
 | `config` | `config.yaml` lisible, sans clé refusée |
 | `build` | `dist\index.html` présent et plus récent que `web\` |
 | `fournisseurs`, `fournisseur:<nom>` | Fichier des accords lisible ; état de chaque fournisseur (chargé, en attente, refusé, absent, invalide) ; copies écartées (`fournisseur:<nom>:copies`) |
-| `valeurs-poste` | Valeurs de poste réglées et valides (ADR-0065) |
+| `valeurs-poste` | Valeurs de poste réglées et valides (ADR-0065) ; une facultative non réglée est citée, sans écart (#231) |
 | `registre` | Autres erreurs de manifeste |
 | `taches` | Tâches planifiées qui lancent une action inconnue, ou dont `node.exe` ou `cli.ts` a disparu |
 | `serveur` | Le serveur répond sur `http://127.0.0.1:<port>/api/health` |

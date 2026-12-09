@@ -23,7 +23,7 @@ import { MAX_PROVIDER_SUMMARY_ACTIONS } from '../contract/providers.ts';
 import type { ProviderStatus } from '../contract/providers.ts';
 import { providerDir } from '../federation/discover.ts';
 import { applyStationValues, hasStationReference, readStationDeclarations, STATION_PROVIDER_DIR } from './station-values.ts';
-import type { StationConfig, StationDeclaration, StationEnv, StationScope } from './station-values.ts';
+import type { StationConfig, StationDeclaration, StationEnv, StationOmission, StationScope } from './station-values.ts';
 import {
   isAgentName, isDeviceOrNetworkPath, isExitCode, isHookMode, isMcpMode, isPrepareCommandExtension, isPrepareTimeoutMs, isSettingSource,
 } from './snapshot.ts';
@@ -80,6 +80,7 @@ import type {
   RegistryIssue,
   RunnerKind,
   SourceLocation,
+  StationOmitted,
   TriggerRule,
 } from './schema.ts';
 
@@ -770,12 +771,30 @@ interface ManifestInfo {
   station?: StationScope;
 }
 
+/** Entrées tombées (#231, D479), regroupées par valeur facultative dans l'ordre de la première citation. */
+function groupOmissions(omissions: readonly StationOmission[], station: StationScope | undefined): StationOmitted[] {
+  const byName = new Map<string, StationOmitted>();
+  for (const omission of omissions) {
+    for (const name of omission.names) {
+      let entry = byName.get(name);
+      if (!entry) {
+        const description = station?.declared.get(name)?.description;
+        entry = { name, ...(description !== undefined && { description }), addDirs: [], allowedTools: [] };
+        byName.set(name, entry);
+      }
+      (omission.field === 'add_dirs' ? entry.addDirs : entry.allowedTools).push(omission.entry);
+    }
+  }
+  return [...byName.values()];
+}
+
 function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
   const { file, dir, provider, lineOf } = manifest;
   const start = lineOf(map, 0);
   // Valeurs de poste (#221, ADR-0065) : substituées dans les nœuds avant toute autre lecture, pour que le reste de
   // l'action ne voie que des chaînes concrètes. Un problème refuse l'action, une fois ses consignes déclarées (dérive).
-  const stationIssues = manifest.station ? applyStationValues(map, manifest.station) : [];
+  const { issues: stationIssues, omissions } = manifest.station ? applyStationValues(map, manifest.station) : { issues: [], omissions: [] };
+  const stationOmitted = groupOmissions(omissions, manifest.station);
   const errors: RegistryIssue[] = [];
   const fail = (field: string, message: string, node?: unknown) => {
     errors.push({ file, line: node === undefined ? start : lineOf(node, start), field, message });
@@ -1014,6 +1033,7 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
     ...(details !== undefined && { details }),
     ...(stateOfOk && { stateOf }),
     ...(echeanceOk && { echeance }),
+    ...(stationOmitted.length > 0 && { stationOmitted }),
     source: { file, line: start },
   };
 

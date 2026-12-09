@@ -13,6 +13,10 @@ Un manifeste nomme ce qui dépend du poste, l'utilisateur le règle dans sa conf
 - R227. **Valeur absente ou invalide.** Chaque action qui la cite disparaît, avec une erreur visible qui nomme la clé de `config.yaml` à écrire ou à corriger ; le reste du fournisseur charge.
 - R228. **Valeur orpheline.** Une valeur de `config.yaml` qu'un fournisseur chargé ne déclare pas, ou dont aucun fournisseur connu ne porte le nom, est signalée ; pour un fournisseur pas encore accepté, rien n'est dit.
 - R229. **Rien ne change sans valeur de poste.** Un manifeste sans `poste:` ni `{{poste.…}}` donne un registre identique à l'octet. Une valeur vient toujours de la configuration de l'utilisateur ou du défaut du manifeste, jamais d'un run (ADR-0015).
+- R250. **Valeur facultative.** Un manifeste peut déclarer une valeur `facultative: true` : un outil qu'un poste peut ne pas avoir (AgentQA, D409). Non réglée, ou défaut introuvable sur le disque, elle retire de l'action les dossiers (`add_dirs`) et les règles d'outil (`allowedTools`) qui la citent, sans erreur ; l'action reste disponible (#231, D475, D476).
+- R251. **Jamais plus de droits.** Une entrée qui tombe est retirée, jamais remplacée : l'agent a seulement moins d'accès. Une facultative citée dans une consigne, une commande ou ses arguments refuse l'action sur tout poste (D477).
+- R252. **Faute de frappe visible.** Une facultative réglée mais introuvable ou mal formée reste une erreur qui nomme la clé de `config.yaml`, comme une valeur requise (D478).
+- R253. **Mention discrète.** La fiche de l'action dit en une ligne quelle valeur facultative manque et combien de dossiers et de règles en moins ; la santé reste verte et le diagnostic du poste la cite sans écart. Un manifeste sans `facultative` donne un registre identique à l'octet (D479, D480).
 
 ## Les cadences et les accords suggérés par un fournisseur
 

@@ -27,6 +27,7 @@ poste:
 - `type` : `dossier` ou `fichier`. Rien d'autre : une valeur de poste est toujours un chemin.
 - `description` : une ligne qui dit à quoi sert la valeur.
 - `defaut` : facultatif. Il commence par `%USERPROFILE%\` ou `%LOCALAPPDATA%\`, suivi d'un chemin relatif sans `..`. Une valeur réglée dans la configuration passe avant.
+- `facultative: true` : la valeur peut manquer sur un poste, voir [Une valeur facultative](#une-valeur-facultative).
 - Nom : une lettre puis lettres et chiffres (`codeIsybuy`), 32 valeurs au plus. `fournisseur` est réservé.
 
 Une action cite une valeur par `{{poste.nom}}`. `{{poste.fournisseur}}` existe d'office : c'est le dossier du fournisseur, celui qui contient `.agenticos`.
@@ -76,9 +77,34 @@ Une valeur est un chemin absolu à lettre de lecteur, ni partage réseau ni raci
 
 ## Quand une valeur manque
 
-- **Valeur non réglée, sans défaut, ou invalide** : chaque action qui la cite disparaît de la liste, et l'encart des erreurs du registre dit quelle clé écrire ou corriger (`valeur non réglée ; écrire poste.AgentPO.codeIsybuy (chemin d'un dossier) dans config.yaml`). Les autres actions du fournisseur restent là.
+- **Valeur non réglée, sans défaut, ou invalide** (hors [valeur facultative](#une-valeur-facultative) non réglée) : chaque action qui la cite disparaît de la liste, et l'encart des erreurs du registre dit quelle clé écrire ou corriger (`valeur non réglée ; écrire poste.AgentPO.codeIsybuy (chemin d'un dossier) dans config.yaml`). Les autres actions du fournisseur restent là.
 - **Valeur que le fournisseur ne déclare pas**, ou fournisseur inconnu : l'encart la signale, une faute de frappe se voit. Pour un fournisseur pas encore accepté, rien n'est dit : tu peux remplir sa configuration avant de l'accepter.
 - Le serveur lit la configuration à son démarrage : après une modification, redémarre-le. Un run lancé ensuite voit la nouvelle valeur tout de suite.
+
+## Une valeur facultative
+
+Certains outils ne sont installés que sur un poste : AgentQA, par exemple, n'existe que chez Arnaud. Une action qui lui donne accès s'il est là, et se lance sans lui sinon, cite une valeur déclarée facultative (#231) :
+
+```yaml
+poste:
+  agentqa:
+    type: dossier
+    description: Dossier d'AgentQA (grille de testabilité, campagnes)
+    facultative: true
+actions:
+  - id: product-spec
+    # …
+    add_dirs:
+      - '{{poste.agentqa}}/campagnes'
+      - '{{poste.agentqa}}/.claude/agents'
+```
+
+- **Réglée** dans la configuration, ou défaut présent sur le disque : elle se comporte comme toute valeur.
+- **Non réglée**, ou défaut introuvable (l'outil n'est pas installé) : chaque entrée d'`add_dirs` et chaque règle d'`allowedTools` qui la citent sont retirées de l'action, sans erreur ni avertissement. L'action se charge avec le reste. Une règle qui cite plusieurs valeurs part en entier. Rien n'est remplacé : l'agent a seulement moins de droits.
+- **Réglée mais invalide** (introuvable, caractère refusé, mauvais genre) : erreur, comme pour une valeur requise, pour qu'une faute de frappe se voie. Un défaut présent mais du mauvais genre est aussi une erreur.
+- **Seulement dans `add_dirs` et `allowedTools`.** Citée dans `skill_file`, `prompt_file`, `command`, `args` ou le bloc `prepare`, une valeur facultative refuse l'action sur tout poste, même là où elle est réglée : retirer une consigne ou un argument changerait ce que fait l'action.
+
+La fiche de l'action le dit en une ligne discrète sous ses paramètres (« Valeur de poste agentqa non réglée (facultative) : 2 dossiers en moins pour l'agent. »). La santé reste verte, et le contrôle `valeurs-poste` du [diagnostic du poste](../21-installer-et-mettre-a-jour/01-le-diagnostic-du-poste.md) cite les facultatives non réglées sans passer en écart. La consigne de l'action doit savoir se passer de ces dossiers.
 
 Avant l'accord d'un fournisseur découvert, l'encart « Fournisseurs à accepter » montre ses règles telles qu'écrites, `{{poste.x}}` compris : rien n'est lu sur le poste avant ton accord.
 

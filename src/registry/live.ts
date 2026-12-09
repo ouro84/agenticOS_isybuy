@@ -136,6 +136,10 @@ export class LiveRegistry {
         skill: action.runner === 'claude' ? action.skill ?? action.skillFile ?? null : null,
         proposableTools: action.runner === 'claude' ? action.proposableTools ?? [] : [],
         provides: action.runner === 'claude' ? action.provides ?? null : null,
+        // Facultative réglée ou outil installé (#231) : la fiche perd sa ligne « en moins », la version doit changer.
+        ...(action.stationOmitted !== undefined && {
+          stationOmitted: action.stationOmitted.map((entry) => [entry.name, entry.addDirs.length, entry.allowedTools.length]),
+        }),
       })),
       // Un parcours modifié (étape, action, modèle) change la version : la page d'un sujet se recharge (ADR-0029).
       journeys: (registry.journeys ?? []).map((journey) => ({

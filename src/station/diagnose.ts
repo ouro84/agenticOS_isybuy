@@ -10,7 +10,7 @@ import path from 'node:path';
 import type { ConsentRead } from '../federation/consent-file.ts';
 import type { LoadedConfig } from '../config.ts';
 import type { ProviderStatus } from '../contract/providers.ts';
-import type { Registry, RegistryIssue } from '../registry/schema.ts';
+import type { Action, Registry, RegistryIssue } from '../registry/schema.ts';
 import type { ClaudeLookup } from '../runners/claude.ts';
 import { describeRoutes } from '../runners/claude.ts';
 import { commandLocations } from '../schedule/command.ts';
@@ -170,10 +170,17 @@ function isStationIssue(issue: RegistryIssue): boolean {
   return issue.field !== undefined && (issue.field === 'poste' || issue.field.startsWith('poste.'));
 }
 
-/** Valeurs de poste (ADR-0065) : une valeur absente ou invalide fait disparaître les actions qui la citent. */
-export function stationValuesControl(errors: readonly RegistryIssue[]): Control {
+/**
+ * Valeurs de poste (ADR-0065) : une valeur absente ou invalide fait disparaître les actions qui la citent. Une facultative
+ * non réglée (#231, D479) laisse le contrôle vert ; il la cite.
+ */
+export function stationValuesControl(errors: readonly RegistryIssue[], actions: readonly Pick<Action, 'provider' | 'stationOmitted'>[] = []): Control {
   const issues = errors.filter(isStationIssue);
-  if (issues.length === 0) return ok('valeurs-poste', 'aucune valeur de poste manquante ou invalide');
+  if (issues.length === 0) {
+    const omitted = [...new Set(actions.flatMap((action) => (action.stationOmitted ?? []).map((entry) => `${action.provider}.${entry.name}`)))].sort();
+    const tail = omitted.length > 0 ? ` ; facultative(s) non réglée(s) : ${omitted.join(', ')}` : '';
+    return ok('valeurs-poste', `aucune valeur de poste manquante ou invalide${tail}`);
+  }
   return {
     id: 'valeurs-poste', etat: 'ecart', gravite: 'bloquant', correction: { code: 'regler-valeur-poste', mode: 'info' },
     constat: cap(`${issues.length} valeur(s) de poste à régler dans config.yaml : ${listMessages(issues.map(issueText))}`),
@@ -376,7 +383,7 @@ export async function diagnose(deps: DiagnoseDeps): Promise<NodeDiagnostic> {
     configControl(deps.config),
     buildControl(deps.dashboard(), deps.root),
     ...providerControls(providers, deps.consent(), nodeCli),
-    stationValuesControl(registry.errors),
+    stationValuesControl(registry.errors, registry.actions),
     registryControl(registry),
     tasksControl(tasks, registry.actions, providers, systemRoot, deps.exists),
     serverControl(health, port, scheduleFolder),

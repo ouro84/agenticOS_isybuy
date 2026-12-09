@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useReducer, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 import { ApiError, fetchRun, fetchSubject, launchRun } from '../api.ts';
 import type { ActionSummary, RunSummary, SubjectItem, SubjectPrefill } from '../api.ts';
-import { activityOf, isLaunchable, lastResultOf, launchChecks, launchWarnings, MAX_SLOTS } from '../actionsModel.ts';
+import { activityOf, isLaunchable, lastResultOf, launchChecks, launchWarnings, MAX_SLOTS, stationOmittedText } from '../actionsModel.ts';
 import type { LaunchCheck, LastResult } from '../actionsModel.ts';
 import { formatDate, formatWhen, plural } from '../format.ts';
 import { useAutonomy, useLinkState, useQualityReport, useSubjects } from '../hooks.ts';
@@ -459,6 +459,12 @@ function LaunchForm({ action, removed = false, running, activeCount, last, now }
             ))}
           </div>
         )}
+        {/* Valeur de poste facultative non réglée (#231, D479) : ni erreur ni avertissement, une mention discrète. */}
+        {(action.stationOmitted ?? []).map((entry) => (
+          <p key={entry.name} className="launchform__none launchform__station" title={entry.description ?? undefined}>
+            {stationOmittedText(entry)}
+          </p>
+        ))}
       </section>
 
       {gone !== null ? (

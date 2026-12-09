@@ -175,13 +175,15 @@ export type SourceReader = (kind: string, file: string) => string;
 
 /**
  * `echeance` (ADR-0054) se lit dans le registre courant, à la lecture ; `suggestion` (ADR-0064) ne sert qu'à
- * `agenticos suggestions`. Ni l'une ni l'autre n'entre dans l'instantané : un run reste identique à l'octet.
+ * `agenticos suggestions` ; `stationOmitted` (#231) qu'à la fiche de l'action. Aucune n'entre dans l'instantané : un run
+ * reste identique à l'octet.
  */
 function withoutRegistryOnly(action: Action): Action {
-  if (!Object.hasOwn(action, 'echeance') && !Object.hasOwn(action, 'suggestion')) return action;
+  if (!Object.hasOwn(action, 'echeance') && !Object.hasOwn(action, 'suggestion') && !Object.hasOwn(action, 'stationOmitted')) return action;
   const copy = { ...action };
   delete copy.echeance;
   delete copy.suggestion;
+  delete copy.stationOmitted;
   return copy;
 }
 

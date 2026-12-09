@@ -1,6 +1,6 @@
 # ADR-0065 — Valeurs de poste dans le manifeste d'un fournisseur
 
-Statut : Acceptée · 9 décembre 2026
+Statut : Acceptée · 9 décembre 2026 · complétée le 9 décembre 2026 (valeur facultative, #231)
 
 Issue #221 (M10), décision D434 du grilling du 9 décembre 2026 (`.paul/phases/11-partage/49-50-grilling.md`), précisée par D436 à D445 (`.paul/phases/11-partage/221-grilling.md`). Complète ADR-0026 (une clé de plus dans `config.yaml`) et ADR-0062 (le manifeste d'un fournisseur), sans les remplacer. ADR-0015 tient.
 
@@ -47,9 +47,21 @@ Une même valeur s'écrit en outre de trois façons : `//c/dev/isybuy` dans une 
 
 - L'aperçu d'un découvert non accepté (ADR-0062) lit le manifeste seul, sans stat : il montre les règles et dossiers tels qu'écrits, `{{poste.x}}` compris. Une fois accepté, le résumé montre les règles substituées des actions qui chargent.
 
+### Valeur facultative (ajout du 9 décembre 2026, #231, D475 à D480)
+
+Décisions du grilling de #231 (`.paul/phases/11-partage/231-grilling.md`). AgentQA n'est installé que chez Arnaud (D409) ; sans cet ajout, les actions d'AgentPO qui le citent disparaîtraient chez les autres PO (D443).
+
+- Une déclaration porte `facultative: true` (booléen ; `false` vaut l'absence du champ, autre chose est une erreur de déclaration).
+- Une facultative non réglée, ou dont le défaut est introuvable sur le disque, fait tomber sans erreur chaque entrée d'`add_dirs` et chaque règle d'`allowedTools` qui la citent ; l'action charge avec le reste. Une règle qui cite plusieurs valeurs tombe en entier. Seule la suppression est permise : rien n'est remplacé, une règle retirée ne fait que restreindre le run (ADR-0006, ADR-0015). Le chemin du défaut reste signé : installer l'outil à cet endroit relit le registre. Un champ `add_dirs` ou `allowedTools` écrit en texte seul ne peut rien perdre : l'action est refusée.
+- Citée dans `skill_file`, `prompt_file`, `command`, `args` ou le bloc `prepare`, une facultative refuse l'action sur tout poste, réglée ou non : l'auteur voit la faute chez lui.
+- Réglée mais invalide, ou défaut présent du mauvais genre : erreur qui nomme la clé, comme une valeur requise (D443). Une autre valeur en erreur dans la même action la refuse toujours.
+- Une entrée tombée n'est ni une erreur ni un avertissement de registre. L'action garde `stationOmitted` (valeur, description, entrées telles qu'écrites), donnée du registre seule : jamais dans l'instantané d'un run ni dans `meta.json`. `/api/actions` n'en rend que le nom, la description et des nombres ; la fiche de l'action l'affiche en une ligne discrète, et le contrôle `valeurs-poste` du diagnostic (ADR-0063) reste vert en citant les facultatives non réglées.
+- Un manifeste sans `facultative` donne un registre identique à l'octet.
+
 ## Conséquences
 
 - AgentPO (ouro84/agentpo#237) déclare ses valeurs (clones `ibatsolution`, `-testci` et `-histo`, graphes prod et testci, Python, `Specs`, temp du profil, dossier de la skill d'organisation) et remplace ses 110 chemins de dossier par `{{poste.fournisseur}}`. Sans réglage, ses actions qui citent une valeur sans défaut disparaissent avec une erreur qui dit quoi écrire : la bascule du poste d'Arnaud ordonne `poste:` dans `config.yaml` avant de tirer le manifeste.
 - Le serveur garde la configuration de son démarrage (ADR-0026) : une valeur modifiée dans `config.yaml` demande de redémarrer le serveur (`config:modifiee`) ; un run lancé par le CLI la voit tout de suite.
 - Limite : un process lancé depuis l'app desktop MSIX voit un `AppData` virtualisé (ADR-0020). Un défaut sous `%LOCALAPPDATA%` y est vérifié dans la vue fusionnée, qui montre les fichiers réels ; une installation faite depuis l'app pourrait n'exister que dans la vue virtuelle. Le Python d'AgentPO, installé hors de l'app, n'est pas concerné.
 - Le wizard d'installation (#49) remplit `poste:` ; le diagnostic du poste (#223) peut lire les mêmes erreurs.
+- Valeur facultative (#231) : AgentPO déclare `agentqa` facultative ; chez un PO sans AgentQA, `product-spec` et les deux révisions de spec se chargent sans les dossiers d'AgentQA.

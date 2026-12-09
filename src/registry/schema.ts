@@ -92,7 +92,21 @@ interface ActionBase {
    * `agenticos suggestions` le présente, `agenticos schedule` et `agenticos autonomie` écrivent. Hors instantané d'un run.
    */
   suggestion?: ActionSuggestion;
+  /**
+   * Entrées retirées faute de valeur de poste facultative réglée (#231, ADR-0065, D476, D479) : une ligne par valeur, ses
+   * entrées d'`add_dirs` et ses règles d'`allowedTools` telles qu'écrites. Absent si rien n'est tombé. Affiché sur la
+   * fiche de l'action ; hors instantané d'un run.
+   */
+  stationOmitted?: StationOmitted[];
   source: SourceLocation;
+}
+
+/** Valeur de poste facultative non réglée et ce qu'elle a fait tomber d'une action (#231). */
+export interface StationOmitted {
+  name: string;
+  description?: string;
+  addDirs: string[];
+  allowedTools: string[];
 }
 
 /** Cadence suggérée (ADR-0064) : un modèle d'ADR-0051 sous sa forme canonique, ses paramètres permis (D283), une condition. */
