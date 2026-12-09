@@ -22,7 +22,7 @@ let subjectsDir: string;
 let configDir: string;
 
 before(() => {
-  scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-run-subject-'));
+  scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-run-subject-'));
   runsDir = path.join(scratch, 'runs');
   subjectsDir = path.join(scratch, 'sujets');
   configDir = path.join(scratch, 'claude-config');
@@ -47,11 +47,11 @@ function cliRun(args: string[], input?: string) {
     cwd: tmpdir(), encoding: 'utf8', timeout: 60_000, ...(input !== undefined && { input }),
     env: {
       ...process.env,
-      AGENTICOS_CONFIG: path.join(scratch, 'config.yaml'),
-      AGENTICOS_RUNS_DIR: runsDir,
-      AGENTICOS_SUBJECTS_DIR: subjectsDir,
-      AGENTICOS_LOCK_DIR: path.join(scratch, 'lock'),
-      AGENTICOS_CLAUDE: fakeClaude,
+      IZY_OS_CONFIG: path.join(scratch, 'config.yaml'),
+      IZY_OS_RUNS_DIR: runsDir,
+      IZY_OS_SUBJECTS_DIR: subjectsDir,
+      IZY_OS_LOCK_DIR: path.join(scratch, 'lock'),
+      IZY_OS_CLAUDE: fakeClaude,
       CLAUDE_CONFIG_DIR: configDir,
       FAKE_CLAUDE_SESSION_ID: SID,
     },

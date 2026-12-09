@@ -11,11 +11,11 @@ import type { ScheduledTask } from '../src/server/schedule.ts';
 import type { ProviderStatus } from '../src/contract/providers.ts';
 
 const context = { systemRoot: 'C:\\WINDOWS' };
-const task = (name: string, id: string | null, folder = '\\AgenticOS\\'): ScheduledTask => ({
+const task = (name: string, id: string | null, folder = '\\izy-os\\'): ScheduledTask => ({
   folder, name, state: 'Ready', nextRunAt: null, lastRunAt: null, lastResult: null, triggers: [],
   actions: [{
     execute: 'C:\\WINDOWS\\System32\\conhost.exe',
-    arguments: id === null ? '--headless notepad' : `--headless "C:\\Program Files\\nodejs\\node.exe" "C:\\Poste\\AgenticOS\\src\\cli.ts" run ${id}`,
+    arguments: id === null ? '--headless notepad' : `--headless "C:\\Program Files\\nodejs\\node.exe" "C:\\Poste\\izy-os\\src\\cli.ts" run ${id}`,
   }],
 });
 const actions = [{ id: 'brief' }];
@@ -28,9 +28,9 @@ describe('unknownActionTasks', () => {
   it('avertit pour une tâche qui vise une action absente', () => {
     const out = unknownActionTasks([task('brief-etat', 'brief-etat')], actions, [], context);
     assert.equal(out.length, 1);
-    assert.equal(out[0]!.id, 'planificateur:action-inconnue:\\AgenticOS\\brief-etat');
+    assert.equal(out[0]!.id, 'planificateur:action-inconnue:\\izy-os\\brief-etat');
     assert.equal(out[0]!.level, 'warning');
-    assert.match(out[0]!.message, /\\AgenticOS\\brief-etat.*« brief-etat »/);
+    assert.match(out[0]!.message, /\\izy-os\\brief-etat.*« brief-etat »/);
   });
   it('ignore une action présente (sans casse) et une tâche sans la forme écrite, quel que soit son dossier', () => {
     const tasks = [task('a', 'BRIEF'), task('b', null), task('c', null, '\\Autre\\'), task('d', 'brief', '\\AgentPO\\')];
@@ -75,7 +75,7 @@ describe('GET /api/health : tâches vers une action absente', () => {
     };
     const app = createApp({
       index: empty, marks: new MarksStore({ index: { ...empty, setMarks: () => {} } }), search: new SearchIndex(),
-      distDir: '.', getPort: () => 1, scheduleFolder: '\\AgenticOS\\', schedule,
+      distDir: '.', getPort: () => 1, scheduleFolder: '\\izy-os\\', schedule,
       registry: { actions: [{ id: 'brief', label: 'Brief', provider: 'P', runner: 'script', params: [] }] } as never,
       claude: { find: () => ({ path: 'x', via: 'npm', tried: [] }) },
     });
@@ -85,7 +85,7 @@ describe('GET /api/health : tâches vers une action absente', () => {
     const t = task('brief-etat', 'brief-etat');
     t.actions[0]!.execute = systemRoot + '\\System32\\conhost.exe';
     const body = await health([t]);
-    const entry = body.errors.find((error) => error.id === 'planificateur:action-inconnue:\\AgenticOS\\brief-etat');
+    const entry = body.errors.find((error) => error.id === 'planificateur:action-inconnue:\\izy-os\\brief-etat');
     assert.ok(entry);
     assert.equal(entry.level, 'warning');
   });

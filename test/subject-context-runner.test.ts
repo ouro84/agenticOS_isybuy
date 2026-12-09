@@ -21,7 +21,7 @@ const stdinFile = () => path.join(scratch, 'stdin.txt');
 const argsFile = () => path.join(scratch, 'args.json');
 
 before(() => {
-  scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-subject-context-runner-'));
+  scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-subject-context-runner-'));
   pjDir = path.join(scratch, 'sujets', 'refonte-panier', 'pj');
   mkdirSync(pjDir, { recursive: true });
 });
@@ -35,7 +35,7 @@ const snapshot = (extra: Record<string, unknown> = {}) => ({
 async function launch(action: ClaudeSnapshot, subjectContext?: { addDir: string | null; block: string }) {
   await runClaude(action, {
     onSpawn: () => {}, onEvent: () => {}, onSession: () => {}, systemPromptFile: path.join(scratch, 'system-prompt.md'),
-    env: { AGENTICOS_CLAUDE: fakeClaude, FAKE_CLAUDE_STDIN: stdinFile(), FAKE_CLAUDE_ARGS: argsFile() },
+    env: { IZY_OS_CLAUDE: fakeClaude, FAKE_CLAUDE_STDIN: stdinFile(), FAKE_CLAUDE_ARGS: argsFile() },
     ...(subjectContext !== undefined && { subjectContext }),
   });
   return { stdin: readFileSync(stdinFile(), 'utf8'), args: JSON.parse(readFileSync(argsFile(), 'utf8')) as string[] };
@@ -135,8 +135,8 @@ describe('worker : contexte du sujet', () => {
     const result = spawnSync(process.execPath, [cli, 'run', ...args], {
       cwd: tmpdir(), encoding: 'utf8', timeout: 90_000,
       env: {
-        ...process.env, AGENTICOS_CONFIG: config, AGENTICOS_RUNS_DIR: path.join(dirs, 'runs'), AGENTICOS_LOCK_DIR: path.join(dirs, 'lock'),
-        AGENTICOS_CLAUDE: fakeClaude, AGENTICOS_SUBJECTS_DIR: path.join(scratch, 'sujets'), FAKE_CLAUDE_STDIN: stdinOut, FAKE_CLAUDE_ARGS: argsOut, ...extraEnv,
+        ...process.env, IZY_OS_CONFIG: config, IZY_OS_RUNS_DIR: path.join(dirs, 'runs'), IZY_OS_LOCK_DIR: path.join(dirs, 'lock'),
+        IZY_OS_CLAUDE: fakeClaude, IZY_OS_SUBJECTS_DIR: path.join(scratch, 'sujets'), FAKE_CLAUDE_STDIN: stdinOut, FAKE_CLAUDE_ARGS: argsOut, ...extraEnv,
       },
     });
     assert.match(result.stdout, /^Run \S+/m, result.stdout + result.stderr);
@@ -225,8 +225,8 @@ describe('worker : contexte du sujet, suites, Rejouer et clés Jira', () => {
       const result = spawnSync(process.execPath, [cli, ...args, '--registry', registry], {
         cwd: tmpdir(), encoding: 'utf8', timeout: 90_000, ...(input !== undefined && { input }),
         env: {
-          ...process.env, AGENTICOS_CONFIG: config, AGENTICOS_RUNS_DIR: path.join(dirs, 'runs'), AGENTICOS_LOCK_DIR: path.join(dirs, 'lock'),
-          AGENTICOS_CLAUDE: fakeClaude, AGENTICOS_SUBJECTS_DIR: path.join(scratch, 'sujets'), FAKE_CLAUDE_STDIN: stdinOut, FAKE_CLAUDE_ARGS: argsOut,
+          ...process.env, IZY_OS_CONFIG: config, IZY_OS_RUNS_DIR: path.join(dirs, 'runs'), IZY_OS_LOCK_DIR: path.join(dirs, 'lock'),
+          IZY_OS_CLAUDE: fakeClaude, IZY_OS_SUBJECTS_DIR: path.join(scratch, 'sujets'), FAKE_CLAUDE_STDIN: stdinOut, FAKE_CLAUDE_ARGS: argsOut,
           FAKE_CLAUDE_SESSION_ID: '3f9d2c1e-1111-4222-8333-444455556666', CLAUDE_CONFIG_DIR: claudeConfig,
         },
       });
@@ -238,8 +238,8 @@ describe('worker : contexte du sujet, suites, Rejouer et clés Jira', () => {
       const result = spawnSync(process.execPath, [cli, ...args, '--registry', registry], {
         cwd: tmpdir(), encoding: 'utf8', timeout: 90_000,
         env: {
-          ...process.env, AGENTICOS_CONFIG: config, AGENTICOS_RUNS_DIR: path.join(dirs, 'runs'), AGENTICOS_LOCK_DIR: path.join(dirs, 'lock'),
-          AGENTICOS_CLAUDE: fakeClaude, AGENTICOS_SUBJECTS_DIR: path.join(scratch, 'sujets'),
+          ...process.env, IZY_OS_CONFIG: config, IZY_OS_RUNS_DIR: path.join(dirs, 'runs'), IZY_OS_LOCK_DIR: path.join(dirs, 'lock'),
+          IZY_OS_CLAUDE: fakeClaude, IZY_OS_SUBJECTS_DIR: path.join(scratch, 'sujets'),
         },
       });
       assert.equal(result.status, 2, result.stdout + result.stderr);

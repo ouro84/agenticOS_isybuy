@@ -12,7 +12,7 @@ import type { DriftConfig } from '../src/registry/schema.ts';
 let root: string;
 
 before(() => {
-  root = mkdtempSync(path.join(tmpdir(), 'agenticos-drift-'));
+  root = mkdtempSync(path.join(tmpdir(), 'izy-os-drift-'));
 });
 after(() => rmSync(root, { recursive: true, force: true }));
 

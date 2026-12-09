@@ -21,7 +21,7 @@ export interface ProviderActionSummary {
  */
 export interface ProviderStatus {
   name: string;
-  /** Dossier du fournisseur : celui qui porte `.agenticos`, sinon le dossier du manifeste. */
+  /** Dossier du fournisseur : celui qui porte `.izy-os`, sinon le dossier du manifeste. */
   dir: string;
   manifest: string;
   source: 'explicite' | 'decouvert';

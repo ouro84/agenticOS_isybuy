@@ -31,7 +31,7 @@ const BASE_ARGS = ['-p', '--output-format', 'stream-json', '--verbose', '--setti
 
 let scratch: string;
 before(() => {
-  scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-prepare-'));
+  scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-prepare-'));
 });
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
@@ -271,8 +271,8 @@ describe('délai des lecteurs : préparation comprise', () => {
   });
 
   it('markOrphan : pas d’ECHEC « sans nouvelles » pendant claude après une préparation lente', () => {
-    const previous = process.env.AGENTICOS_RUNS_DIR;
-    process.env.AGENTICOS_RUNS_DIR = path.join(scratch, 'runs-orphelins');
+    const previous = process.env.IZY_OS_RUNS_DIR;
+    process.env.IZY_OS_RUNS_DIR = path.join(scratch, 'runs-orphelins');
     try {
       const snapshot = { ...action({ timeoutMs: step10.timeoutMs, prepare: step({ timeoutMs: step10.prepare.timeoutMs }) }), prompt: 'x' };
       const created = createRun(snapshot, {}, { argv: [], cwd: scratch, detached: true });
@@ -284,8 +284,8 @@ describe('délai des lecteurs : préparation comprise', () => {
       assert.equal(late.status, 'ECHEC');
       assert.equal(late.cause, 'worker sans nouvelles au-delà du délai');
     } finally {
-      if (previous === undefined) delete process.env.AGENTICOS_RUNS_DIR;
-      else process.env.AGENTICOS_RUNS_DIR = previous;
+      if (previous === undefined) delete process.env.IZY_OS_RUNS_DIR;
+      else process.env.IZY_OS_RUNS_DIR = previous;
     }
   });
 });
@@ -302,7 +302,7 @@ describe('normalizeMeta : champ prepare', () => {
 
 // --- CLI de bout en bout, avec le faux claude et le faux script de préparation --------------------------------------
 
-describe('agenticos run / continue avec préparation (CLI, faux claude)', () => {
+describe('izy-os run / continue avec préparation (CLI, faux claude)', () => {
   let runsDir: string;
   let lockDir: string;
   let config: string;
@@ -324,11 +324,11 @@ describe('agenticos run / continue avec préparation (CLI, faux claude)', () => 
     for (const name of ['args.json', 'stdin.txt']) rmSync(recorded(name), { force: true });
     const env: NodeJS.ProcessEnv = {
       ...process.env,
-      AGENTICOS_RUNS_DIR: runsDir, AGENTICOS_LOCK_DIR: lockDir, AGENTICOS_CLAUDE: fakeClaude, CLAUDE_CONFIG_DIR: config,
+      IZY_OS_RUNS_DIR: runsDir, IZY_OS_LOCK_DIR: lockDir, IZY_OS_CLAUDE: fakeClaude, CLAUDE_CONFIG_DIR: config,
       FAKE_CLAUDE_ARGS: recorded('args.json'), FAKE_CLAUDE_STDIN: recorded('stdin.txt'),
       ...extra,
     };
-    assert.equal(env.AGENTICOS_CLAUDE, fakeClaude);
+    assert.equal(env.IZY_OS_CLAUDE, fakeClaude);
     const result = spawnSync(process.execPath, [cli, ...args, '--registry', registryFile], {
       cwd: tmpdir(), encoding: 'utf8', env, ...(input !== undefined && { input }), timeout: 90_000,
     });
@@ -419,8 +419,8 @@ describe('agenticos run / continue avec préparation (CLI, faux claude)', () => 
   });
 
   it('suite dont l’instantané porte un prepare (meta.json modifié) : ECHEC, ni script ni claude', () => {
-    const previous = process.env.AGENTICOS_RUNS_DIR;
-    process.env.AGENTICOS_RUNS_DIR = runsDir;
+    const previous = process.env.IZY_OS_RUNS_DIR;
+    process.env.IZY_OS_RUNS_DIR = runsDir;
     let id: string;
     try {
       const registry = loadRegistry(registryFile);
@@ -428,14 +428,14 @@ describe('agenticos run / continue avec préparation (CLI, faux claude)', () => 
       const snapshot = { ...snapshotAction(declared, {}), resume: SID } as ClaudeSnapshot;
       id = createRun(snapshot, {}, { argv: [], cwd: tmpdir(), detached: true }, { parentRunId: '20261117-100000-prep-ok-aaaa' }).id;
     } finally {
-      if (previous === undefined) delete process.env.AGENTICOS_RUNS_DIR;
-      else process.env.AGENTICOS_RUNS_DIR = previous;
+      if (previous === undefined) delete process.env.IZY_OS_RUNS_DIR;
+      else process.env.IZY_OS_RUNS_DIR = previous;
     }
     for (const name of ['args.json', 'stdin.txt']) rmSync(recorded(name), { force: true });
     const worker = spawnSync(process.execPath, [cli, '__worker', id], {
       cwd: tmpdir(), encoding: 'utf8', timeout: 60_000,
       env: {
-        ...process.env, AGENTICOS_RUNS_DIR: runsDir, AGENTICOS_LOCK_DIR: lockDir, AGENTICOS_CLAUDE: fakeClaude,
+        ...process.env, IZY_OS_RUNS_DIR: runsDir, IZY_OS_LOCK_DIR: lockDir, IZY_OS_CLAUDE: fakeClaude,
         FAKE_CLAUDE_ARGS: recorded('args.json'), FAKE_CLAUDE_STDIN: recorded('stdin.txt'),
       },
     });

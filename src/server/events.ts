@@ -71,7 +71,7 @@ export interface EventHubOptions {
   personaChanged?: () => boolean;
   /**
    * Vrai si `state/autonomie.json` a changé depuis le sondage précédent (autonomyFileProbe) : le balayage diffuse alors
-   * `autonomy`, pour que la pastille et le bandeau se relisent même quand l'écrivain est `agenticos autonomie` lancé en
+   * `autonomy`, pour que la pastille et le bandeau se relisent même quand l'écrivain est `izy-os autonomie` lancé en
    * CLI. Premier appel au start().
    */
   autonomyChanged?: () => boolean;

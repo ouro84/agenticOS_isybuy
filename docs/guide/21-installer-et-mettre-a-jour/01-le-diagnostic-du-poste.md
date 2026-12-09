@@ -16,7 +16,7 @@ Le script tourne sous Windows PowerShell 5.1, avant même que Node soit install�
 
 Le script fait lui-même les contrôles qui n'ont pas besoin de Node. Dès que Node 24 et `node_modules` sont là, il appelle `node src\cli.ts diagnostic --json`, qui réutilise le code du serveur pour le reste, puis il fusionne. Il appelle enfin le diagnostic de chaque fournisseur chargé (voir [La procédure d'un fournisseur](02-la-procedure-d-un-fournisseur.md)).
 
-`agenticos diagnostic` (sans `--json`) affiche l'étage Node seul, une ligne par contrôle.
+`izy-os diagnostic` (sans `--json`) affiche l'étage Node seul, une ligne par contrôle.
 
 ## Ce qu'il contrôle
 
@@ -24,14 +24,14 @@ Dans l'ordre de la sortie :
 
 | Contrôle | Ce qui est vérifié |
 |---|---|
-| `app-desktop` | Lancé depuis l'app desktop (un processus parent sous `\WindowsApps\Claude_`) ; copies virtuelles de `claude.exe` ou d'`agenticos.cmd` présentes |
+| `app-desktop` | Lancé depuis l'app desktop (un processus parent sous `\WindowsApps\Claude_`) ; copies virtuelles de `claude.exe` ou d'`izy-os.cmd` présentes |
 | `node` | `node.exe` dans le `PATH`, version 24 ou plus |
 | `npm` | `npm.cmd` à côté de `node.exe` |
 | `git` | `git` dans le `PATH` |
 | `dossier` | Installation hors OneDrive (`%OneDrive%`, `%OneDriveCommercial%`, `%OneDriveConsumer%`) |
 | `clone` | `.git` et `package.json` présents ; fichiers modifiés localement |
 | `node-modules` | `npm ci` fait après le dernier `package-lock.json` |
-| `npm-link` | Commande `agenticos` liée à ce clone (facultatif) |
+| `npm-link` | Commande `izy-os` liée à ce clone (facultatif) |
 | `tache-serveur` | `scripts\Install-StartupTask.ps1 -Verify` passe |
 | `etage-node` | N'apparaît que si l'étage Node n'a pas pu tourner |
 | `config` | `config.yaml` lisible, sans clé refusée |
@@ -57,12 +57,12 @@ Le diagnostic ne lit aucun secret : ni le login (seulement le verdict du serveur
 ```json
 {
   "format": 1,
-  "outil": "agenticos",
-  "contexte": { "racine": "C:\\Users\\l\\izy\\AgenticOS", "commit": "a653cff…", "appDesktop": true, "port": 4680, "scheduleFolder": "\\AgenticOS\\" },
+  "outil": "izy-os",
+  "contexte": { "racine": "C:\\Users\\l\\izy\\izy-os", "commit": "a653cff…", "appDesktop": true, "port": 4680, "scheduleFolder": "\\izy-os\\" },
   "controles": [
     { "id": "node", "etat": "ok", "gravite": "bloquant", "constat": "node v24.19.0 (C:\\Program Files\\nodejs\\node.exe)" },
     { "id": "node-modules", "etat": "ecart", "gravite": "bloquant", "constat": "dependances non installees",
-      "correction": { "code": "lancer-npm-ci", "mode": "commande", "commande": "npm.cmd ci", "dossier": "C:\\Users\\l\\izy\\AgenticOS" } }
+      "correction": { "code": "lancer-npm-ci", "mode": "commande", "commande": "npm.cmd ci", "dossier": "C:\\Users\\l\\izy\\izy-os" } }
   ],
   "resume": { "ok": 17, "ecart": 1, "avertissement": 3, "ignore": 0, "bloquants": 1 }
 }
@@ -84,12 +84,12 @@ Le diagnostic ne lit aucun secret : ni le login (seulement le verdict du serveur
 | `relancer-session` | info | L'outil vient d'être installé mais le `PATH` de la session est ancien : relancer la session |
 | `installer-git` | commande | `winget install --id Git.Git -e …` |
 | `deplacer-hors-onedrive` | info | Recloner dans un dossier hors OneDrive (`%USERPROFILE%\izy` par défaut) |
-| `cloner-agenticos` | info | La racine n'est pas un clone : reprendre le prompt d'installation |
+| `cloner-izy-os` | info | La racine n'est pas un clone : reprendre le prompt d'installation |
 | `modifications-locales` | info | Fichiers modifiés : demander quoi en faire avant un `git pull` |
 | `relancer-diagnostic` | info | Panne passagère (git, Planificateur, étage Node) : relancer |
 | `lancer-npm-ci` | commande | `npm.cmd ci` dans la racine |
 | `lancer-npm-link` | commande ou terminal | `npm.cmd link` dans la racine ; dans un terminal depuis l'app |
-| `corriger-config` | info | Lire le constat, corriger `config.yaml` (`%USERPROFILE%\.agenticos\config.yaml`) |
+| `corriger-config` | info | Lire le constat, corriger `config.yaml` (`%USERPROFILE%\.izy-os\config.yaml`) |
 | `lancer-build` | commande | `npm.cmd run build` dans la racine |
 | `corriger-fournisseurs-json` | info | `state\fournisseurs.json` illisible : le corriger ou le retirer |
 | `installer-fournisseur` | info | Aucun fournisseur chargé : suivre la procédure du fournisseur choisi |
@@ -97,7 +97,7 @@ Le diagnostic ne lit aucun secret : ni le login (seulement le verdict du serveur
 | `fournisseur-en-double` | info | Une autre copie du même fournisseur est écartée : rien à faire, ou la ranger |
 | `corriger-manifeste` | info | Lire l'erreur du manifeste, chez son fournisseur |
 | `regler-valeur-poste` | info | Écrire la valeur nommée dans `config.yaml`, sous `poste:` (ADR-0065) |
-| `reparer-tache` | info | Réécrire la planification de l'action (écran Lancer, ou `agenticos schedule`) |
+| `reparer-tache` | info | Réécrire la planification de l'action (écran Lancer, ou `izy-os schedule`) |
 | `demarrer-serveur` | commande | `Start-ScheduledTask -TaskPath '<dossier>' -TaskName 'serveur'` |
 | `installer-tache-serveur` | commande | `powershell -NoProfile -ExecutionPolicy Bypass -File '<racine>\scripts\Install-StartupTask.ps1'` |
 | `installer-claude` | commande | `irm https://claude.ai/install.ps1 \| iex` (installeur natif, hors AppData) |
@@ -113,4 +113,4 @@ Un fournisseur ajoute ses propres codes, préfixés dans la sortie par son nom (
 
 ## Pour les tests
 
-`AGENTICOS_DIAG_APP` force le contexte : `non`, ou un nom de paquet de la forme `Claude_<version>_<archi>__<éditeur>`. Les tests posent aussi `APPDATA` et `LOCALAPPDATA` vers des dossiers temporaires et un faux `src\cli.ts` comme étage Node.
+`IZY_OS_DIAG_APP` force le contexte : `non`, ou un nom de paquet de la forme `Claude_<version>_<archi>__<éditeur>`. Les tests posent aussi `APPDATA` et `LOCALAPPDATA` vers des dossiers temporaires et un faux `src\cli.ts` comme étage Node.

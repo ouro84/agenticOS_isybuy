@@ -1,6 +1,6 @@
 // Clé `suggestion:` d'une action (#222, ADR-0064) : ce que le fournisseur suggère, jamais appliqué seul. Pur.
 //
-// La cadence passe par les validateurs de `agenticos schedule` (`validateFrequency`, `planifiability`,
+// La cadence passe par les validateurs de `izy-os schedule` (`validateFrequency`, `planifiability`,
 // `checkParamValues`) : une suggestion acceptée ici est une commande que le CLI acceptera. L'autonomie suit ADR-0047
 // (niveaux, 20 accords au plus, outils des `proposable_tools`). Une sous-clé fautive est ignorée seule (D449) : l'appelant
 // en fait un avertissement de registre, l'action charge sans elle.
@@ -55,7 +55,7 @@ export function readSuggestion(raw: unknown, action: Action): { suggestion?: Act
 
 type Checked<T> = { ok: true; value: T } | { ok: false; reason: string };
 
-/** `cadence` : les clés de `agenticos schedule set` (`modele` pour `type`), `params` et `si`. */
+/** `cadence` : les clés de `izy-os schedule set` (`modele` pour `type`), `params` et `si`. */
 export function readCadence(raw: unknown, action: Action): Checked<SuggestedCadence> {
   if (!isPlain(raw)) return { ok: false, reason: `map attendue (clés : ${CADENCE_KEYS.join(', ')})` };
   const stray = Object.keys(raw).find((key) => !(CADENCE_KEYS as readonly string[]).includes(key));

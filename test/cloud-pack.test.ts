@@ -14,7 +14,7 @@ const TOOLS = 'allowedTools: [mcp__claude_ai_Notion__notion-search, mcp__claude_
 
 /** Fournisseur temporaire : manifeste, consigne de travail, et une « branche principale » simulée (fichiers par chemin). */
 function provider(main: Record<string, string>, extra: string[] = [], work: Record<string, string> = {}) {
-  const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-cloud-pack-'));
+  const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-cloud-pack-'));
   for (const [file, content] of Object.entries({ 'consignes/c.md': 'consigne de travail', ...work })) {
     mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
     writeFileSync(path.join(dir, file), content);

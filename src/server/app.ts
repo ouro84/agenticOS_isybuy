@@ -45,7 +45,7 @@ import { resolveParams } from '../runs/params.ts';
 import type { ParamValues } from '../runs/params.ts';
 import { FINGERPRINT_PATTERN, PROPOSALS_CHANGED } from '../runs/proposals.ts';
 import { isFinal } from '../runs/status.ts';
-import { AGENTICOS_ROOT, isRunIdShape, stateDir } from '../runs/store.ts';
+import { IZY_OS_ROOT, isRunIdShape, stateDir } from '../runs/store.ts';
 import type { EventHub, EventSink } from './events.ts';
 import { MAX_WATCH } from './events.ts';
 import { answersUnreadable, loadAnswers, markSent, saveDraft } from './answers.ts';
@@ -423,7 +423,7 @@ export interface AppOptions {
   persona?: Pick<LivePersona, 'payload' | 'healthErrors'>;
   /** Tâches du Planificateur (R24, ADR-0018), lues en arrière-plan ; sans lecteur, `planned` vaut null partout. */
   schedule?: Pick<ScheduleReader, 'current' | 'healthErrors'> & Partial<Pick<ScheduleReader, 'refreshFresh' | 'folderList'>>;
-  /** Dossier où `agenticos schedule` écrit (#75, ADR-0051) ; `\AgenticOS\` par défaut. Sert à juger ce qui est modifiable depuis la fiche. */
+  /** Dossier où `izy-os schedule` écrit (#75, ADR-0051) ; `\izy-os\` par défaut. Sert à juger ce qui est modifiable depuis la fiche. */
   scheduleFolder?: string;
   /** Configuration par utilisateur (ADR-0026) : erreurs et avertissements pour /api/health, sans chemin absolu. */
   config?: { healthErrors(): { id: string; message: string; fix?: string; at: string }[] };
@@ -461,7 +461,7 @@ export function staticRegistry(registry: Pick<Registry, 'actions' | 'journeys'>)
 }
 
 /**
- * Chemin envoyé au dashboard : relatif au dossier du registre, séparé par `/` (ex. `../AgentPO/.agenticos/actions.yaml`).
+ * Chemin envoyé au dashboard : relatif au dossier du registre, séparé par `/` (ex. `../AgentPO/.izy-os/actions.yaml`).
  * Aucun chemin absolu ne sort par l'API des actions (liste blanche de 02-04) ; un fichier sur un autre volume garde
  * seulement son nom.
  */
@@ -799,9 +799,9 @@ export function createApp(options: AppOptions): Hono {
 
     // Objet sans prototype : seuls les noms déclarés y figurent, aucun ne peut toucher Object.prototype.
     const params: ParamValues = Object.assign(Object.create(null) as ParamValues, Object.fromEntries(entries));
-    // Même résolution que le CLI, qui tourne avec cwd = racine d'AgenticOS : un paramètre refusé l'est avant tout
+    // Même résolution que le CLI, qui tourne avec cwd = racine d'iZy OS : un paramètre refusé l'est avant tout
     // spawn (400). Le CLI résout lui-même les valeurs transmises.
-    const resolved = resolveParams(action, params, AGENTICOS_ROOT);
+    const resolved = resolveParams(action, params, IZY_OS_ROOT);
     if ('error' in resolved) return { ok: false, status: 400, error: resolved.error };
 
     if (subjectId !== undefined) {
@@ -848,7 +848,7 @@ export function createApp(options: AppOptions): Hono {
   };
 
   /**
-   * Lancement d'une action (03-01) : validation complète avant tout spawn, puis `agenticos run … --detach` par le
+   * Lancement d'une action (03-01) : validation complète avant tout spawn, puis `izy-os run … --detach` par le
    * CLI (ADR-0002) ; le serveur n'écrit rien dans runs/. L'anti-doublon est celui du CLI, sous le verrou de la file
    * (ADR-0011) : son code 4 devient 409 { error, runId } ; le serveur n'a plus de pré-contrôle.
    */
@@ -1051,7 +1051,7 @@ export function createApp(options: AppOptions): Hono {
 
   /**
    * « Clore le suivi » (#159, ADR-0057) : `POST /api/subjects/:id/suivi/:version/clore`. Contrôles (sujet actif, version au
-   * motif, action `releves` au registre, suivi ouvert), puis `agenticos sujet suivi clore` par le launcher (seul écrivain de la
+   * motif, action `releves` au registre, suivi ouvert), puis `izy-os sujet suivi clore` par le launcher (seul écrivain de la
    * demande, sous la porte des lancements) et l'action de suivi sur le sujet, comme « Collecter le contexte ». 202 { runId } ;
    * 404 sujet ou suivi inconnu, 409 sujet clos, action absente, suivi clos ou en attente, 422 sujet ou suivi.json illisible,
    * version hors motif. Le serveur n'écrit rien dans sujets/.
@@ -1145,7 +1145,7 @@ export function createApp(options: AppOptions): Hono {
 
   /**
    * Rejouer (ADR-0012) : relance l'action du registre actuel avec les valeurs du run (`meta.params`) par le chemin
-   * habituel (`agenticos run … --replay-of <id> --detach`). Refus sans spawn : run non final (409), action retirée
+   * habituel (`izy-os run … --replay-of <id> --detach`). Refus sans spawn : run non final (409), action retirée
    * (409), cloud-trigger (422). Corps ignoré.
    */
   app.post('/api/runs/:id/replay', async (c) => {
@@ -1174,7 +1174,7 @@ export function createApp(options: AppOptions): Hono {
   });
 
   /**
-   * Continuer (ADR-0012) : `agenticos continue <id> --detach --registry <registre du serveur>`, consigne sur l'entrée
+   * Continuer (ADR-0012) : `izy-os continue <id> --detach --registry <registre du serveur>`, consigne sur l'entrée
    * standard du CLI, jamais en argument ni dans le journal. Précondition non remplie → 409 { error, code, reason }
    * (refus rapide ; le CLI fait foi et son code 2 devient aussi 409).
    */
@@ -1292,7 +1292,7 @@ export function createApp(options: AppOptions): Hono {
     },
   );
 
-  /** Questions servies d'un run AgenticOS (meta.json, sinon CR) : source unique des routes de réponses et du détail. */
+  /** Questions servies d'un run iZy OS (meta.json, sinon CR) : source unique des routes de réponses et du détail. */
   const questionsOf = (entry: IndexedRun, meta: IndexedRun['meta']) => servedQuestions(index, entry, meta);
 
   /** Liens d'envoi de l'index (ADR-0031) vus par la vue ; sans eux (doubles de test), aucun envoi. */
@@ -1629,7 +1629,7 @@ export function createApp(options: AppOptions): Hono {
 
   /**
    * Stop (ADR-0011) : le serveur n'exécute ni ne tue rien et n'écrit jamais meta.json ; il crée stop.request par
-   * `requestStop`, que le worker lit pour tuer son runner et écrire ARRETE. Seul un run AgenticOS de l'index se
+   * `requestStop`, que le worker lit pour tuer son runner et écrire ARRETE. Seul un run iZy OS de l'index se
    * stoppe : un id inconnu → 404, aucun fichier. Un worker mort passe d'abord par markOrphan.
    */
   app.post('/api/runs/:id/stop', (c) => reply(c, gestures.stop(c.req.param('id') ?? '')));
@@ -1661,7 +1661,7 @@ export function createApp(options: AppOptions): Hono {
     };
   };
 
-  // Export des marques (#23) : mêmes lignes que `agenticos marks`, relues sur disque à chaque appel.
+  // Export des marques (#23) : mêmes lignes que `izy-os marks`, relues sur disque à chaque appel.
   app.get('/api/marks', (c) => {
     const filter = parseMarkFilter(c.req.query('since'), c.req.query('provider'));
     if ('error' in filter) return c.json({ error: filter.error.replace(/^--/, '') }, 400);
@@ -1678,7 +1678,7 @@ export function createApp(options: AppOptions): Hono {
 
   /**
    * Échelle d'autonomie (#44, ADR-0047) : GET /api/autonomy calcule l'état à la lecture (fichier relu à chaque appel, marques
-   * de l'index, registre courant), sans rien écrire. Les réglages lancent `agenticos autonomie` par la porte des lancements,
+   * de l'index, registre courant), sans rien écrire. Les réglages lancent `izy-os autonomie` par la porte des lancements,
    * seul écrivain d'`autonomie.json`, puis relisent le fichier. Aucun texte libre ne passe : niveau en liste fermée, outil
    * au format MCP, id d'action au motif des ids ; le CLI revalide contre le registre.
    */
@@ -1712,7 +1712,7 @@ export function createApp(options: AppOptions): Hono {
     return {
       scheduleFolder, systemRoot: process.env.SystemRoot ?? process.env.windir ?? 'C:\\Windows',
       unavailable: folders ? scheduleFolderProblem(scheduleFolder, folders) : null,
-      nodePath: process.execPath, root: AGENTICOS_ROOT,
+      nodePath: process.execPath, root: IZY_OS_ROOT,
     };
   };
   const MAX_AUTONOMY_BODY = 1024;
@@ -1816,7 +1816,7 @@ export function createApp(options: AppOptions): Hono {
 
   /**
    * Planification (#75, ADR-0051) : POST /api/schedule/:actionId, corps { op: 'set', modele, params? } ou { op: 'enable' | 'disable' | 'delete' |
-   * 'reprendre' }. Lance `agenticos schedule` par la porte des lancements, seul écrivain du Planificateur ; le modèle (liste fermée) et les
+   * 'reprendre' }. Lance `izy-os schedule` par la porte des lancements, seul écrivain du Planificateur ; le modèle (liste fermée) et les
    * paramètres (motif du manifeste et jeu fermé de caractères) sont validés ici, puis revalidés par le CLI. Après un succès, le serveur relit
    * aussitôt le Planificateur (cache d'ADR-0018 périmé) et rend la planification de l'action ; le flux signale le changement par `rescan`.
    */
@@ -1899,7 +1899,7 @@ export function createApp(options: AppOptions): Hono {
 
   /**
    * Qualité par action (#42, ADR-0039) : GET /api/quality?days=1|7|30 (absent : 30 ; toute autre valeur ou tout autre
-   * paramètre : 400). Sans écriture : l'index en mémoire (runs AgenticOS) et les marques chargées,
+   * paramètre : 400). Sans écriture : l'index en mémoire (runs iZy OS) et les marques chargées,
    * plus, si une ligne d'action en a besoin, la file « À décider » calculée une fois (lecture de fichiers, même coût que /api/decide). Une marque `qualite` relue est revalidée par `parseQualityMark`.
    */
   app.get('/api/quality', (c) => {
@@ -2155,7 +2155,7 @@ export function createApp(options: AppOptions): Hono {
     return c.json({ ...meta, name, kind, size, content });
   }
 
-  /** Ouvre (ou sélectionne dans l'explorateur) un fichier produit déjà revalidé : POST sans corps, X-AgenticOS exigé par la garde. */
+  /** Ouvre (ou sélectionne dans l'explorateur) un fichier produit déjà revalidé : POST sans corps, X-Izy-Os exigé par la garde. */
   const launchOutput = (c: Context, opener: FileOpener | undefined, unavailable: string, failed: string, done: 'opened' | 'revealed') => {
     const resolved = resolveOutput(c, { configured: opener !== undefined, unavailable });
     if (!resolved.ok) return resolved.response;
@@ -2294,7 +2294,7 @@ export function createApp(options: AppOptions): Hono {
     if (folder === null || !listAttachments(found.subject.id, found.dir).folderExists) return c.json({ error: 'dossier introuvable', code: 'absent' }, 404);
     try {
       // La racine des sujets (configuration) borne le script : il n'affiche que racine/id/pj.
-      options.revealFile(folder, { AGENTICOS_REVEAL_ROOT: found.dir });
+      options.revealFile(folder, { IZY_OS_REVEAL_ROOT: found.dir });
     } catch {
       return c.json({ error: 'affichage impossible' }, 500);
     }
@@ -2305,7 +2305,7 @@ export function createApp(options: AppOptions): Hono {
    * Ouvrir le fichier source d'une question (#29) : POST sans corps. Le `source` du CR est une donnée non fiable ; il est
    * résolu contre le `cwd` et les `addDirs` littéraux de l'action du **registre** (jamais ceux du meta.json), liens
    * résolus, et seuls les documents de la liste blanche s'ouvrent. 202 ouvert ; 403 { reason } hors dossiers ou extension
-   * refusée ; 404 absent, question inconnue ou sans source, run ou action introuvables. La garde Host/Origin/X-AgenticOS
+   * refusée ; 404 absent, question inconnue ou sans source, run ou action introuvables. La garde Host/Origin/X-Izy-Os
    * couvre toute écriture : une page tierce ne peut pas déclencher l'ouverture.
    */
   app.post('/api/runs/:id/questions/:qid/open', (c) => {

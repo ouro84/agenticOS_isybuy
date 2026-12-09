@@ -1,6 +1,6 @@
 // Cycle Notion d'un sujet local (#38, D149 à D153, ADR-0037). Pur : reçoit des données déjà lues, ne touche pas au disque,
 // ne lève jamais. Le compte rendu d'un run est une donnée non fiable (ADR-0015) : les URL qu'on y trouve ne sont que des
-// candidates, revalidées par le serveur puis par `agenticos sujet lier` avant tout usage.
+// candidates, revalidées par le serveur puis par `izy-os sujet lier` avant tout usage.
 import { notionPageId } from '../runs/todo.ts';
 import type { RunStatus } from '../runs/status.ts';
 

@@ -1,8 +1,9 @@
-// Export des marques (#23) : une ligne par run AgenticOS, avec ce qu'Arnaud en a fait (lu, refusé, autorisé,
+// Export des marques (#23) : une ligne par run iZy OS, avec ce qu'Arnaud en a fait (lu, refusé, autorisé,
 // rejoué, continué, et la marque `qualite` d'ADR-0039). L'OS donne les faits ; le fournisseur en tire ses taux
 // d'acceptation (ADR-0001). Lecture seule des dossiers de runs : fichiers = vérité (ADR-0003).
 
 import { parseQualityMark } from '../quality/mark.ts';
+import { LEGACY_OS_PROVIDER, OS_PROVIDER } from '../registry/provider.ts';
 import type { QualityMark } from '../quality/mark.ts';
 import { readDecision, scanRuns, SKIP_UNREADABLE } from './reader.ts';
 import { isRunIdShape, readMarks } from './store.ts';
@@ -61,7 +62,8 @@ export function parseMarkFilter(since: string | undefined, provider: string | un
   }
   if (provider !== undefined && provider !== '') {
     if (!PROVIDER.test(provider)) return { error: `--provider : nom invalide « ${provider.slice(0, 40)} »` };
-    filter.provider = provider;
+    // Fournisseur de l'OS sous son ancien nom (#51, D485) : les meta.json relus portent déjà `izy-os`.
+    filter.provider = provider === LEGACY_OS_PROVIDER ? OS_PROVIDER : provider;
   }
   return filter;
 }

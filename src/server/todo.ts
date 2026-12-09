@@ -1,6 +1,6 @@
 // To-do Notion côté serveur (#37, ADR-0030) : la lecture du cache `todo.json` du dernier run valide de l'action qui
 // fournit la to-do (`fournit: todo`) et son rafraîchissement par le launcher sont ceux de `ProvidedFeed`
-// (src/server/feed.ts, #194, ADR-0055) ; ce service ne garde que « Suivre » : il crée un sujet par `agenticos sujet new`.
+// (src/server/feed.ts, #194, ADR-0055) ; ce service ne garde que « Suivre » : il crée un sujet par `izy-os sujet new`.
 // Il n'écrit aucun fichier : le worker écrit `todo.json`, le CLI écrit `sujets/` (ADR-0010). `todo.json` est une donnée
 // synchronisée, donc revalidée à chaque lecture (ADR-0015) ; « Suivre » ne prend que des valeurs du cache courant,
 // jamais celles du corps de la requête.
@@ -170,7 +170,7 @@ export class TodoService {
 
   /**
    * « Suivre » : l'item est retrouvé par son URL exacte dans le cache courant ; titre, URL et clé Jira viennent de là,
-   * jamais du corps. Déjà suivi → l'id du sujet existant. Création par `agenticos sujet new` (le CLI revalide tout) ;
+   * jamais du corps. Déjà suivi → l'id du sujet existant. Création par `izy-os sujet new` (le CLI revalide tout) ;
    * slug pris → `--id=<slug>-2` à `-9`, puis 409.
    */
   async follow(url: string, journeyId?: string): Promise<TodoReply> {

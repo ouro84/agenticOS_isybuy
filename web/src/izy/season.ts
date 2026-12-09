@@ -4,7 +4,7 @@
 // le navigateur ; le serveur ne connaît ni la date de saison ni la préférence.
 //
 // - `estSaisonNoel(date)` : du 1er au 31 décembre, heure locale du navigateur.
-// - Date simulée : clé `localStorage` cachée `agenticos:izy:date`, `AAAA-MM-JJ` strict. Elle remplace le jour seulement
+// - Date simulée : clé `localStorage` cachée `izy-os:izy:date`, `AAAA-MM-JJ` strict. Elle remplace le jour seulement
 //   (midi local), active aussi en production (la vérification de #82 se fait sur le build servi). Lue de façon
 //   défensive : clé absente, invalide ou stockage qui lève → date réelle, jamais d'exception. Une date valide écrit
 //   une fois par chargement un `console.info` pour qu'une clé oubliée se voie.
@@ -18,7 +18,7 @@
 
 import type { StorageLike } from '../prefs.ts';
 
-export const SEASON_DATE_KEY = 'agenticos:izy:date';
+export const SEASON_DATE_KEY = 'izy-os:izy:date';
 /** Flocons d'une chute sur une fenêtre de plus de 600 px de large. */
 export const SNOW_FLAKES = 30;
 /** Flocons d'une chute sur une fenêtre de 600 px ou moins. */

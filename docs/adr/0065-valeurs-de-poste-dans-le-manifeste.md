@@ -2,6 +2,8 @@
 
 Statut : Acceptée · 9 décembre 2026 · complétée le 9 décembre 2026 (valeur facultative, #231)
 
+Noms techniques renommés par ADR-0066 (#51) : `agenticos` → `izy-os`.
+
 Issue #221 (M10), décision D434 du grilling du 9 décembre 2026 (`.paul/phases/11-partage/49-50-grilling.md`), précisée par D436 à D445 (`.paul/phases/11-partage/221-grilling.md`). Complète ADR-0026 (une clé de plus dans `config.yaml`) et ADR-0062 (le manifeste d'un fournisseur), sans les remplacer. ADR-0015 tient.
 
 ## Contexte

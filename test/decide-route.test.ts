@@ -15,7 +15,7 @@ import { runMeta } from './fixtures/runs/setup.ts';
 import { waitUntil } from './helpers/wait.ts';
 
 const SID = '0f8e2c1a-3333-4222-8333-44445555eeee';
-const ENV_NAMES = ['AGENTICOS_SUBJECTS_DIR', 'AGENTICOS_RUNS_DIR', 'AGENTICOS_STATE_DIR', 'AGENTICOS_LOCK_DIR', 'CLAUDE_CONFIG_DIR'];
+const ENV_NAMES = ['IZY_OS_SUBJECTS_DIR', 'IZY_OS_RUNS_DIR', 'IZY_OS_STATE_DIR', 'IZY_OS_LOCK_DIR', 'CLAUDE_CONFIG_DIR'];
 const savedEnv: Record<string, string | undefined> = {};
 const fixtureRegistry = readFileSync(path.join(import.meta.dirname, 'fixtures', 'decide', 'actions.yaml'), 'utf8');
 /**
@@ -83,7 +83,7 @@ const until = <T>(read: () => Promise<T>, ok: (value: T) => boolean, what: strin
 
 before(async () => {
   for (const name of ENV_NAMES) savedEnv[name] = process.env[name];
-  root = mkdtempSync(path.join(tmpdir(), 'agenticos-decide-route-'));
+  root = mkdtempSync(path.join(tmpdir(), 'izy-os-decide-route-'));
   runsDir = path.join(root, 'runs');
   subjectsDir = path.join(root, 'sujets');
   work = path.join(root, 'work');
@@ -109,8 +109,8 @@ before(async () => {
     '      - { name: retours, type: questions, required: true }', '', 'parcours:',
   ].join('\n')));
   Object.assign(process.env, {
-    AGENTICOS_SUBJECTS_DIR: subjectsDir, AGENTICOS_RUNS_DIR: runsDir, AGENTICOS_STATE_DIR: path.join(root, 'state'),
-    AGENTICOS_LOCK_DIR: path.join(root, 'verrou'), CLAUDE_CONFIG_DIR: config,
+    IZY_OS_SUBJECTS_DIR: subjectsDir, IZY_OS_RUNS_DIR: runsDir, IZY_OS_STATE_DIR: path.join(root, 'state'),
+    IZY_OS_LOCK_DIR: path.join(root, 'verrou'), CLAUDE_CONFIG_DIR: config,
   });
   server = await startServer({
     port: 0, distDir: site, webDir: path.join(root, 'pas-de-web'), registryFile,

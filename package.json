@@ -1,5 +1,5 @@
 {
-  "name": "agenticos",
+  "name": "izy-os",
   "version": "1.0.0",
   "private": true,
   "description": "Cockpit local pour lancer, suivre et relire les agents Claude",
@@ -8,7 +8,7 @@
     "node": ">=24"
   },
   "bin": {
-    "agenticos": "bin/agenticos.js"
+    "izy-os": "bin/izy-os.js"
   },
   "scripts": {
     "test": "node --test --test-concurrency=4 \"test/**/*.test.ts\"",

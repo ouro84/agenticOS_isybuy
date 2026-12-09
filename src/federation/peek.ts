@@ -13,7 +13,7 @@ import { providerDir } from './discover.ts';
 export const MAX_PEEK_BYTES = 256 * 1024;
 
 export interface ManifestPeek {
-  /** Clé `provider:`, sinon le dossier qui porte `.agenticos` (D394). */
+  /** Clé `provider:`, sinon le dossier qui porte `.izy-os` (D394). */
   name: string;
   /** Raison pour laquelle le manifeste ne se résume pas (illisible, trop gros, YAML invalide, pas un objet). */
   reason?: string;

@@ -1,4 +1,4 @@
-// Dépôts et passages d'une routine cloud, relus pour `agenticos run --depot | --passage` (#7, ADR-0056). Un dépôt est
+// Dépôts et passages d'une routine cloud, relus pour `izy-os run --depot | --passage` (#7, ADR-0056). Un dépôt est
 // une donnée venue de claude.ai : chemin déduit des ids (jamais d'un meta.json), forme revalidée, `cr` borné. Un passage
 // sans dépôt est décrit par le worker du rapatriement dans le dossier de ce run.
 

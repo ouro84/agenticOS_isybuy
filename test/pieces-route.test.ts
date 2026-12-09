@@ -2,7 +2,7 @@
 // Décisions sur les pièces proposées (#77, ADR-0053, D302 à D304) : POST /api/runs/:id/pieces, pieces dans le détail d'un
 // run, pendingPieces et collect sur la fiche d'un sujet, groupe `pieces` de la file « À décider ». Application Hono sans
 // réseau ; un double du launcher joue `sujet attach --url` (il écrit les `documents` comme lui) ; les runs sont des
-// meta.json écrits à la main dans un dossier temporaire (AGENTICOS_RUNS_DIR). Jamais le vrai CLI ici.
+// meta.json écrits à la main dans un dossier temporaire (IZY_OS_RUNS_DIR). Jamais le vrai CLI ici.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -26,8 +26,8 @@ import { SubjectIndex } from '../src/server/subjects.ts';
 import { runMeta } from './fixtures/runs/setup.ts';
 
 const HOST = { host: '127.0.0.1:1' };
-const WRITE = { ...HOST, 'x-agenticos': '1', 'content-type': 'application/json' };
-const ENV_NAMES = ['AGENTICOS_RUNS_DIR', 'AGENTICOS_SUBJECTS_DIR', 'AGENTICOS_STATE_DIR', 'AGENTICOS_LOCK_DIR'];
+const WRITE = { ...HOST, 'x-izy-os': '1', 'content-type': 'application/json' };
+const ENV_NAMES = ['IZY_OS_RUNS_DIR', 'IZY_OS_SUBJECTS_DIR', 'IZY_OS_STATE_DIR', 'IZY_OS_LOCK_DIR'];
 const savedEnv: Record<string, string | undefined> = {};
 
 let root: string;
@@ -121,12 +121,12 @@ function attachCli(request: LaunchRequest): LaunchResult {
 
 before(() => {
   for (const name of ENV_NAMES) savedEnv[name] = process.env[name];
-  root = mkdtempSync(path.join(tmpdir(), 'agenticos-pieces-route-'));
+  root = mkdtempSync(path.join(tmpdir(), 'izy-os-pieces-route-'));
   runsDir = path.join(root, 'runs');
   subjectsDir = path.join(root, 'sujets');
   for (const dir of [runsDir, subjectsDir, path.join(root, 'state')]) mkdirSync(dir, { recursive: true });
   Object.assign(process.env, {
-    AGENTICOS_RUNS_DIR: runsDir, AGENTICOS_SUBJECTS_DIR: subjectsDir, AGENTICOS_STATE_DIR: path.join(root, 'state'), AGENTICOS_LOCK_DIR: path.join(root, 'verrou'),
+    IZY_OS_RUNS_DIR: runsDir, IZY_OS_SUBJECTS_DIR: subjectsDir, IZY_OS_STATE_DIR: path.join(root, 'state'), IZY_OS_LOCK_DIR: path.join(root, 'verrou'),
   });
   writeFileSync(path.join(root, 'actions.yaml'), [
     'actions:', '  - id: collecte', '    label: Collecte', '    runner: claude', `    cwd: ${JSON.stringify(root)}`, '    prompt: Cherche.', '    fournit: pieces', '',
@@ -432,7 +432,7 @@ describe('POST /api/runs/:id/pieces : sujets indisponibles', () => {
 });
 
 describe('POST /api/runs/:id/pieces : garde', () => {
-  it('sans X-AgenticOS, depuis une autre origine ou en cross-site : refusé avant la route, rien n’est lancé', async () => {
+  it('sans X-Izy-Os, depuis une autre origine ou en cross-site : refusé avant la route, rien n’est lancé', async () => {
     const id = writeRun([A]);
     const app = makeApp();
     const body = { fingerprint: fp(A), joindre: [A.id], ecarter: [] };
@@ -551,8 +551,8 @@ describe('POST /api/runs/:id/pieces : par le vrai CLI (sujet attach --url)', () 
   it('la pièce jointe arrive dans sujet.yaml (écrit par le CLI seul), le même lien d’un autre run se lit déjà ajouté', async () => {
     const config = path.join(root, 'config.yaml');
     writeFileSync(config, '{}\n');
-    const saved = process.env.AGENTICOS_CONFIG;
-    process.env.AGENTICOS_CONFIG = config;
+    const saved = process.env.IZY_OS_CONFIG;
+    process.env.IZY_OS_CONFIG = config;
     try {
       const id = writeRun([A, B]);
       const app = makeApp({ launch: (request) => launchByCli(request) });
@@ -567,7 +567,7 @@ describe('POST /api/runs/:id/pieces : par le vrai CLI (sujet attach --url)', () 
       const view = (await detail(app, other)).pieces;
       assert.equal(view.items[0].state, 'ajoutee');
     } finally {
-      if (saved === undefined) delete process.env.AGENTICOS_CONFIG; else process.env.AGENTICOS_CONFIG = saved;
+      if (saved === undefined) delete process.env.IZY_OS_CONFIG; else process.env.IZY_OS_CONFIG = saved;
     }
   });
 });

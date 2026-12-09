@@ -25,7 +25,7 @@ Une semaine se pointe à la souris, ou aux flèches gauche et droite quand un gr
 
 **Clore et bilan.** Au relevé qui atteint la 12e semaine, l'agent rend un bilan : un verdict (succès, mitigé, échec, indéterminé) et un court texte, en tête de l'écran ; le run entre dans « Brouillons » d'« À décider ». Pour arrêter avant, **Clore le suivi** (en bas de l'écran, sous le périmètre replié et toujours visible, deux clics : « Confirmer la clôture ») enregistre la demande et lance un relevé qui rend le bilan tout de suite. Le sujet garde son statut ; un suivi clos ne reçoit plus rien.
 
-**Où vivent les relevés.** Dans `<sujets>/<id>/suivi.json`, écrit par le worker en fin de relevé et par `agenticos sujet suivi clore <sujet> <version>`, jamais par le serveur. Les runs sont purgés à 90 jours ; les relevés restent. Le fichier est relu et revérifié à chaque affichage : une entrée fautive est écartée avec un avertissement.
+**Où vivent les relevés.** Dans `<sujets>/<id>/suivi.json`, écrit par le worker en fin de relevé et par `izy-os sujet suivi clore <sujet> <version>`, jamais par le serveur. Les runs sont purgés à 90 jours ; les relevés restent. Le fichier est relu et revérifié à chaque affichage : une entrée fautive est écartée avec un avertissement.
 
 Un relevé d'ouverture en panne (Datadog injoignable, par exemple) ne repart pas tout seul : la clé `livraison:<id>` est prise pour 90 jours. On le relance depuis la fiche de l'action, avec le paramètre `version`.
 

@@ -1,4 +1,4 @@
-# Registre de test de l'étape de préparation (ADR-0019, faux claude via AGENTICOS_CLAUDE).
+# Registre de test de l'étape de préparation (ADR-0019, faux claude via IZY_OS_CLAUDE).
 actions:
   - id: prep-ok
     label: Préparation réussie

@@ -466,7 +466,7 @@ describe('AgendaService : préparation d’une réunion', () => {
 
 describe('routes /api/agenda et /api/attentes', () => {
   const HOST = { host: '127.0.0.1:1' };
-  const POST = { ...HOST, 'content-type': 'application/json', 'x-agenticos': '1' };
+  const POST = { ...HOST, 'content-type': 'application/json', 'x-izy-os': '1' };
 
   function makeApp(h: Harness, withServices = true) {
     const index = { list: () => h.runs, get: () => undefined, report: () => null, errors: () => [], epoch: 1, startedAt: 0 } as unknown as IndexReader;
@@ -503,7 +503,7 @@ describe('routes /api/agenda et /api/attentes', () => {
     assert.deepEqual(await (await app.request('/api/attentes', { headers: HOST })).json(), { available: false });
   });
 
-  it('POST /refresh : 202 puis 200 ; 403 sans en-tête X-AgenticOS', async () => {
+  it('POST /refresh : 202 puis 200 ; 403 sans en-tête X-Izy-Os', async () => {
     const h = new Harness();
     const app = makeApp(h);
     for (const [route, actionId] of [['agenda', 'agenda-jour'], ['attentes', 'attentes-jour']] as const) {
@@ -521,14 +521,14 @@ describe('routes /api/agenda et /api/attentes', () => {
 
 describe('readCacheFile réel', () => {
   let runsDir: string;
-  const saved = process.env.AGENTICOS_RUNS_DIR;
+  const saved = process.env.IZY_OS_RUNS_DIR;
   before(() => {
-    runsDir = mkdtempSync(path.join(tmpdir(), 'agenticos-feed-'));
-    process.env.AGENTICOS_RUNS_DIR = runsDir;
+    runsDir = mkdtempSync(path.join(tmpdir(), 'izy-os-feed-'));
+    process.env.IZY_OS_RUNS_DIR = runsDir;
   });
   after(() => {
-    if (saved === undefined) delete process.env.AGENTICOS_RUNS_DIR;
-    else process.env.AGENTICOS_RUNS_DIR = saved;
+    if (saved === undefined) delete process.env.IZY_OS_RUNS_DIR;
+    else process.env.IZY_OS_RUNS_DIR = saved;
     rmSync(runsDir, { recursive: true, force: true });
   });
 

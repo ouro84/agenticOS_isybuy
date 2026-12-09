@@ -12,7 +12,7 @@ export function routineMarker(state: { soon: boolean; running: boolean }): Routi
   return null;
 }
 
-/** Une routine est en cours quand un run AgenticOS tourne, ou quand le Planificateur la dit `Running` (routine héritée, sans run). */
+/** Une routine est en cours quand un run iZy OS tourne, ou quand le Planificateur la dit `Running` (routine héritée, sans run). */
 export function runningNow(hasLiveRun: boolean, plannedState: string | undefined): boolean {
   return hasLiveRun || plannedState === 'Running';
 }

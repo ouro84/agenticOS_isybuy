@@ -1,7 +1,7 @@
 // Préférences du navigateur (M4, décision D7) : son, volume, niveau des bulles d'iZy, tenue de saison, avatar d'iZy, dernière ouverture de la Boîte.
 //
 // C'est un réglage de ce navigateur, pas un état du système : `localStorage`, aucun fichier, aucune route
-// (les fichiers restent la vérité des runs, ADR-0003). Clé `agenticos:prefs:v1` :
+// (les fichiers restent la vérité des runs, ADR-0003). Clé `izy-os:prefs:v1` :
 //   { "son": { "actif": false, "volume": 0.25 }, "bulles": "toutes", "saison": true, "avatar": "robot" }
 // Son coupé par défaut (décision d'Arnaud du 20 novembre 2026, note datée d'ADR-0016) : il s'active par la barre
 // haute ou la palette.
@@ -48,7 +48,7 @@ export interface StorageEventTarget {
   removeEventListener(type: 'storage', listener: (event: { key: string | null }) => void): void;
 }
 
-export const PREFS_KEY = 'agenticos:prefs:v1';
+export const PREFS_KEY = 'izy-os:prefs:v1';
 export const VOLUME_STEP = 0.05;
 export const BUBBLE_LEVELS: readonly BubbleLevel[] = ['toutes', 'importantes', 'aucune'];
 

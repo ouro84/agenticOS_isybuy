@@ -26,7 +26,7 @@ const queueGoDirs: string[] = [];
 const queueKeys = new Set<string>();
 
 function env() {
-  return { ...process.env, AGENTICOS_RUNS_DIR: runsDir, AGENTICOS_LOCK_DIR: lockDir, FIXTURE_GO_DIR: goDir };
+  return { ...process.env, IZY_OS_RUNS_DIR: runsDir, IZY_OS_LOCK_DIR: lockDir, FIXTURE_GO_DIR: goDir };
 }
 
 /** Lance le CLI depuis un dossier sans rapport avec le projet, comme une tâche planifiée. */
@@ -43,7 +43,7 @@ const file = (id: string, name: string) => readFileSync(path.join(runsDir, id, n
 const release = (id: string) => writeFileSync(path.join(goDir, `go-${id}`), '');
 
 /**
- * Attend le statut final par `agenticos show`, qui passe par markOrphan (un run sans pid trop ancien y est jugé),
+ * Attend le statut final par `izy-os show`, qui passe par markOrphan (un run sans pid trop ancien y est jugé),
  * relu jusqu'au plafond anti-blocage de waitUntil.
  */
 function waitFinal(id: string): Promise<RunMeta> {
@@ -51,13 +51,13 @@ function waitFinal(id: string): Promise<RunMeta> {
     const result = spawnSync(process.execPath, [cli, 'show', id], { encoding: 'utf8', env: env() });
     const current = JSON.parse(result.stdout.slice(0, result.stdout.indexOf('\n}') + 2)) as RunMeta;
     return current.status !== 'EN_COURS' ? current : undefined;
-  }, { what: `run ${id} final (agenticos show)`, stepMs: 200 });
+  }, { what: `run ${id} final (izy-os show)`, stepMs: 200 });
 }
 
 before(() => {
-  runsDir = mkdtempSync(path.join(tmpdir(), 'agenticos-run-cli-'));
-  lockDir = mkdtempSync(path.join(tmpdir(), 'agenticos-run-cli-lock-'));
-  goDir = mkdtempSync(path.join(tmpdir(), 'agenticos-run-cli-go-'));
+  runsDir = mkdtempSync(path.join(tmpdir(), 'izy-os-run-cli-'));
+  lockDir = mkdtempSync(path.join(tmpdir(), 'izy-os-run-cli-lock-'));
+  goDir = mkdtempSync(path.join(tmpdir(), 'izy-os-run-cli-go-'));
 });
 
 after(() => {
@@ -81,7 +81,7 @@ after(() => {
   }
 });
 
-describe('agenticos run (runner script)', () => {
+describe('izy-os run (runner script)', () => {
   it('AC-1 : run réussi, CR complet, code 0', () => {
     const { code, id } = run('run', 'ok', '--registry', registry);
     assert.equal(code, 0);
@@ -217,7 +217,7 @@ describe('agenticos run (runner script)', () => {
   });
 
   it('AC-11 : le worker exécute l’instantané, pas le registre modifié', async () => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-snapshot-'));
+    const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-snapshot-'));
     const changing = path.join(dir, 'actions.yaml');
     const declare = (script: string) => writeFileSync(changing, `actions:\n  - { id: change, label: Change, runner: script, command: '${path.join(scripts, script)}' }\n`);
     declare('cinq-secondes.ps1');
@@ -233,20 +233,20 @@ describe('agenticos run (runner script)', () => {
   });
 });
 
-describe('agenticos run : file, limite et doublon (ADR-0011)', () => {
+describe('izy-os run : file, limite et doublon (ADR-0011)', () => {
   const fakeClaude = path.join(import.meta.dirname, 'fixtures', 'fake-claude.mjs');
 
   /** runs/, verrou et dossier des fichiers go propres au test ; faux claude « attend-go ». */
   function queueEnv(extra: Record<string, string> = {}) {
-    const runs = mkdtempSync(path.join(tmpdir(), 'agenticos-queue-runs-'));
-    const go = mkdtempSync(path.join(tmpdir(), 'agenticos-queue-go-'));
+    const runs = mkdtempSync(path.join(tmpdir(), 'izy-os-queue-runs-'));
+    const go = mkdtempSync(path.join(tmpdir(), 'izy-os-queue-go-'));
     queueGoDirs.push(go);
     const environment = {
       ...process.env,
-      AGENTICOS_RUNS_DIR: runs,
-      AGENTICOS_LOCK_DIR: mkdtempSync(path.join(tmpdir(), 'agenticos-queue-lock-')),
-      AGENTICOS_CLAUDE: fakeClaude, FAKE_CLAUDE_SCENARIO: 'attend-go', FAKE_CLAUDE_GO: go,
-      AGENTICOS_QUEUE_POLL_MS: '50', AGENTICOS_STOP_POLL_MS: '50',
+      IZY_OS_RUNS_DIR: runs,
+      IZY_OS_LOCK_DIR: mkdtempSync(path.join(tmpdir(), 'izy-os-queue-lock-')),
+      IZY_OS_CLAUDE: fakeClaude, FAKE_CLAUDE_SCENARIO: 'attend-go', FAKE_CLAUDE_GO: go,
+      IZY_OS_QUEUE_POLL_MS: '50', IZY_OS_STOP_POLL_MS: '50',
       ...extra,
     };
     return { runs, go, env: environment };
@@ -282,7 +282,7 @@ describe('agenticos run : file, limite et doublon (ADR-0011)', () => {
 
   it('AC-1 : 3 actifs, le 4e en file (position 1), démarre dès qu’une place se libère', { timeout: 60_000 }, async () => {
     const started = Date.now();
-    const q = queueEnv({ AGENTICOS_MAX_RUNS: '3' });
+    const q = queueEnv({ IZY_OS_MAX_RUNS: '3' });
     const ids: string[] = [];
     for (const key of ['a', 'b', 'c']) {
       const result = runIn(q, ...attend(key));
@@ -326,7 +326,7 @@ describe('agenticos run : file, limite et doublon (ADR-0011)', () => {
 
   it('AC-2 : MAX=1, 5 CLI simultanés, jamais deux actifs ensemble', { timeout: 120_000 }, async () => {
     const started = Date.now();
-    const q = queueEnv({ AGENTICOS_MAX_RUNS: '1' });
+    const q = queueEnv({ IZY_OS_MAX_RUNS: '1' });
     const keys = ['p1', 'p2', 'p3', 'p4', 'p5'];
     const launched = await Promise.all(keys.map((key) => launchAsync(q, ...attend(key))));
     const keyOf = new Map<string, string>();
@@ -446,11 +446,11 @@ describe('agenticos run : file, limite et doublon (ADR-0011)', () => {
   });
 
   it('AC-4 : verrou non obtenu → code 1, aucun id, aucun run créé', { timeout: 60_000 }, async (t) => {
-    const runs = mkdtempSync(path.join(tmpdir(), 'agenticos-lock-cli-runs-'));
-    const lock = mkdtempSync(path.join(tmpdir(), 'agenticos-lock-cli-'));
-    const saved = { runs: process.env.AGENTICOS_RUNS_DIR, lock: process.env.AGENTICOS_LOCK_DIR };
-    process.env.AGENTICOS_RUNS_DIR = runs;
-    process.env.AGENTICOS_LOCK_DIR = lock;
+    const runs = mkdtempSync(path.join(tmpdir(), 'izy-os-lock-cli-runs-'));
+    const lock = mkdtempSync(path.join(tmpdir(), 'izy-os-lock-cli-'));
+    const saved = { runs: process.env.IZY_OS_RUNS_DIR, lock: process.env.IZY_OS_LOCK_DIR };
+    process.env.IZY_OS_RUNS_DIR = runs;
+    process.env.IZY_OS_LOCK_DIR = lock;
     // Le pipe du verrou est tenu par ce process : le lanceur (même process) n'obtient pas le sien.
     const held = await acquireQueueLock();
     t.after(() => held.release());
@@ -466,7 +466,7 @@ describe('agenticos run : file, limite et doublon (ADR-0011)', () => {
       assert.match(err.join('\n'), /file d'attente occupée : verrou non obtenu/);
       assert.deepEqual(readdirSync(runs), []);
     } finally {
-      for (const [name, value] of [['AGENTICOS_RUNS_DIR', saved.runs], ['AGENTICOS_LOCK_DIR', saved.lock]] as const) {
+      for (const [name, value] of [['IZY_OS_RUNS_DIR', saved.runs], ['IZY_OS_LOCK_DIR', saved.lock]] as const) {
         if (value === undefined) delete process.env[name];
         else process.env[name] = value;
       }

@@ -2,6 +2,8 @@
 
 Statut : Acceptée · 24 novembre 2026
 
+Noms techniques renommés par ADR-0066 (#51) : `agenticos` → `izy-os`.
+
 Issue #35, décisions D5 et D11 du grilling du 24 novembre 2026. Précise ADR-0003, ADR-0013 et ADR-0018 sans les remplacer.
 
 ## Contexte

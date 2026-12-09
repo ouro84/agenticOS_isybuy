@@ -174,15 +174,15 @@ describe('readAnswersFile', () => {
 
 describe('brouillon reponses.json', () => {
   let dir = '';
-  const old = process.env.AGENTICOS_RUNS_DIR;
+  const old = process.env.IZY_OS_RUNS_DIR;
   before(() => {
     dir = mkdtempSync(path.join(tmpdir(), 'answers-'));
-    process.env.AGENTICOS_RUNS_DIR = dir;
+    process.env.IZY_OS_RUNS_DIR = dir;
     mkdirSync(path.join(dir, 'run1'));
   });
   afterEach(() => rmSync(path.join(dir, 'run1', ANSWERS_FILE), { force: true }));
   after(() => {
-    if (old === undefined) delete process.env.AGENTICOS_RUNS_DIR; else process.env.AGENTICOS_RUNS_DIR = old;
+    if (old === undefined) delete process.env.IZY_OS_RUNS_DIR; else process.env.IZY_OS_RUNS_DIR = old;
     rmSync(dir, { recursive: true, force: true });
   });
 

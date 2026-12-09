@@ -20,7 +20,7 @@ import { stationOmittedText } from '../web/src/actionsModel.ts';
 
 let base: string;
 before(() => {
-  base = mkdtempSync(path.join(tmpdir(), 'agenticos-facultative-'));
+  base = mkdtempSync(path.join(tmpdir(), 'izy-os-facultative-'));
 });
 after(() => rmSync(base, { recursive: true, force: true }));
 
@@ -56,7 +56,7 @@ function bench(content: string): Bench {
   dir(path.join(root, 'AgentQA', 'campagnes'));
   const python = write(path.join(root, 'outils', 'python.exe'), '');
   const env: StationEnv = { home: dir(path.join(root, 'profil')), localAppData: dir(path.join(root, 'profil', 'AppData', 'Local')), platform: process.platform };
-  return { root, provider, manifest: write(path.join(provider, '.agenticos', 'actions.yaml'), content), code, qa: path.join(root, 'AgentQA'), python, env };
+  return { root, provider, manifest: write(path.join(provider, '.izy-os', 'actions.yaml'), content), code, qa: path.join(root, 'AgentQA'), python, env };
 }
 
 /** Comme AgentPO après ouro84/agentpo#237, avec `facultative: true` sur `agentqa`. */
@@ -227,6 +227,8 @@ describe('valeur de poste facultative : affichage et instantané (D479, D480)', 
     const summary = actionSummary(spec, [], [], 'opus');
     assert.deepEqual(summary.stationOmitted, [{ name: 'agentqa', description: 'Dossier d\'AgentQA (grille de testabilité, campagnes)', addDirs: 2, allowedTools: 2 }]);
     assert.equal(stationOmittedText(summary.stationOmitted![0]!), 'Valeur de poste agentqa non réglée (facultative) : 2 dossiers et 2 règles d’outil en moins pour l’agent.');
+    // Valeur de l'OS (#51) : dossier pas encore créé sur un poste neuf.
+    assert.equal(stationOmittedText({ name: 'os.runs', description: null, addDirs: 1, allowedTools: 0 }), 'Dossier os.runs d’iZy OS pas encore créé : 1 dossier en moins pour l’agent.');
     const snapshot = snapshotAction(spec, {}, new Date(0));
     assert.equal(Object.hasOwn(snapshot, 'stationOmitted'), false);
     assert.doesNotMatch(JSON.stringify(snapshot), /agentqa/);

@@ -1,4 +1,4 @@
-// Statuts d'un run (ADR-0005) et codes de sortie de `agenticos run` (ADR-0009).
+// Statuts d'un run (ADR-0005) et codes de sortie de `izy-os run` (ADR-0009).
 
 export const VERDICTS = ['OK', 'PARTIEL', 'PANNE', 'A_VALIDER', 'A_REPONDRE', 'INCONNU'] as const;
 export const TECHNICAL_STATES = ['EN_COURS', 'ECHEC', 'TIMEOUT', 'ARRETE'] as const;
@@ -16,7 +16,7 @@ export function isFinal(status: RunStatus): boolean {
 }
 
 /**
- * Code de sortie de `agenticos run` pour un doublon refusé (ADR-0011) : un run local non final a la même action et
+ * Code de sortie de `izy-os run` pour un doublon refusé (ADR-0011) : un run local non final a la même action et
  * les mêmes paramètres résolus ; aucun run n'est créé, stdout porte `Doublon <id existant>`. Ne vient jamais d'un run.
  */
 export const EXIT_DUPLICATE = 4;

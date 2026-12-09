@@ -1,5 +1,5 @@
 // Fin d'un run de rapatriement (`fournit: depots`, #7, ADR-0056), côté worker : relit les dépôts enregistrés par
-// `ArtifactData list` dans le dossier du run, lance un run par dépôt nouveau (`agenticos run <action> --depot`), décrit et
+// `ArtifactData list` dans le dossier du run, lance un run par dépôt nouveau (`izy-os run <action> --depot`), décrit et
 // lance les passages de routine sans dépôt (`--passage`), écrit `cloud.json` (routines lues, pour la fiche d'une action).
 // Tout ce qui est lu (fichiers déposés, bloc `cloud` du message final) est une donnée NON FIABLE : revalidée, bornée.
 
@@ -11,7 +11,7 @@ import { loadPosteRegistry } from '../federation/poste.ts';
 import { ID_PATTERN } from '../registry/schema.ts';
 import { readJsonFile } from '../runs/reader.ts';
 import { extractFencedJson } from '../runs/feed-block.ts';
-import { AGENTICOS_ROOT, runPath, writeJsonAtomic } from '../runs/store.ts';
+import { IZY_OS_ROOT, runPath, writeJsonAtomic } from '../runs/store.ts';
 import { DEPOT_FILE_MAX_BYTES, DEPOT_MAX_AGE_MS, DEPOTS_DIR, depotAction, importedCloudKeys, importKey, PASSAGES_DIR, readBoundedJson, readDepot } from './depot.ts';
 import type { Passage } from './depot.ts';
 import { ROUTINE_PREFIX } from './routine.ts';
@@ -34,7 +34,7 @@ const RUNNING_STATUS = /^(running|pending|queued|starting|in[_ -]?progress|activ
 /** Marge autour d'un passage pour y rattacher un dépôt (`debut` du dépôt entre le début et la fin du passage). */
 const PASSAGE_SLACK_MS = 120_000;
 const TEXT_MAX = 200;
-const CLI_PATH = path.join(AGENTICOS_ROOT, 'src', 'cli.ts');
+const CLI_PATH = path.join(IZY_OS_ROOT, 'src', 'cli.ts');
 const CHILD_TIMEOUT_MS = 120_000;
 
 export interface CloudPassage {
@@ -218,7 +218,7 @@ export type Launcher = (args: string[]) => { code: number | null; stdout: string
 /** Lancement par le chemin unique des runs (ADR-0002) : `node cli.ts run …`, détaché, un à la fois. */
 const realLauncher: Launcher = (args) => {
   const result = spawnSync(process.execPath, [CLI_PATH, 'run', ...args, '--detach'], {
-    cwd: AGENTICOS_ROOT, encoding: 'utf8', timeout: CHILD_TIMEOUT_MS, windowsHide: true,
+    cwd: IZY_OS_ROOT, encoding: 'utf8', timeout: CHILD_TIMEOUT_MS, windowsHide: true,
   });
   return { code: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
 };

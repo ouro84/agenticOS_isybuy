@@ -2,7 +2,7 @@
 // fournisseur découvert se présente comme la baie qu'il ajouterait au panneau : plaque en tête, corps en pointillés, ses
 // actions en cases vides. « Accepter… » passe par un dialogue à deux clics qui rappelle les outils ; « Refuser » part en un
 // clic, réversible. Une ligne discrète garde les refusés et les copies écartées. Toute décision passe par le serveur, qui
-// lance `agenticos fournisseur` ; l'écran relit ensuite GET /api/actions.
+// lance `izy-os fournisseur` ; l'écran relit ensuite GET /api/actions.
 
 import * as Dialog from '@radix-ui/react-dialog';
 import { Fragment, useId, useState } from 'react';
@@ -371,7 +371,7 @@ function AcceptDialog({ provider, busy, error, onCancel, onConfirm }: {
               ) : (
                 <>
                   {n > 1 ? `Ses ${n} actions entrent` : 'Son action entre'} au registre : ici, dans la palette, pour{' '}
-                  <span className="mono">agenticos run</span> et pour les tâches planifiées.
+                  <span className="mono">izy-os run</span> et pour les tâches planifiées.
                 </>
               )}
             </Dialog.Description>
@@ -398,7 +398,7 @@ function AcceptDialog({ provider, busy, error, onCancel, onConfirm }: {
               </li>
               <li>
                 Pour revenir dessus : « Ne plus charger » en tête de ses actions (filtre par fournisseur), ou{' '}
-                <span className="mono">agenticos fournisseur refuser</span>.
+                <span className="mono">izy-os fournisseur refuser</span>.
               </li>
             </ul>
             {error ? (
@@ -596,7 +596,7 @@ export function ProviderUnload({ provider, count, onChanged }: UnloadProps) {
         <div className="provhead__confirm" role="group" aria-label={`Confirmer : ne plus charger ${provider.name}`}>
           <p>
             {count > 1 ? `Ses ${count} actions quittent` : count === 1 ? 'Son action quitte' : 'Il quitte'} le registre : ici, dans la palette, pour{' '}
-            <span className="mono">agenticos run</span> et pour les tâches planifiées. « Accepter… », dans la ligne des refusés, le reprend.
+            <span className="mono">izy-os run</span> et pour les tâches planifiées. « Accepter… », dans la ligne des refusés, le reprend.
           </p>
           <div className="provhead__foot">
             <button type="button" className="btn btn--sm" onClick={() => setConfirm(false)}>

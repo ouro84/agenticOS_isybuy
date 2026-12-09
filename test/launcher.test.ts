@@ -1,4 +1,4 @@
-// Lancement depuis le serveur (03-01) : POST /api/runs → `agenticos run … --detach` par le CLI, jamais un runner.
+// Lancement depuis le serveur (03-01) : POST /api/runs → `izy-os run … --detach` par le CLI, jamais un runner.
 // Registre fixture des scripts seulement (aucune action claude) ; runs et état dans des dossiers temporaires.
 
 import assert from 'node:assert/strict';
@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import type { RunMeta } from '../src/runs/store.ts';
-import { AGENTICOS_ROOT } from '../src/runs/store.ts';
+import { IZY_OS_ROOT } from '../src/runs/store.ts';
 import {
   cliArgs, commandLineLength, launchByCli, MAX_ERROR_BYTES, translateCliExit, usageMessage,
 } from '../src/server/launcher.ts';
@@ -26,9 +26,9 @@ let runsDir: string;
 let stateDir: string;
 /** Variables d'environnement du process de test, rétablies dans `after` (`undefined` : absente au départ). */
 const savedEnv = {
-  AGENTICOS_RUNS_DIR: process.env.AGENTICOS_RUNS_DIR,
-  AGENTICOS_STATE_DIR: process.env.AGENTICOS_STATE_DIR,
-  AGENTICOS_LOCK_DIR: process.env.AGENTICOS_LOCK_DIR,
+  IZY_OS_RUNS_DIR: process.env.IZY_OS_RUNS_DIR,
+  IZY_OS_STATE_DIR: process.env.IZY_OS_STATE_DIR,
+  IZY_OS_LOCK_DIR: process.env.IZY_OS_LOCK_DIR,
   FIXTURE_GO_DIR: process.env.FIXTURE_GO_DIR,
 };
 /** Dossier des fichiers go-<id> : un run de `cinq-secondes.ps1` (actions cinq et lent) attend le sien (issue #32). */
@@ -73,7 +73,7 @@ function send(server: ServerHandle, target: string, options: { method?: string; 
   });
 }
 
-const JSON_WRITE = { 'x-agenticos': '1', 'content-type': 'application/json' };
+const JSON_WRITE = { 'x-izy-os': '1', 'content-type': 'application/json' };
 
 /** POST /api/runs ; `raw` envoie le corps tel quel. Un 202 inscrit le run dans `launched`. */
 async function launch(body: unknown, options: { on?: ServerHandle; headers?: Record<string, string>; raw?: string } = {}): Promise<Reply> {
@@ -129,17 +129,17 @@ const slowRegistry = () => [
 ].join('\n');
 
 before(async () => {
-  root = mkdtempSync(path.join(tmpdir(), 'agenticos-launcher-'));
+  root = mkdtempSync(path.join(tmpdir(), 'izy-os-launcher-'));
   runsDir = path.join(root, 'runs');
   stateDir = path.join(root, 'state');
   const site = path.join(root, 'site');
   for (const dir of [runsDir, stateDir, site]) mkdirSync(dir);
   writeFileSync(path.join(site, 'index.html'), '<!doctype html><title>test</title>');
   // Hérités par le CLI lancé : il écrit là où l'index lit.
-  process.env.AGENTICOS_RUNS_DIR = runsDir;
-  process.env.AGENTICOS_STATE_DIR = stateDir;
+  process.env.IZY_OS_RUNS_DIR = runsDir;
+  process.env.IZY_OS_STATE_DIR = stateDir;
   // Verrou de la file du CLI et des workers : jamais dans le vrai %LOCALAPPDATA% pendant les tests.
-  process.env.AGENTICOS_LOCK_DIR = path.join(root, 'verrou');
+  process.env.IZY_OS_LOCK_DIR = path.join(root, 'verrou');
   // Hérité par le CLI, son worker et le script : les runs cinq et lent finissent quand le test le décide.
   goDir = path.join(root, 'go');
   mkdirSync(goDir);
@@ -189,10 +189,10 @@ describe('translateCliExit (table de la tâche 1)', () => {
   const table: [string, CliExit, LaunchResult][] = [
     ['code 0 et id lu', exit({ stdout: `Run ${ID}\n` }), { ok: true, id: ID }],
     ['code 0 sans id', exit({ stdout: 'rien\n' }), { ok: false, status: 503, error: 'le CLI n’a pas rendu d’id' }],
-    ['code 2', exit({ code: 2, stderr: 'paramètre inconnu pour echo : --x\n\nUsage : agenticos <commande>\n  run …\n' }), { ok: false, status: 400, error: 'paramètre inconnu pour echo : --x' }],
+    ['code 2', exit({ code: 2, stderr: 'paramètre inconnu pour echo : --x\n\nUsage : izy-os <commande>\n  run …\n' }), { ok: false, status: 400, error: 'paramètre inconnu pour echo : --x' }],
     [
       'code 2 sur --piece (pièce absente) : 400 étiqueté pieces',
-      exit({ code: 2, stderr: '--piece : pièce absente du sujet refonte-panier : "pj:parti.pdf"\n\nUsage : agenticos <commande>\n' }),
+      exit({ code: 2, stderr: '--piece : pièce absente du sujet refonte-panier : "pj:parti.pdf"\n\nUsage : izy-os <commande>\n' }),
       { ok: false, status: 400, error: '--piece : pièce absente du sujet refonte-panier : "pj:parti.pdf"', code: 'pieces' },
     ],
     ['code 1 et id lu', exit({ code: 1, stdout: `Run ${ID}\nECHEC — le worker n'a pas pu démarrer\n` }), { ok: false, status: 500, error: 'le worker n’a pas pu démarrer', runId: ID }],
@@ -212,7 +212,7 @@ describe('translateCliExit (table de la tâche 1)', () => {
   }
 
   it('message d’usage : premier paragraphe, aide retirée, 1 Ko au plus sans couper un caractère', () => {
-    assert.equal(usageMessage('valeur manquante pour --x\r\n\r\nUsage : agenticos\r\n'), 'valeur manquante pour --x');
+    assert.equal(usageMessage('valeur manquante pour --x\r\n\r\nUsage : izy-os\r\n'), 'valeur manquante pour --x');
     assert.equal(usageMessage('Action inconnue ou invalide : y\n\nLe registre contient 1 erreur(s) :\n  a.yaml:1 — z\n'), 'Action inconnue ou invalide : y');
     assert.equal(usageMessage(''), 'paramètres refusés par le CLI');
     const long = usageMessage('é'.repeat(5_000));
@@ -223,7 +223,7 @@ describe('translateCliExit (table de la tâche 1)', () => {
   it('avertissements de stderr (sujet introuvable, anti-doublon) avant un refus : ignorés par usageMessage, refus bien traduit (ADR-0029)', () => {
     const subject = 'Avertissement : sujet disparu du run d\'origine introuvable : run non rattaché\n';
     const busy = 'Avertissement : 2 run(s) récent(s) illisible(s) pour l\'instant ; l\'anti-doublon ne les voit pas.\n';
-    assert.equal(usageMessage(`${subject}Autoriser impossible : une suite autorisée existe déjà\n\nUsage : agenticos\n`), 'Autoriser impossible : une suite autorisée existe déjà');
+    assert.equal(usageMessage(`${subject}Autoriser impossible : une suite autorisée existe déjà\n\nUsage : izy-os\n`), 'Autoriser impossible : une suite autorisée existe déjà');
     assert.equal(usageMessage(`${subject}${busy}valeur manquante pour --x\r\n`), 'valeur manquante pour --x');
     assert.equal(usageMessage(subject), 'paramètres refusés par le CLI');
     // Sujet supprimé puis double « Autoriser et continuer » : 409 et motif du refus, pas 400 ni l'avertissement.
@@ -298,7 +298,7 @@ describe('POST /api/runs — lancement par le CLI (AC-1, AC-1b)', () => {
       assert.deepEqual(meta.params, {});
       assert.deepEqual(meta.invocation.argv, ['run', 'ok', '--detach', '--registry', registry]);
       assert.equal(meta.invocation.detached, true);
-      assert.equal(meta.invocation.cwd, AGENTICOS_ROOT);
+      assert.equal(meta.invocation.cwd, IZY_OS_ROOT);
     } finally {
       stream?.destroy();
     }
@@ -334,11 +334,11 @@ describe('POST /api/runs — valeurs reçues à l’identique (AC-2)', () => {
     assert.equal(meta.status, 'OK', meta.cause ?? '');
     assert.equal(meta.params.valeur, PIEGE);
     assert.equal(meta.params.mode, '--detach');
-    assert.equal(meta.params.dossier, AGENTICOS_ROOT);
+    assert.equal(meta.params.dossier, IZY_OS_ROOT);
     // Le runner découpe la sortie en lignes : la valeur se recompose avec son CRLF.
     const lines = stdoutLines(reply.json.id);
     assert.equal(lines.at(-1), 'n=3');
-    assert.equal(lines.slice(0, -1).join('\r\n'), `[${AGENTICOS_ROOT}]\r\n[--detach]\r\n[${PIEGE}]`);
+    assert.equal(lines.slice(0, -1).join('\r\n'), `[${IZY_OS_ROOT}]\r\n[--detach]\r\n[${PIEGE}]`);
   });
 
   it('--valeur=-Force ressort tel quel, valeur positionnelle et non nom de paramètre PowerShell', async () => {
@@ -347,7 +347,7 @@ describe('POST /api/runs — valeurs reçues à l’identique (AC-2)', () => {
     const meta = await waitFinal(reply.json.id);
     assert.equal(meta.status, 'OK', meta.cause ?? '');
     assert.equal(meta.params.valeur, '-Force');
-    assert.deepEqual(stdoutLines(reply.json.id), [`[${AGENTICOS_ROOT}]`, '[complet]', '[-Force]', 'n=3']);
+    assert.deepEqual(stdoutLines(reply.json.id), [`[${IZY_OS_ROOT}]`, '[complet]', '[-Force]', 'n=3']);
   });
 });
 
@@ -393,18 +393,18 @@ describe('POST /api/runs — refus avant tout spawn (AC-2, AC-3)', () => {
     assert.equal(calls.length, before);
   });
 
-  it('403 sans X-AgenticOS ; 415 sans Content-Type JSON ; 400 JSON invalide ou vide ; 413 corps > 64 Ko', async () => {
+  it('403 sans X-Izy-Os ; 415 sans Content-Type JSON ; 400 JSON invalide ou vide ; 413 corps > 64 Ko', async () => {
     const before = calls.length;
     assert.equal((await launch({ actionId: 'ok' }, { headers: { 'content-type': 'application/json' } })).status, 403);
-    assert.equal((await launch({ actionId: 'ok' }, { headers: { 'x-agenticos': '1' } })).status, 415);
-    assert.equal((await launch({ actionId: 'ok' }, { headers: { 'x-agenticos': '1', 'content-type': 'text/plain' } })).status, 415);
+    assert.equal((await launch({ actionId: 'ok' }, { headers: { 'x-izy-os': '1' } })).status, 415);
+    assert.equal((await launch({ actionId: 'ok' }, { headers: { 'x-izy-os': '1', 'content-type': 'text/plain' } })).status, 415);
     // Type MIME exact : des types qui commencent par application/json ne passent pas.
     for (const type of ['application/jsonp', 'application/json-seq', 'application/jsonx; charset=utf-8']) {
-      assert.equal((await launch({ actionId: 'ok' }, { headers: { 'x-agenticos': '1', 'content-type': type } })).status, 415, type);
+      assert.equal((await launch({ actionId: 'ok' }, { headers: { 'x-izy-os': '1', 'content-type': type } })).status, 415, type);
     }
     // Paramètres et casse tolérés : le corps est lu, puis refusé plus loin (action inconnue, sans spawn).
     for (const type of ['application/json; charset=utf-8', 'Application/JSON', ' application/json ;charset=utf-8']) {
-      const reply = await launch({ actionId: 'inconnue' }, { headers: { 'x-agenticos': '1', 'content-type': type } });
+      const reply = await launch({ actionId: 'inconnue' }, { headers: { 'x-izy-os': '1', 'content-type': type } });
       assert.equal(reply.status, 404, `${type} : ${reply.body}`);
     }
     for (const raw of ['{"actionId":', '', 'nul']) {
@@ -435,7 +435,7 @@ describe('POST /api/runs — doublon, plafond, erreurs du CLI (AC-2, AC-3)', () 
     auxLaunch = (request) => launchByCli(request);
     const first = await launch({ actionId: 'lent', params: { dossier: 'specs' } }, { on: aux });
     assert.equal(first.status, 202, first.body);
-    const same = await launch({ actionId: 'lent', params: { dossier: path.join(AGENTICOS_ROOT, 'specs'), mode: 'complet' } }, { on: aux });
+    const same = await launch({ actionId: 'lent', params: { dossier: path.join(IZY_OS_ROOT, 'specs'), mode: 'complet' } }, { on: aux });
     assert.equal(same.status, 409, same.body);
     assert.deepEqual(Object.keys(same.json).sort(), ['error', 'runId']);
     assert.equal(same.json.runId, first.json.id);
@@ -526,7 +526,7 @@ describe('POST /api/runs — doublon, plafond, erreurs du CLI (AC-2, AC-3)', () 
       assert.deepEqual(mute, { ok: false, status: 503, error: 'le CLI n’a pas répondu à temps' });
       // Id déjà écrit : le délai est déclenché par le test une fois le marqueur posé par le faux CLI, jamais au bout d'une
       // durée (issue #32).
-      const marker = path.join(mkdtempSync(path.join(tmpdir(), 'agenticos-id-muet-')), 'id-ecrit');
+      const marker = path.join(mkdtempSync(path.join(tmpdir(), 'izy-os-id-muet-')), 'id-ecrit');
       let fire: (() => void) | undefined;
       const savedMarker = process.env.FIXTURE_MARKER;
       process.env.FIXTURE_MARKER = marker;
@@ -569,11 +569,11 @@ describe('POST /api/runs — doublon, plafond, erreurs du CLI (AC-2, AC-3)', () 
     }
   });
 
-  it('environnement du CLI : AGENTICOS_PARENT_PID retiré, AGENTICOS_RUNS_DIR et STATE_DIR conservés', async () => {
+  it('environnement du CLI : IZY_OS_PARENT_PID retiré, IZY_OS_RUNS_DIR et STATE_DIR conservés', async () => {
     const dump = path.join(root, 'env-cli.json');
-    const saved = { dump: process.env.AGENTICOS_TEST_DUMP, parent: process.env.AGENTICOS_PARENT_PID };
-    process.env.AGENTICOS_TEST_DUMP = dump;
-    process.env.AGENTICOS_PARENT_PID = '4242';
+    const saved = { dump: process.env.IZY_OS_TEST_DUMP, parent: process.env.IZY_OS_PARENT_PID };
+    process.env.IZY_OS_TEST_DUMP = dump;
+    process.env.IZY_OS_PARENT_PID = '4242';
     try {
       const result = await launchByCli(
         { actionId: 'ok', params: {}, registryFile: auxRegistry },
@@ -581,15 +581,15 @@ describe('POST /api/runs — doublon, plafond, erreurs du CLI (AC-2, AC-3)', () 
       );
       assert.deepEqual(result, { ok: true, id: '20990101-000000-env-0000' });
     } finally {
-      for (const [name, value] of [['AGENTICOS_TEST_DUMP', saved.dump], ['AGENTICOS_PARENT_PID', saved.parent]] as const) {
+      for (const [name, value] of [['IZY_OS_TEST_DUMP', saved.dump], ['IZY_OS_PARENT_PID', saved.parent]] as const) {
         if (value === undefined) delete process.env[name];
         else process.env[name] = value;
       }
     }
     const seen = JSON.parse(readFileSync(dump, 'utf8')) as Record<string, string>;
-    assert.equal('AGENTICOS_PARENT_PID' in seen, false, 'le pid de la tâche ne passe pas au CLI');
-    assert.equal(seen.AGENTICOS_RUNS_DIR, runsDir);
-    assert.equal(seen.AGENTICOS_STATE_DIR, stateDir);
+    assert.equal('IZY_OS_PARENT_PID' in seen, false, 'le pid de la tâche ne passe pas au CLI');
+    assert.equal(seen.IZY_OS_RUNS_DIR, runsDir);
+    assert.equal(seen.IZY_OS_STATE_DIR, stateDir);
   });
 
   it('action retirée du registre depuis le démarrage → 404 sans spawn (registre relu à la demande, 03-04)', async () => {
@@ -618,15 +618,15 @@ describe('POST /api/runs — doublon, plafond, erreurs du CLI (AC-2, AC-3)', () 
 // --- 03-02 : Stop depuis le dashboard et position dans la file, de bout en bout (vrais CLI et workers) ---
 
 describe('POST /api/runs/:id/stop et file, de bout en bout (AC-5, AC-3)', () => {
-  const stop = (id: string, on: ServerHandle = aux) => send(on, `/api/runs/${id}/stop`, { method: 'POST', headers: { 'x-agenticos': '1' } });
+  const stop = (id: string, on: ServerHandle = aux) => send(on, `/api/runs/${id}/stop`, { method: 'POST', headers: { 'x-izy-os': '1' } });
 
   it('MAX=1 : 2e et 3e en file ; Stop du 1er → ARRETE, le 2e démarre, la position du 3e passe à 1 par événement ; Stop en file → ARRETE sans runner', { timeout: 120_000 }, async () => {
     // Le test précédent a vidé le registre auxiliaire relu par le CLI.
     writeFileSync(auxRegistry, slowRegistry());
     auxLaunch = (request) => launchByCli(request);
-    const saved = { max: process.env.AGENTICOS_MAX_RUNS, queue: process.env.AGENTICOS_QUEUE_POLL_MS, stopPoll: process.env.AGENTICOS_STOP_POLL_MS };
+    const saved = { max: process.env.IZY_OS_MAX_RUNS, queue: process.env.IZY_OS_QUEUE_POLL_MS, stopPoll: process.env.IZY_OS_STOP_POLL_MS };
     // Hérités par les CLI lancés par le serveur, puis par leurs workers.
-    Object.assign(process.env, { AGENTICOS_MAX_RUNS: '1', AGENTICOS_QUEUE_POLL_MS: '50', AGENTICOS_STOP_POLL_MS: '50' });
+    Object.assign(process.env, { IZY_OS_MAX_RUNS: '1', IZY_OS_QUEUE_POLL_MS: '50', IZY_OS_STOP_POLL_MS: '50' });
     let stream: ClientRequest | undefined;
     try {
       const detail = async (id: string) => (await send(aux, `/api/runs/${id}`)).json;
@@ -695,7 +695,7 @@ describe('POST /api/runs/:id/stop et file, de bout en bout (AC-5, AC-3)', () => 
       assert.equal((await detail(second.json.id)).stopRequestedAt, null);
     } finally {
       stream?.destroy();
-      for (const [name, value] of [['AGENTICOS_MAX_RUNS', saved.max], ['AGENTICOS_QUEUE_POLL_MS', saved.queue], ['AGENTICOS_STOP_POLL_MS', saved.stopPoll]] as const) {
+      for (const [name, value] of [['IZY_OS_MAX_RUNS', saved.max], ['IZY_OS_QUEUE_POLL_MS', saved.queue], ['IZY_OS_STOP_POLL_MS', saved.stopPoll]] as const) {
         if (value === undefined) delete process.env[name];
         else process.env[name] = value;
       }
@@ -723,7 +723,7 @@ describe('Autoriser — arguments du CLI et traduction de ses codes', () => {
     ['code 3 sans id', exit({ code: 3 }), { ok: false, status: 503, error: 'le CLI a échoué' }],
     [
       'code 2 : refus motivé → 409, raison sans préfixe, aide retirée',
-      exit({ code: 2, stderr: 'Autoriser impossible : la proposition 2 n’est pas accordable\n\nUsage : agenticos continue\n' }),
+      exit({ code: 2, stderr: 'Autoriser impossible : la proposition 2 n’est pas accordable\n\nUsage : izy-os continue\n' }),
       { ok: false, status: 409, error: 'autorisation impossible', code: 'cli-refused', reason: 'la proposition 2 n’est pas accordable' },
     ],
     ['code 2 sans le préfixe → 400 d’usage', exit({ code: 2, stderr: 'valeur manquante pour --allow\n' }), { ok: false, status: 400, error: 'valeur manquante pour --allow' }],
@@ -751,11 +751,11 @@ describe('Autoriser — arguments du CLI et traduction de ses codes', () => {
     const fakeCli = path.join(scripts, 'cli-authorize.mjs');
     const dump = () => path.join(root, 'authorize-dump.json');
     const run = async (note: string) => {
-      process.env.AGENTICOS_TEST_DUMP = dump();
+      process.env.IZY_OS_TEST_DUMP = dump();
       try {
         return await launchByCli({ ...authorize, note }, { cliPath: fakeCli });
       } finally {
-        delete process.env.AGENTICOS_TEST_DUMP;
+        delete process.env.IZY_OS_TEST_DUMP;
       }
     };
     const seen = () => JSON.parse(readFileSync(dump(), 'utf8')) as { args: string[]; stdin: string };
@@ -820,7 +820,7 @@ describe('Sujet new — arguments du CLI et traduction de ses codes (#37, ADR-00
     ],
     [
       'code 2 : autre refus → 422 avec le message, aide retirée',
-      exit({ code: 2, stderr: 'parcours inconnu : "x" (connus : produit)\n\nUsage : agenticos sujet new\n' }),
+      exit({ code: 2, stderr: 'parcours inconnu : "x" (connus : produit)\n\nUsage : izy-os sujet new\n' }),
       { ok: false, status: 422, error: 'parcours inconnu : "x" (connus : produit)' },
     ],
     ['code 1 : panne', exit({ code: 1, stderr: 'écriture impossible\n' }), { ok: false, status: 503, error: 'le CLI a échoué' }],
@@ -854,7 +854,7 @@ describe('Sujet marquer — arguments du CLI et traduction de ses codes (#39, AD
     ['code 0 sans ligne', exit({ stdout: 'rien\n' }), { ok: false, status: 503, error: 'le CLI n’a pas rendu de confirmation' }],
     [
       'code 2 « Marquage impossible : » → 409 cli-refused',
-      exit({ code: 2, stderr: 'Marquage impossible : sujet clos\n\nUsage : agenticos sujet marquer\n' }),
+      exit({ code: 2, stderr: 'Marquage impossible : sujet clos\n\nUsage : izy-os sujet marquer\n' }),
       { ok: false, status: 409, error: 'marquage impossible', code: 'cli-refused', reason: 'sujet clos' },
     ],
     ['autre code 2 → 400', exit({ code: 2, stderr: 'état attendu : fait ou sans-objet\n' }), { ok: false, status: 400, error: 'état attendu : fait ou sans-objet' }],
@@ -898,7 +898,7 @@ describe('Sujet new --document et sujet lier — arguments du CLI et traduction 
     ['code 0 sans ligne', exit({ stdout: 'Sujet facturation\n' }), { ok: false, status: 503, error: 'le CLI n’a pas rendu de confirmation' }],
     [
       'code 2 « Rattachement impossible : » → 422 cli-refused avec la raison',
-      exit({ code: 2, stderr: 'Rattachement impossible : notion déjà rempli\n\nUsage : agenticos sujet lier\n' }),
+      exit({ code: 2, stderr: 'Rattachement impossible : notion déjà rempli\n\nUsage : izy-os sujet lier\n' }),
       { ok: false, status: 422, error: 'rattachement impossible', code: 'cli-refused', reason: 'notion déjà rempli' },
     ],
     ['autre code 2 → 400', exit({ code: 2, stderr: '--notion manquant\n' }), { ok: false, status: 400, error: '--notion manquant' }],
@@ -933,7 +933,7 @@ describe('subject-attach (#76, ADR-0044)', () => {
     ['code 0 sans ligne', exit({ stdout: 'rien\n' }), { ok: false, status: 503, error: 'le CLI n’a pas rendu de confirmation' }],
     [
       'code 2 « Ajout impossible : » → 422 cli-refused, message du CLI gardé',
-      exit({ code: 2, stderr: 'Ajout impossible : type de fichier refusé (.exe)\n\nUsage : agenticos sujet attach\n' }),
+      exit({ code: 2, stderr: 'Ajout impossible : type de fichier refusé (.exe)\n\nUsage : izy-os sujet attach\n' }),
       { ok: false, status: 422, error: 'Ajout impossible : type de fichier refusé (.exe)', code: 'cli-refused', reason: 'type de fichier refusé (.exe)' },
     ],
     ['code 1 : verrou ou écriture → 503', exit({ code: 1, stderr: 'Ajout impossible : verrou des sujets non obtenu en 5 s\n' }), { ok: false, status: 503, error: 'le CLI a échoué' }],

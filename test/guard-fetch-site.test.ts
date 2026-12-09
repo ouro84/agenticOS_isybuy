@@ -15,7 +15,7 @@ const base = { host: '127.0.0.1:1' };
 const call = (method: string, site: string | undefined, path = '/api/x') =>
   app.request(path, {
     method,
-    headers: { ...base, ...(method === 'POST' && { 'x-agenticos': '1' }), ...(site !== undefined && { 'sec-fetch-site': site }) },
+    headers: { ...base, ...(method === 'POST' && { 'x-izy-os': '1' }), ...(site !== undefined && { 'sec-fetch-site': site }) },
   });
 
 describe('garde : Sec-Fetch-Site sur /api/*', () => {

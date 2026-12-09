@@ -93,7 +93,7 @@ run('20261117-090007-agent-d007', 7, { status: 'OK', cause: null, exitCode: 0 },
 
 const fake = path.join(import.meta.dirname, '..', 'fake-claude.mjs');
 console.log('Jeu de démonstration prêt dans', root);
-console.log('\nServeur de vérification (PowerShell, depuis la racine d’AgenticOS ; jamais le vrai claude ni le port 4680) :');
-console.log(`  $env:AGENTICOS_RUNS_DIR='${dirs.runs}'; $env:AGENTICOS_STATE_DIR='${dirs.state}'; $env:AGENTICOS_LOCK_DIR='${path.join(root, 'verrou')}'`);
-console.log(`  $env:CLAUDE_CONFIG_DIR='${dirs.config}'; $env:AGENTICOS_CLAUDE='${fake}'; $env:FAKE_CLAUDE_SESSION_ID='${SID}'`);
+console.log('\nServeur de vérification (PowerShell, depuis la racine d’iZy OS ; jamais le vrai claude ni le port 4680) :');
+console.log(`  $env:IZY_OS_RUNS_DIR='${dirs.runs}'; $env:IZY_OS_STATE_DIR='${dirs.state}'; $env:IZY_OS_LOCK_DIR='${path.join(root, 'verrou')}'`);
+console.log(`  $env:CLAUDE_CONFIG_DIR='${dirs.config}'; $env:IZY_OS_CLAUDE='${fake}'; $env:FAKE_CLAUDE_SESSION_ID='${SID}'`);
 console.log(`  node src/cli.ts serve --port 0 --registry '${registry}'`);

@@ -16,7 +16,7 @@ const T1 = 'mcp__claude_ai_Atlassian__createJiraIssue';
 const T2 = 'mcp__claude_ai_Atlassian__editJiraIssue';
 const DEPUIS = '2026-12-02T08:00:00.000Z';
 
-const scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-autonomy-'));
+const scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-autonomy-'));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
 const ok = (file: AutonomyFile): AutonomyRead => ({ state: 'ok', file, warnings: [] });

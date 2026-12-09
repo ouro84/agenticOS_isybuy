@@ -21,7 +21,7 @@ De haut en bas :
 
 Les filtres sont dans l'adresse de la page : une recherche se partage en copiant l'URL. Paramètres : `q`, `action`, `provider`, `status` (statuts séparés par des virgules), `group` (groupes séparés par des virgules : `a-traiter` pour « À décider », `pannes`, `partiel`, `ok`, `en-cours`), `subject` (identifiant d'un sujet), `period=24h`, `from` et `to` (AAAA-MM-JJ), `unread=1`, `auto=1`, `maintenance=1`, et `view=a-decider` pour la file de décision (avec `run=<id>` pour y ouvrir un élément). Une valeur inconnue est ignorée ; un sujet absent de la liste garde le filtre et s'affiche par son identifiant. « Réinitialiser les filtres » efface tout. Sans filtre, les suites se rangent sous leur run d'origine (bouton « N suites »). Les anciennes adresses `/historique` et `/decider` mènent ici.
 
-Ce que l'écran retient sur ce poste (préférence du navigateur, jamais dans l'adresse) : la vue Par jour ou Par action (`agenticos:historique:vue:v1`). Aucun filtre n'y est gardé : Runs s'ouvre non filtré, sauf adresse.
+Ce que l'écran retient sur ce poste (préférence du navigateur, jamais dans l'adresse) : la vue Par jour ou Par action (`izy-os:historique:vue:v1`). Aucun filtre n'y est gardé : Runs s'ouvre non filtré, sauf adresse.
 
 ---
 [Sommaire](../../guide-utilisateur.md)

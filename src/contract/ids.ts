@@ -18,7 +18,7 @@ export const RUN_ID_PATTERN = /^(?!\.)[^\\/:\u0000-\u001f\u007f]{1,200}$/;
 
 /**
  * Forme acceptable d'un id de run avant toute résolution : `RUN_ID_PATTERN`, et jamais `..`. Partagée par le serveur
- * (routes, ingestion, `agenticos stop`) et le front (Rejouer).
+ * (routes, ingestion, `izy-os stop`) et le front (Rejouer).
  */
 export function isRunIdShape(id: string): boolean {
   return RUN_ID_PATTERN.test(id) && !id.includes('..');

@@ -1,5 +1,5 @@
 // Pièces jointes d'un sujet côté serveur (#76, ADR-0044) : réception d'un dépôt en flux vers `<stateDir>\depots\` (jamais
-// dans `sujets/`, dont `agenticos sujet attach` est le seul écrivain) et résolution d'une pièce de `pj/` par son nom, validé
+// dans `sujets/`, dont `izy-os sujet attach` est le seul écrivain) et résolution d'une pièce de `pj/` par son nom, validé
 // contre le listing du dossier. Aucun chemin ne vient du client.
 
 import { randomUUID } from 'node:crypto';

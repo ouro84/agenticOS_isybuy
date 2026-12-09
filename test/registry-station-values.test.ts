@@ -16,7 +16,7 @@ import type { StationEnv } from '../src/registry/station-values.ts';
 
 let base: string;
 before(() => {
-  base = mkdtempSync(path.join(tmpdir(), 'agenticos-poste-'));
+  base = mkdtempSync(path.join(tmpdir(), 'izy-os-poste-'));
 });
 after(() => rmSync(base, { recursive: true, force: true }));
 
@@ -34,7 +34,7 @@ function dir(target: string): string {
 interface Bench {
   /** Dossier du test. */
   root: string;
-  /** Dossier du fournisseur (contient `.agenticos`). */
+  /** Dossier du fournisseur (contient `.izy-os`). */
   provider: string;
   manifest: string;
   /** Clone et Python du poste. */
@@ -53,7 +53,7 @@ function bench(content: string): Bench {
   write(path.join(code, 'skills', 'conseil', 'SKILL.md'), '---\nname: conseil\n---\n');
   const python = write(path.join(root, 'outils', 'python.exe'), '');
   const env: StationEnv = { home: dir(path.join(root, 'profil')), localAppData: dir(path.join(root, 'profil', 'AppData', 'Local')), platform: process.platform };
-  return { root, provider, manifest: write(path.join(provider, '.agenticos', 'actions.yaml'), content), code, python, env };
+  return { root, provider, manifest: write(path.join(provider, '.izy-os', 'actions.yaml'), content), code, python, env };
 }
 
 const DECLARE = `provider: AgentX
@@ -206,7 +206,7 @@ describe('valeurs de poste : refus (D437, D438, D443)', () => {
 
   it('{{poste.fournisseur}} passe le contrôle d\'une valeur : parenthèse dans le dossier refusée', () => {
     const b = bench(`${DECLARE}actions:\n${claude('a', "    allowedTools: ['Edit({{poste.fournisseur}}/journal/**)']\n")}`);
-    const odd = path.join(b.root, 'Agent (Y)', '.agenticos', 'actions.yaml');
+    const odd = path.join(b.root, 'Agent (Y)', '.izy-os', 'actions.yaml');
     write(odd, `actions:\n${claude('a', "    allowedTools: ['Edit({{poste.fournisseur}}/journal/**)']\n")}`);
     const registry = loadRegistry(odd, { stationEnv: b.env, now: () => 0 });
     assert.deepEqual(registry.actions, []);
@@ -254,7 +254,7 @@ ${claude('milieu', "    add_dirs: ['C:/x/{{poste.code}}']\n")}${claude('remonte'
     const registry = load(b, { AgentX: { code: b.code, python: b.python } });
     assert.deepEqual(registry.actions, []);
     const text = messages(registry).join('\n');
-    assert.match(text, /add_dirs \| \{\{poste\.…\}\} doit ouvrir le chemin/);
+    assert.match(text, /add_dirs \| \{\{poste\.…\}\} ou \{\{os\.…\}\} doit ouvrir le chemin/);
     assert.match(text, /add_dirs \| .*suffixe refusé/);
     assert.match(text, /add_dirs \| .*le suffixe commence par/);
     assert.match(text, /prompt \| \{\{poste\.…\}\} interdit dans prompt/);
@@ -272,7 +272,7 @@ poste:
   ok: { type: dossier, couleur: bleu }
 actions: []
 `);
-    write(path.join(b.provider, '.agenticos', 'inclus.yaml'), `poste:\n  autre: { type: dossier }\nactions:\n${claude('inclus', "    add_dirs: ['{{poste.ok}}']\n")}`);
+    write(path.join(b.provider, '.izy-os', 'inclus.yaml'), `poste:\n  autre: { type: dossier }\nactions:\n${claude('inclus', "    add_dirs: ['{{poste.ok}}']\n")}`);
     const registry = load(b, { AgentX: { ok: b.code } });
     const text = messages(registry).join('\n');
     assert.match(text, /poste \| code : type « texte » inconnu/);
@@ -307,7 +307,7 @@ describe('valeurs de poste : orphelines (D444) et octet près (D445)', () => {
   it('fournisseur découvert en attente : ses valeurs pré-remplies ne disent rien', () => {
     const b = bench(`actions:\n${claude('os')}`);
     const roots = dir(path.join(b.root, 'racine'));
-    write(path.join(roots, 'AgentY', '.agenticos', 'actions.yaml'), `poste:\n  code: { type: dossier }\nactions:\n${claude('y')}`);
+    write(path.join(roots, 'AgentY', '.izy-os', 'actions.yaml'), `poste:\n  code: { type: dossier }\nactions:\n${claude('y')}`);
     const consent: ConsentRead = { state: 'ok', warnings: [], file: { schemaVersion: 1, providers: [] } };
     const registry = load(b, { AgentY: { code: b.code } }, {
       federation: { explicit: [], roots: [roots], consent, consentFile: path.join(b.root, 'state', 'fournisseurs.json') },

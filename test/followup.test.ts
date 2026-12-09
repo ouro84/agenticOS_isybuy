@@ -11,7 +11,7 @@ const NOW = new Date('2026-12-22T10:00:00Z'); // semaines du 07/12 et du 14/12 c
 const MEP = '2026-12-02';
 let dir: string;
 
-before(() => { dir = mkdtempSync(path.join(tmpdir(), 'agenticos-followup-')); });
+before(() => { dir = mkdtempSync(path.join(tmpdir(), 'izy-os-followup-')); });
 after(() => rmSync(dir, { recursive: true, force: true }));
 beforeEach(() => {
   rmSync(dir, { recursive: true, force: true });

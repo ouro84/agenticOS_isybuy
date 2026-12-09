@@ -1,9 +1,9 @@
 ﻿<#
 .SYNOPSIS
-Lance le serveur AgenticOS (agenticos serve) au premier plan, pour la tâche planifiée de démarrage.
+Lance le serveur iZy OS (izy-os serve) au premier plan, pour la tâche planifiée de démarrage.
 
 .DESCRIPTION
-Ce script est l'action de la tâche <scheduleFolder>serveur (\AgenticOS\ par défaut), créée par Install-StartupTask.ps1. Il ne résout rien :
+Ce script est l'action de la tâche <scheduleFolder>serveur (\izy-os\ par défaut), créée par Install-StartupTask.ps1. Il ne résout rien :
 node est reçu par -Node, en chemin absolu, parce qu'une tâche planifiée n'a pas le PATH d'une session interactive.
 
 Il remet à zéro state\serveur.out.log et state\serveur.err.log (première ligne : date, chemin et version de node),
@@ -58,7 +58,7 @@ try { $version = (& $Node -v | Select-Object -First 1).ToString().Trim() } catch
 # Start-Process ouvre les fichiers de redirection en les tronquant : un en-tête écrit avant serait perdu.
 # L'en-tête est donc imprimé par node lui-même, par un module préchargé (--import) passé en URL data:
 # percent-encodée (aucun caractère à échapper dans la ligne de commande).
-$header = "[$(Get-Stamp)] Démarrage du serveur AgenticOS | node $Node | $version"
+$header = "[$(Get-Stamp)] Démarrage du serveur iZy OS | node $Node | $version"
 $preload = 'console.log(' + (ConvertTo-Json -Compress -InputObject $header) + ');console.error(' + (ConvertTo-Json -Compress -InputObject $header) + ');'
 $dataUrl = 'data:text/javascript,' + [System.Uri]::EscapeDataString($preload)
 
@@ -74,7 +74,7 @@ try {
     $parent = Get-CimInstance Win32_Process -Filter "ProcessId=$parentId"
     if ($null -ne $parent -and $parent.Name -ieq 'conhost.exe') { $watchedPid = $parentId }
 } catch { }
-$env:AGENTICOS_PARENT_PID = "$watchedPid"
+$env:IZY_OS_PARENT_PID = "$watchedPid"
 
 try {
     $p = Start-Process -FilePath $Node -ArgumentList $arguments -WorkingDirectory $root -NoNewWindow -PassThru `

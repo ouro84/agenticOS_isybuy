@@ -1,5 +1,5 @@
 // Marques d'étape d'un sujet (ADR-0032) : `<subjectsDir>/<id>/etapes.json`, lues ici, écrites seulement par la
-// commande `agenticos sujet marquer` (ADR-0010). Le fichier est une donnée synchronisée, donc modifiable par un tiers
+// commande `izy-os sujet marquer` (ADR-0010). Le fichier est une donnée synchronisée, donc modifiable par un tiers
 // (ADR-0015) : mêmes gardes de lecture que `sujet.yaml` (lien refusé, taille bornée avant lecture, UTF-8 strict).
 
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';

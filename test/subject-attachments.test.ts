@@ -15,7 +15,7 @@ let dir: string;
 let counter = 0;
 
 before(() => {
-  scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-pj-'));
+  scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-pj-'));
   dir = path.join(scratch, 'sujets');
 });
 after(() => rmSync(scratch, { recursive: true, force: true }));

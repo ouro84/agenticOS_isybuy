@@ -18,7 +18,7 @@ describe('launchScript', () => {
     }) as unknown as typeof spawn;
 
     const file = 'C:\\dossier avec espaces\\fichier.pptx';
-    launchScript('Show-InExplorer.ps1', 'AGENTICOS_REVEAL_PATH', file, fake);
+    launchScript('Show-InExplorer.ps1', 'IZY_OS_REVEAL_PATH', file, fake);
 
     assert.equal(calls.length, 1);
     const { exe, args, options } = calls[0]!;
@@ -26,7 +26,7 @@ describe('launchScript', () => {
     assert.ok(options.detached !== true, '`detached: true` empêche le script de tourner sous conhost --headless');
     assert.equal(options.windowsHide, true);
     assert.equal(options.stdio, 'ignore');
-    assert.equal((options.env as NodeJS.ProcessEnv).AGENTICOS_REVEAL_PATH, file);
+    assert.equal((options.env as NodeJS.ProcessEnv).IZY_OS_REVEAL_PATH, file);
     assert.ok(!args.some((arg) => arg.includes('fichier.pptx')), 'le chemin ne passe jamais en argument (ADR-0015)');
     assert.equal(path.win32.basename(args.at(-1) as string), 'Show-InExplorer.ps1');
     assert.equal(unref, 1);
@@ -38,9 +38,9 @@ describe('launchScript', () => {
       calls.push({ options });
       return { on: () => undefined, unref: () => undefined };
     }) as unknown as typeof spawn;
-    launchScript('Show-InExplorer.ps1', 'AGENTICOS_REVEAL_PATH', 'C:\\s\\a\\pj', fake, { AGENTICOS_REVEAL_ROOT: 'C:\\s', AGENTICOS_REVEAL_PATH: 'autre' });
+    launchScript('Show-InExplorer.ps1', 'IZY_OS_REVEAL_PATH', 'C:\\s\\a\\pj', fake, { IZY_OS_REVEAL_ROOT: 'C:\\s', IZY_OS_REVEAL_PATH: 'autre' });
     const env = calls[0]!.options.env as NodeJS.ProcessEnv;
-    assert.equal(env.AGENTICOS_REVEAL_ROOT, 'C:\\s');
-    assert.equal(env.AGENTICOS_REVEAL_PATH, 'C:\\s\\a\\pj');
+    assert.equal(env.IZY_OS_REVEAL_ROOT, 'C:\\s');
+    assert.equal(env.IZY_OS_REVEAL_PATH, 'C:\\s\\a\\pj');
   });
 });

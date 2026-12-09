@@ -33,7 +33,7 @@ export interface FederationInput {
 
 /** Lecture jetable et complète d'un manifeste (includes compris) : rien n'entre au registre. */
 export interface ManifestProbe {
-  /** Nom du fournisseur : clé `provider:`, sinon le dossier qui porte `.agenticos` (D394). */
+  /** Nom du fournisseur : clé `provider:`, sinon le dossier qui porte `.izy-os` (D394). */
   name: string;
   /** `absent` : introuvable ; `invalide` : illisible, YAML invalide ou pas un objet. */
   state: 'ok' | 'absent' | 'invalide';

@@ -23,7 +23,7 @@ after(() => {
 });
 
 function tempFile(): string {
-  const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-persona-'));
+  const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-persona-'));
   roots.push(dir);
   return path.join(dir, 'persona.yaml');
 }
@@ -436,16 +436,16 @@ describe('LivePersona — relecture par signature, dernière version valide', ()
     assert.equal(probe(), false, 'fichier invalide : la version servie ne change pas');
   });
 
-  it('AGENTICOS_PERSONA_FILE remplace le chemin par défaut', () => {
-    const previous = process.env.AGENTICOS_PERSONA_FILE;
+  it('IZY_OS_PERSONA_FILE remplace le chemin par défaut', () => {
+    const previous = process.env.IZY_OS_PERSONA_FILE;
     try {
-      process.env.AGENTICOS_PERSONA_FILE = 'ailleurs/persona.yaml';
+      process.env.IZY_OS_PERSONA_FILE = 'ailleurs/persona.yaml';
       assert.equal(defaultPersonaFile(), path.resolve('ailleurs/persona.yaml'));
-      delete process.env.AGENTICOS_PERSONA_FILE;
+      delete process.env.IZY_OS_PERSONA_FILE;
       assert.equal(defaultPersonaFile(), path.resolve(repoPersona));
     } finally {
-      if (previous === undefined) delete process.env.AGENTICOS_PERSONA_FILE;
-      else process.env.AGENTICOS_PERSONA_FILE = previous;
+      if (previous === undefined) delete process.env.IZY_OS_PERSONA_FILE;
+      else process.env.IZY_OS_PERSONA_FILE = previous;
     }
   });
 });

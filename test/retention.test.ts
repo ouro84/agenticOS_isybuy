@@ -43,23 +43,23 @@ const HOST = hostname();
 let scratch: string;
 let runsDir: string;
 let lockDir: string;
-const savedEnv = { runs: process.env.AGENTICOS_RUNS_DIR, lock: process.env.AGENTICOS_LOCK_DIR };
+const savedEnv = { runs: process.env.IZY_OS_RUNS_DIR, lock: process.env.IZY_OS_LOCK_DIR };
 
 before(() => {
-  scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-retention-'));
+  scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-retention-'));
   runsDir = path.join(scratch, 'runs');
   lockDir = path.join(scratch, 'lock');
   mkdirSync(runsDir, { recursive: true });
   mkdirSync(lockDir, { recursive: true });
-  process.env.AGENTICOS_RUNS_DIR = runsDir;
-  process.env.AGENTICOS_LOCK_DIR = lockDir;
+  process.env.IZY_OS_RUNS_DIR = runsDir;
+  process.env.IZY_OS_LOCK_DIR = lockDir;
 });
 
 after(() => {
-  if (savedEnv.runs === undefined) delete process.env.AGENTICOS_RUNS_DIR;
-  else process.env.AGENTICOS_RUNS_DIR = savedEnv.runs;
-  if (savedEnv.lock === undefined) delete process.env.AGENTICOS_LOCK_DIR;
-  else process.env.AGENTICOS_LOCK_DIR = savedEnv.lock;
+  if (savedEnv.runs === undefined) delete process.env.IZY_OS_RUNS_DIR;
+  else process.env.IZY_OS_RUNS_DIR = savedEnv.runs;
+  if (savedEnv.lock === undefined) delete process.env.IZY_OS_LOCK_DIR;
+  else process.env.IZY_OS_LOCK_DIR = savedEnv.lock;
   try {
     rmSync(scratch, { recursive: true, force: true });
   } catch {
@@ -172,7 +172,7 @@ describe('plan pur : bornes et exclusions', () => {
     assert.equal(planRetention(old, { now: NOW, policy: POLICY, host: HOST, maxDeletes: 3 }).heldDeletes, null, 'sous le plafond : purge');
   });
 
-  it('la passe elle-même (AGENTICOS_RUN_ID) n’est ni examinée ni comptée parmi les écartés', () => {
+  it('la passe elle-même (IZY_OS_RUN_ID) n’est ni examinée ni comptée parmi les écartés', () => {
     const self = inventory('20261124-030000-prune-runs-0017', { meta: meta('20261124-030000-prune-runs-0017', { status: 'EN_COURS', endedAt: null }) });
     const plan = planRetention([self, inventory('20260101-030000-autre-0018')], { now: NOW, policy: POLICY, host: HOST, selfRunId: self.id });
     assert.equal(plan.examined, 1);
@@ -393,7 +393,7 @@ function tree(dir: string): string[] {
   return out.sort();
 }
 
-describe('agenticos prune (CLI)', () => {
+describe('izy-os prune (CLI)', () => {
   it('--dry-run : plan et octets en jeu imprimés, aucune écriture (arborescence identique)', () => {
     const dryRuns = path.join(scratch, 'dry-runs');
     const write = (id: string, days: number, status = 'OK') => {
@@ -414,7 +414,7 @@ describe('agenticos prune (CLI)', () => {
     const before = tree(dryRuns);
     const result = spawnSync(process.execPath, [cli, 'prune', '--dry-run'], {
       cwd: tmpdir(), encoding: 'utf8', timeout: 60_000,
-      env: { ...process.env, AGENTICOS_RUNS_DIR: dryRuns, AGENTICOS_LOCK_DIR: lockDir, AGENTICOS_CONFIG: config },
+      env: { ...process.env, IZY_OS_RUNS_DIR: dryRuns, IZY_OS_LOCK_DIR: lockDir, IZY_OS_CONFIG: config },
     });
     assert.equal(result.status, 0, result.stderr);
     assert.deepEqual(tree(dryRuns), before, 'aucune écriture');
@@ -440,7 +440,7 @@ describe('agenticos prune (CLI)', () => {
     writeFileSync(config, '# défauts\n');
     const result = spawnSync(process.execPath, [cli, 'run', 'prune-runs'], {
       cwd: tmpdir(), encoding: 'utf8', timeout: 120_000,
-      env: { ...process.env, AGENTICOS_RUNS_DIR: pruneRuns, AGENTICOS_LOCK_DIR: lockDir, AGENTICOS_CONFIG: config },
+      env: { ...process.env, IZY_OS_RUNS_DIR: pruneRuns, IZY_OS_LOCK_DIR: lockDir, IZY_OS_CONFIG: config },
     });
     assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
     const id = /^Run (\S+)/m.exec(result.stdout)?.[1];
@@ -453,7 +453,7 @@ describe('agenticos prune (CLI)', () => {
   });
 
   it('argument en trop : erreur d’usage (code 2)', () => {
-    const result = spawnSync(process.execPath, [cli, 'prune', 'tout'], { encoding: 'utf8', env: { ...process.env, AGENTICOS_RUNS_DIR: path.join(scratch, 'vide') } });
+    const result = spawnSync(process.execPath, [cli, 'prune', 'tout'], { encoding: 'utf8', env: { ...process.env, IZY_OS_RUNS_DIR: path.join(scratch, 'vide') } });
     assert.equal(result.status, 2);
   });
 });
@@ -476,7 +476,7 @@ describe('suite d’un run dont prepare/ est compressé (CLI, faux claude)', () 
   function cliRun(args: string[], extra: NodeJS.ProcessEnv = {}, input?: string) {
     const env: NodeJS.ProcessEnv = {
       ...process.env,
-      AGENTICOS_RUNS_DIR: runsDir, AGENTICOS_LOCK_DIR: lockDir, AGENTICOS_CLAUDE: fakeClaude, CLAUDE_CONFIG_DIR: config,
+      IZY_OS_RUNS_DIR: runsDir, IZY_OS_LOCK_DIR: lockDir, IZY_OS_CLAUDE: fakeClaude, CLAUDE_CONFIG_DIR: config,
       FAKE_CLAUDE_ARGS: path.join(out, 'args.json'), FAKE_CLAUDE_STDIN: path.join(out, 'stdin.txt'),
       ...extra,
     };
@@ -647,14 +647,14 @@ describe('verrous : la file reste disponible pendant une passe, une passe à la 
     const id = localId(new Date(), 'casse-e004');
     mkdirSync(path.join(other, id), { recursive: true });
     writeFileSync(path.join(other, id, 'meta.json'), '{ pas du json');
-    const saved = process.env.AGENTICOS_RUNS_DIR;
-    process.env.AGENTICOS_RUNS_DIR = other;
+    const saved = process.env.IZY_OS_RUNS_DIR;
+    process.env.IZY_OS_RUNS_DIR = other;
     try {
       assert.equal(hasActiveSuite('20261110-030000-parent-e004'), true);
       writeFileSync(path.join(other, id, 'meta.json'), JSON.stringify(runMeta(id, { status: 'OK', host: HOST, pid: null })));
       assert.equal(hasActiveSuite('20261110-030000-parent-e004'), false);
     } finally {
-      process.env.AGENTICOS_RUNS_DIR = saved;
+      process.env.IZY_OS_RUNS_DIR = saved;
     }
   });
 });

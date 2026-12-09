@@ -1,6 +1,6 @@
 // Route POST /api/subjects (#38, lot F, ADR-0037) : validation du corps, `sujet new` par le launcher, id pris (-2 à -9),
 // id sans slug, verrou de titre, plafond de lancements, garde. Un double du launcher joue le CLI ; un dernier test passe
-// par le vrai CLI sur un dossier temporaire (AGENTICOS_CONFIG et AGENTICOS_SUBJECTS_DIR). Aucun vrai claude.
+// par le vrai CLI sur un dossier temporaire (IZY_OS_CONFIG et IZY_OS_SUBJECTS_DIR). Aucun vrai claude.
 
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -26,7 +26,7 @@ let clock: number;
 
 const REGISTRY_FILE = path.join(import.meta.dirname, 'fixtures', 'registry', 'parcours', 'actions.yaml');
 const HOST = { host: '127.0.0.1:1' };
-const POST_HEADERS = { ...HOST, 'content-type': 'application/json', 'x-agenticos': '1' };
+const POST_HEADERS = { ...HOST, 'content-type': 'application/json', 'x-izy-os': '1' };
 
 const journey = (id: string): Journey => ({
   id, label: `Parcours ${id}`, provider: 'AgentPO', source: { file: 'x.yaml', line: 1 },
@@ -58,7 +58,7 @@ const taken = (id: string): LaunchResult => ({ ok: false, status: 409, error: `S
 const created = (request: LaunchRequest): LaunchResult => ({ ok: true, id: (request as { id?: string }).id ?? 'sans-id' });
 
 before(() => {
-  root = mkdtempSync(path.join(tmpdir(), 'agenticos-subject-create-'));
+  root = mkdtempSync(path.join(tmpdir(), 'izy-os-subject-create-'));
   subjectsDir = path.join(root, 'sujets');
   mkdirSync(subjectsDir);
 });
@@ -243,10 +243,10 @@ describe('POST /api/subjects : corps', () => {
     assert.match(reply.json.error, /128 Ko/);
     assert.equal(calls.length, 0);
   });
-  it('sans application/json : 415 ; sans X-AgenticOS ou avec un Origin étranger : refusé par la garde', async () => {
+  it('sans application/json : 415 ; sans X-Izy-Os ou avec un Origin étranger : refusé par la garde', async () => {
     const app = makeApp();
     const body = JSON.stringify(valid);
-    assert.equal((await app.request('/api/subjects', { method: 'POST', headers: { ...HOST, 'content-type': 'text/plain', 'x-agenticos': '1' }, body })).status, 415);
+    assert.equal((await app.request('/api/subjects', { method: 'POST', headers: { ...HOST, 'content-type': 'text/plain', 'x-izy-os': '1' }, body })).status, 415);
     assert.equal((await app.request('/api/subjects', { method: 'POST', headers: { ...HOST, 'content-type': 'application/json' }, body })).status, 403);
     assert.equal((await app.request('/api/subjects', { method: 'POST', headers: { ...POST_HEADERS, origin: 'http://evil.test' }, body })).status, 403);
     assert.equal((await app.request('/api/subjects', { method: 'POST', headers: { ...POST_HEADERS, host: 'evil.test' }, body })).status, 403);
@@ -259,19 +259,19 @@ describe('POST /api/subjects : corps', () => {
 });
 
 describe('vrai CLI : création locale', () => {
-  const saved = { config: process.env.AGENTICOS_CONFIG, subjects: process.env.AGENTICOS_SUBJECTS_DIR };
+  const saved = { config: process.env.IZY_OS_CONFIG, subjects: process.env.IZY_OS_SUBJECTS_DIR };
   let scratch: string;
   let realDir: string;
 
   before(() => {
-    scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-subject-create-cli-'));
+    scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-subject-create-cli-'));
     realDir = path.join(scratch, 'sujets');
     writeFileSync(path.join(scratch, 'config.yaml'), '');
-    process.env.AGENTICOS_CONFIG = path.join(scratch, 'config.yaml');
-    process.env.AGENTICOS_SUBJECTS_DIR = realDir;
+    process.env.IZY_OS_CONFIG = path.join(scratch, 'config.yaml');
+    process.env.IZY_OS_SUBJECTS_DIR = realDir;
   });
   after(() => {
-    for (const [name, value] of [['AGENTICOS_CONFIG', saved.config], ['AGENTICOS_SUBJECTS_DIR', saved.subjects]] as const) {
+    for (const [name, value] of [['IZY_OS_CONFIG', saved.config], ['IZY_OS_SUBJECTS_DIR', saved.subjects]] as const) {
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
     }

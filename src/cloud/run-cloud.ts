@@ -30,7 +30,7 @@ export interface CloudPack {
 
 /**
  * Run rapatrié : `depot` (id du document déposé) ou `passage` (id de session d'un passage sans dépôt), jamais les deux.
- * Écrit par createRun seul, depuis `agenticos run --depot | --passage` ; absent de tout autre run.
+ * Écrit par createRun seul, depuis `izy-os run --depot | --passage` ; absent de tout autre run.
  */
 export interface RunCloud {
   depot?: string;

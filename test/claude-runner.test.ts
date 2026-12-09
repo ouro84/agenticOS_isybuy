@@ -20,10 +20,10 @@ let lockDir: string;
 function run(args: string[], extraEnv: NodeJS.ProcessEnv = {}, removeEnv: string[] = []) {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
-    AGENTICOS_RUNS_DIR: runsDir,
+    IZY_OS_RUNS_DIR: runsDir,
     // Verrou de la file dans un dossier temporaire, jamais dans le vrai %LOCALAPPDATA%.
-    AGENTICOS_LOCK_DIR: lockDir,
-    AGENTICOS_CLAUDE: path.join(fixtures, 'fake-claude.mjs'),
+    IZY_OS_LOCK_DIR: lockDir,
+    IZY_OS_CLAUDE: path.join(fixtures, 'fake-claude.mjs'),
     FAKE_CLAUDE_STDIN: path.join(scratch, 'stdin.txt'),
     FAKE_CLAUDE_ARGS: path.join(scratch, 'args.json'),
     ...extraEnv,
@@ -39,9 +39,9 @@ function run(args: string[], extraEnv: NodeJS.ProcessEnv = {}, removeEnv: string
 }
 
 before(() => {
-  runsDir = mkdtempSync(path.join(tmpdir(), 'agenticos-claude-runs-'));
-  scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-claude-scratch-'));
-  lockDir = mkdtempSync(path.join(tmpdir(), 'agenticos-claude-lock-'));
+  runsDir = mkdtempSync(path.join(tmpdir(), 'izy-os-claude-runs-'));
+  scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-claude-scratch-'));
+  lockDir = mkdtempSync(path.join(tmpdir(), 'izy-os-claude-lock-'));
 });
 
 describe('claudeArgs', () => {
@@ -197,7 +197,7 @@ describe('claudeArgs', () => {
   });
 });
 
-describe('agenticos run (runner claude)', () => {
+describe('izy-os run (runner claude)', () => {
   it('AC-1 : run complet avec statut, coût, session et transcript', () => {
     const { code, meta, report, transcript } = run(['agent', '--registry', registry, '--ticket', 'IDT-42']);
     assert.equal(code, 0);
@@ -241,7 +241,7 @@ describe('agenticos run (runner claude)', () => {
   it('journal de débogage (#85) : claudeDebugLog vrai → --debug-file vers claude-debug.log du dossier du run', () => {
     const config = path.join(scratch, 'config-debug.yaml');
     writeFileSync(config, 'claudeDebugLog: true\n');
-    const { meta } = run(['agent', '--registry', registry, '--ticket', 'X'], { AGENTICOS_CONFIG: config });
+    const { meta } = run(['agent', '--registry', registry, '--ticket', 'X'], { IZY_OS_CONFIG: config });
     const args = JSON.parse(readFileSync(path.join(scratch, 'args.json'), 'utf8')) as string[];
     const debugFile = path.join(runsDir, meta.id, 'claude-debug.log');
     assert.deepEqual(args.slice(0, 8), ['-p', '--output-format', 'stream-json', '--verbose', '--settings', '{"disableAllHooks":true}', '--debug-file', debugFile]);
@@ -267,7 +267,7 @@ describe('agenticos run (runner claude)', () => {
   it('modèle (#81) : defaultModel inherit → aucun --model pour une action sans model:', () => {
     const config = path.join(scratch, 'config-inherit.yaml');
     writeFileSync(config, 'defaultModel: inherit\n');
-    run(['simple', '--registry', registry], { AGENTICOS_CONFIG: config });
+    run(['simple', '--registry', registry], { IZY_OS_CONFIG: config });
     const args = JSON.parse(readFileSync(path.join(scratch, 'args.json'), 'utf8')) as string[];
     assert.ok(!args.includes('--model'));
   });
@@ -284,7 +284,7 @@ describe('agenticos run (runner claude)', () => {
   });
 
   it('modèle (#81) : --modele hors liste, en double ou avec --questions-from → code 2, aucun run', () => {
-    const env = { ...process.env, AGENTICOS_RUNS_DIR: runsDir, AGENTICOS_LOCK_DIR: lockDir, AGENTICOS_CLAUDE: path.join(fixtures, 'fake-claude.mjs') };
+    const env = { ...process.env, IZY_OS_RUNS_DIR: runsDir, IZY_OS_LOCK_DIR: lockDir, IZY_OS_CLAUDE: path.join(fixtures, 'fake-claude.mjs') };
     const cases: [string[], RegExp][] = [
       [['simple', '--registry', registry, '--modele', 'gpt'], /--modele : haiku, sonnet ou opus/],
       [['simple', '--registry', registry, '--modele=claude-opus-5-5'], /--modele : haiku, sonnet ou opus/],
@@ -323,7 +323,7 @@ describe('agenticos run (runner claude)', () => {
 
   it('AC-4 : claude introuvable → ECHEC sans lancement', () => {
     const missing = path.join(scratch, 'absent', 'claude.exe');
-    const { code, meta } = run(['simple', '--registry', registry], { AGENTICOS_CLAUDE: missing });
+    const { code, meta } = run(['simple', '--registry', registry], { IZY_OS_CLAUDE: missing });
     assert.equal(code, 1);
     assert.equal(meta.cause, `claude introuvable : ${missing}`);
     assert.equal(meta.childPid, null);
@@ -345,11 +345,11 @@ describe('agenticos run (runner claude)', () => {
     assert.equal(epipe.meta.cause, 'claude sorti en code 1 : fermé avant lecture');
     assert.match(epipe.transcript, /écriture de la consigne interrompue/);
 
-    const noPreamble = run(['simple', '--registry', registry], { AGENTICOS_PREAMBLE: path.join(scratch, 'absent.md') });
+    const noPreamble = run(['simple', '--registry', registry], { IZY_OS_PREAMBLE: path.join(scratch, 'absent.md') });
     assert.equal(noPreamble.meta.cause, `préambule introuvable : ${path.join(scratch, 'absent.md')}`);
 
     // Aucune voie de recherche : sans USERPROFILE ni PATH, jamais le vrai claude de la machine.
-    const noAppData = run(['simple', '--registry', registry], {}, ['APPDATA', 'AGENTICOS_CLAUDE', 'USERPROFILE', 'PATH', 'Path']);
+    const noAppData = run(['simple', '--registry', registry], {}, ['APPDATA', 'IZY_OS_CLAUDE', 'USERPROFILE', 'PATH', 'Path']);
     assert.equal(noAppData.meta.cause, 'claude introuvable, cherché dans : dossier npm global, installateur natif (.local\\bin), PATH');
     for (const result of [epipe, noPreamble, noAppData]) assert.doesNotMatch(result.meta.cause ?? '', /worker disparu/);
   });
@@ -381,13 +381,13 @@ describe('recherche de claude (findClaude, claudeCommand)', () => {
 
   it('ordre de priorité : env > npm > natif > PATH', () => {
     const all = fsOf('/fake/claude.mjs', npmExe, nativeExe, pathExe);
-    assert.equal(findClaude({ ...baseEnv, AGENTICOS_CLAUDE: '/fake/claude.mjs' }, all).via, 'env');
+    assert.equal(findClaude({ ...baseEnv, IZY_OS_CLAUDE: '/fake/claude.mjs' }, all).via, 'env');
     assert.equal(findClaude(baseEnv, all).via, 'npm');
     assert.equal(findClaude(baseEnv, fsOf(nativeExe, pathExe)).via, 'natif');
   });
 
-  it('AGENTICOS_CLAUDE défini mais introuvable : erreur, aucune autre voie', () => {
-    const env = { ...baseEnv, AGENTICOS_CLAUDE: '/fake/absent.exe' };
+  it('IZY_OS_CLAUDE défini mais introuvable : erreur, aucune autre voie', () => {
+    const env = { ...baseEnv, IZY_OS_CLAUDE: '/fake/absent.exe' };
     assert.deepEqual(findClaude(env, fsOf(npmExe, nativeExe, pathExe)), { path: null, via: null, tried: ['env'] });
     assert.throws(() => claudeCommand(env, fsOf(npmExe)), (error: unknown) => error instanceof LaunchError && error.message === 'claude introuvable : /fake/absent.exe');
   });
@@ -413,7 +413,7 @@ describe('recherche de claude (findClaude, claudeCommand)', () => {
   });
 
   it('claudeCommand : .mjs lancé par node, binaire lancé tel quel', () => {
-    assert.deepEqual(claudeCommand({ AGENTICOS_CLAUDE: '/fake/claude.mjs' }, fsOf('/fake/claude.mjs')), { command: process.execPath, prefix: ['/fake/claude.mjs'] });
+    assert.deepEqual(claudeCommand({ IZY_OS_CLAUDE: '/fake/claude.mjs' }, fsOf('/fake/claude.mjs')), { command: process.execPath, prefix: ['/fake/claude.mjs'] });
     assert.deepEqual(claudeCommand(baseEnv, fsOf(nativeExe)), { command: nativeExe, prefix: [] });
   });
 });

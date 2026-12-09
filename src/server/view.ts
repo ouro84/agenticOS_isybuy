@@ -1,4 +1,4 @@
-// Projections de l'API : ce que le dashboard reçoit d'un run AgenticOS.
+// Projections de l'API : ce que le dashboard reçoit d'un run iZy OS.
 
 import path from 'node:path';
 import { runFactsOf } from '../contract/run-facts.ts';
@@ -803,7 +803,7 @@ function skillName(action: Action): string | null {
 }
 
 /**
- * Projection d'une action pour le dashboard. `stateRun` : parmi les runs AgenticOS d'`index`, ceux dont l'action
+ * Projection d'une action pour le dashboard. `stateRun` : parmi les runs iZy OS d'`index`, ceux dont l'action
  * déclare `stateOf` vers celle-ci (dans le registre ou dans l'instantané du run) ; le plus récent par `createdAt`.
  */
 export type ModelDefault = { kind: 'named'; name: string } | { kind: 'agent' } | { kind: 'claude-code' };

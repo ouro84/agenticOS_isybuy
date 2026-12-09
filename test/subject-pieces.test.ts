@@ -43,9 +43,9 @@ describe('meta.json : subjectPieces', () => {
   it('createRun écrit subjectPieces seulement s’il n’est pas vide', () => {
     const action = { id: 'a', label: 'A', provider: 'P', runner: 'claude', cwd: '.', params: [], timeoutMs: 1000, allowedTools: [], outputs: [], prompt: 'x', source: { file: 'f', line: 1 } } as unknown as Action;
     const invocation = { argv: [], cwd: '.', detached: true };
-    const previous = process.env.AGENTICOS_RUNS_DIR;
-    const dir = `${process.env.TEMP ?? process.env.TMPDIR ?? '.'}/agenticos-pieces-${process.pid}`;
-    process.env.AGENTICOS_RUNS_DIR = dir;
+    const previous = process.env.IZY_OS_RUNS_DIR;
+    const dir = `${process.env.TEMP ?? process.env.TMPDIR ?? '.'}/izy-os-pieces-${process.pid}`;
+    process.env.IZY_OS_RUNS_DIR = dir;
     try {
       const empty = createRun(action, {}, invocation, { subjectId: 's1', subjectPieces: [] });
       assert.equal(Object.hasOwn(empty, 'subjectPieces'), false);
@@ -53,8 +53,8 @@ describe('meta.json : subjectPieces', () => {
       assert.deepEqual(full.subjectPieces, ['pj:a.pdf']);
     } finally {
       rmSync(dir, { recursive: true, force: true });
-      if (previous === undefined) delete process.env.AGENTICOS_RUNS_DIR;
-      else process.env.AGENTICOS_RUNS_DIR = previous;
+      if (previous === undefined) delete process.env.IZY_OS_RUNS_DIR;
+      else process.env.IZY_OS_RUNS_DIR = previous;
     }
   });
 });

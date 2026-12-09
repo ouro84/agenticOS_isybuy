@@ -1,4 +1,4 @@
-// Découverte des manifestes fournisseurs (#11, D388) : `<racine>/<enfant>/.agenticos/actions.yaml`, un seul niveau,
+// Découverte des manifestes fournisseurs (#11, D388) : `<racine>/<enfant>/.izy-os/actions.yaml`, un seul niveau,
 // enfants triés sans tenir compte de la casse, liens et jonctions ignorés, 200 enfants au plus par racine.
 
 import assert from 'node:assert/strict';
@@ -10,7 +10,7 @@ import { discoverManifests, MAX_DISCOVERED_DIRS } from '../src/federation/discov
 
 let base: string;
 before(() => {
-  base = mkdtempSync(path.join(tmpdir(), 'agenticos-discover-'));
+  base = mkdtempSync(path.join(tmpdir(), 'izy-os-discover-'));
 });
 after(() => rmSync(base, { recursive: true, force: true }));
 
@@ -26,7 +26,7 @@ function root(files: Record<string, string> = {}): string {
   }
   return dir;
 }
-const MANIFEST = path.join('.agenticos', 'actions.yaml');
+const MANIFEST = path.join('.izy-os', 'actions.yaml');
 
 describe('discoverManifests', () => {
   it('un seul niveau : <r>/a est trouvé, <r>/a/b ne l’est pas', () => {
@@ -43,7 +43,7 @@ describe('discoverManifests', () => {
     assert.deepEqual(discoverManifests([path.join(base, 'absente')]), []);
   });
 
-  it('un fichier .agenticos/actions.yaml qui est un dossier n’est pas un manifeste', () => {
+  it('un fichier .izy-os/actions.yaml qui est un dossier n’est pas un manifeste', () => {
     const r = root();
     mkdirSync(path.join(r, 'x', MANIFEST), { recursive: true });
     assert.deepEqual(discoverManifests([r]), []);

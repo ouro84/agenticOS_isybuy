@@ -4,12 +4,12 @@
 import type { ActionsJourney, ActionSummary, PlannedView, RunStatus, RunSummary } from './api.ts';
 import { formatAgo, formatWhen, plural, statusLabel } from './format.ts';
 import { matchesPattern } from './launch.ts';
-import { OS_PROVIDER, providerLabel } from './provider.ts';
+import { currentProvider, isOsProvider, providerLabel } from './provider.ts';
 import { humanize, normalizeText } from './text.ts';
 
 const NBSP = ' ';
 
-/** Runs simultanés au plus : `DEFAULT_MAX_RUNS` du CLI (src/runs/queue.ts). L'API ne dit pas si `AGENTICOS_MAX_RUNS` le change. */
+/** Runs simultanés au plus : `DEFAULT_MAX_RUNS` du CLI (src/runs/queue.ts). L'API ne dit pas si `IZY_OS_MAX_RUNS` le change. */
 export const MAX_SLOTS = 3;
 /** En deçà, un passage planifié ou un run récent d'une action sans paramètre ferait doublon. */
 export const DUPLICATE_WINDOW_MS = 2 * 3_600_000;
@@ -284,7 +284,7 @@ export function parseActionFilters(search: string): ActionFilters {
   const params = new URLSearchParams(search);
   return {
     q: (params.get('q') ?? '').slice(0, 200),
-    provider: (params.get('provider') ?? '').trim(),
+    provider: currentProvider((params.get('provider') ?? '').trim()),
     planned: params.get('planned') === '1',
   };
 }
@@ -352,7 +352,7 @@ export function matchesActionFilters(action: ActionSummary, filters: ActionFilte
  * du brief par exemple). Elle se range dans « Maintenance », repliée : Arnaud ne la lance pas pour son travail.
  */
 export const isMaintenance = (action: Pick<ActionSummary, 'provider' | 'stateOf'>): boolean =>
-  action.provider === OS_PROVIDER || (action.stateOf ?? null) !== null;
+  isOsProvider(action.provider) || (action.stateOf ?? null) !== null;
 
 export type ActionBlockKind = 'a-regarder' | 'parcours' | 'a-la-demande' | 'planifiees' | 'maintenance';
 
@@ -519,5 +519,7 @@ export function stationOmittedText(entry: NonNullable<ActionSummary['stationOmit
     entry.allowedTools > 0 ? plural(entry.allowedTools, 'règle d’outil', 'règles d’outil') : null,
   ].filter(Boolean);
   const what = parts.length > 0 ? `${parts.join(' et ')} en moins pour l’agent` : 'rien de retiré';
+  // Valeur de l'OS (#51, ADR-0066) : son dossier naît au premier run ou au premier sujet du poste.
+  if (entry.name.startsWith('os.')) return `Dossier ${entry.name} d’iZy OS pas encore créé : ${what}.`;
   return `Valeur de poste ${entry.name} non réglée (facultative) : ${what}.`;
 }

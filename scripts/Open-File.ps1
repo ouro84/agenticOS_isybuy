@@ -4,7 +4,7 @@ Ouvre un document avec l'application par defaut de Windows (#29, lien source d'u
 
 .DESCRIPTION
 Script fixe et versionne, lance par src/server/open.ts en process detache. Il ne recoit rien en argument : le chemin
-vient de la variable d'environnement AGENTICOS_OPEN_PATH, parce que le lien source d'une question est un texte non
+vient de la variable d'environnement IZY_OS_OPEN_PATH, parce que le lien source d'une question est un texte non
 fiable (ADR-0015). Le serveur a deja borne le chemin aux dossiers de l'action ; le script revalide quand meme :
 chemin absolu, extension de la liste blanche, fichier ordinaire. Fins de motif en \z (un dollar laisserait passer
 un saut de ligne final). Une extension executable (.ps1, .exe) s'executerait a l'ouverture : elle est refusee.
@@ -19,9 +19,9 @@ param()
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$path = $env:AGENTICOS_OPEN_PATH
+$path = $env:IZY_OS_OPEN_PATH
 if ([string]::IsNullOrEmpty($path) -or $path.Length -gt 1000) {
-    [Console]::Error.WriteLine('AGENTICOS_OPEN_PATH absent ou trop long')
+    [Console]::Error.WriteLine('IZY_OS_OPEN_PATH absent ou trop long')
     exit 2
 }
 if ($path -notmatch '\A[A-Za-z]:\\[^\x00-\x1f<>"|?*]+\z') {

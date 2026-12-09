@@ -154,23 +154,23 @@ describe('connectorHealthErrors — statut, noms, refus', () => {
 });
 
 // Configuration d'essai : jamais celle du poste (piège « test hors node --test »). Absente : défauts neutres.
-const configDir = mkdtempSync(path.join(tmpdir(), 'agenticos-schedule-folder-'));
+const configDir = mkdtempSync(path.join(tmpdir(), 'izy-os-schedule-folder-'));
 after(() => rmSync(configDir, { recursive: true, force: true }));
 const essaiConfig = path.join(configDir, 'config.yaml');
 writeFileSync(essaiConfig, "scheduleFolder: '\\Essai iZy\\'\ntaskFolders: ['\\Essai iZy\\']\n");
 const scriptsDir = path.join(import.meta.dirname, '..', 'scripts');
 const powershell = (script: string, config: string, ...args: string[]) => spawnSync(
   'powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(scriptsDir, script), ...args],
-  { encoding: 'utf8', timeout: 60_000, env: { ...process.env, AGENTICOS_CONFIG: config } },
+  { encoding: 'utf8', timeout: 60_000, env: { ...process.env, IZY_OS_CONFIG: config } },
 );
 
 describe('Install-RoutineTask.ps1', () => {
   const call = (...args: string[]) => powershell('Install-RoutineTask.ps1', path.join(configDir, 'absente.yaml'), ...args);
 
-  it('-WhatIf décrit la tâche sans rien enregistrer ; sans configuration : \\AgenticOS\\', () => {
+  it('-WhatIf décrit la tâche sans rien enregistrer ; sans configuration : \\izy-os\\', () => {
     const r = call('-TaskName', 'sante-connecteurs', '-Action', 'sante-connecteurs', '-At', '07:30', '-WhatIf');
     assert.equal(r.status, 0, r.stdout + r.stderr);
-    assert.match(r.stdout, /\\AgenticOS\\sante-connecteurs/);
+    assert.match(r.stdout, /\\izy-os\\sante-connecteurs/);
     assert.match(r.stdout, /07:30/);
     assert.match(r.stdout, /run sante-connecteurs/);
   });
@@ -179,7 +179,7 @@ describe('Install-RoutineTask.ps1', () => {
     const r = powershell('Install-RoutineTask.ps1', essaiConfig, '-TaskName', 'sante-connecteurs', '-Action', 'sante-connecteurs', '-At', '07:30', '-WhatIf');
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.match(r.stdout, /\\Essai iZy\\sante-connecteurs/);
-    assert.doesNotMatch(r.stdout, /\\AgenticOS\\/);
+    assert.doesNotMatch(r.stdout, /\\izy-os\\/);
   });
 
   it('refuse un nom, une action ou une heure invalides', () => {

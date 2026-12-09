@@ -3,7 +3,7 @@ param([string] $Mode = 'ok', [string] $Sortie)
 switch ($Mode) {
     'ok' {
         Set-Content -Path (Join-Path $Sortie '_manifeste.json') -Value '{"etat":"OK"}' -Encoding ascii
-        Write-Output "extrait dans $Sortie (env $env:AGENTICOS_PREPARE_DIR)"
+        Write-Output "extrait dans $Sortie (env $env:IZY_OS_PREPARE_DIR)"
         exit 0
     }
     'partiel' {

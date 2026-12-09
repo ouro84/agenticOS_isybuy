@@ -1,6 +1,6 @@
 // Configuration par utilisateur (ADR-0026, issue #35) : chargement, validation clé par clé, priorité des variables,
 // branchement (runs, état, persona, Planificateur, claude, port, nom de l'utilisateur) et /api/health.
-// Chaque test passe par AGENTICOS_CONFIG vers un fichier temporaire : jamais la configuration réelle du poste.
+// Chaque test passe par IZY_OS_CONFIG vers un fichier temporaire : jamais la configuration réelle du poste.
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -10,7 +10,7 @@ import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, afterEach, before, describe, it } from 'node:test';
 import {
-  AGENTICOS_ROOT, configChanged, configFile, configHealthErrors, currentConfig, defaultConfig, isClaudeExePath, isFullAbsolutePath,
+  IZY_OS_ROOT, configChanged, configFile, configHealthErrors, currentConfig, defaultConfig, isClaudeExePath, isFullAbsolutePath,
   isOperatorName, loadConfig, MAX_CONFIG_BYTES, MAX_PROVIDER_PATHS, ofOperator, parseConfig, resetConfigCache,
 } from '../src/config.ts';
 import { describeRoutes, findClaude } from '../src/runners/claude.ts';
@@ -30,22 +30,22 @@ import { foldersFromEnv, ScheduleReader } from '../src/server/schedule.ts';
 import { SearchIndex } from '../src/server/search.ts';
 import { waitUntil } from './helpers/wait.ts';
 
-const ENV_KEYS = ['AGENTICOS_CONFIG', 'AGENTICOS_RUNS_DIR', 'AGENTICOS_SUBJECTS_DIR', 'AGENTICOS_STATE_DIR', 'AGENTICOS_PERSONA_FILE', 'AGENTICOS_TASK_FOLDERS', 'AGENTICOS_CLAUDE', 'AGENTICOS_LOCK_DIR'];
+const ENV_KEYS = ['IZY_OS_CONFIG', 'IZY_OS_RUNS_DIR', 'IZY_OS_SUBJECTS_DIR', 'IZY_OS_STATE_DIR', 'IZY_OS_PERSONA_FILE', 'IZY_OS_TASK_FOLDERS', 'IZY_OS_CLAUDE', 'IZY_OS_LOCK_DIR'];
 const saved = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
 let scratch: string;
 let counter = 0;
 
-/** Écrit un fichier de configuration neuf (chemin distinct à chaque fois) et le désigne par AGENTICOS_CONFIG. */
+/** Écrit un fichier de configuration neuf (chemin distinct à chaque fois) et le désigne par IZY_OS_CONFIG. */
 function useConfig(text: string): string {
   const file = path.join(scratch, `config-${++counter}.yaml`);
   writeFileSync(file, text);
-  process.env.AGENTICOS_CONFIG = file;
+  process.env.IZY_OS_CONFIG = file;
   resetConfigCache();
   return file;
 }
 
 before(() => {
-  scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-config-'));
+  scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-config-'));
 });
 afterEach(() => {
   for (const key of ENV_KEYS) {
@@ -56,18 +56,18 @@ afterEach(() => {
 });
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
-const ABS = 'C:\\Donnees\\AgenticOS';
+const ABS = 'C:\\Donnees\\iZy OS';
 
 describe('emplacement du fichier', () => {
-  it('AGENTICOS_CONFIG, sinon %USERPROFILE%\\.agenticos\\config.yaml ; sous node --test sans la variable, aucun', () => {
-    assert.equal(configFile({ AGENTICOS_CONFIG: 'rel\\c.yaml' }), path.resolve('rel\\c.yaml'));
-    assert.equal(configFile({}, () => 'C:\\Users\\u'), path.join('C:\\Users\\u', '.agenticos', 'config.yaml'));
+  it('IZY_OS_CONFIG, sinon %USERPROFILE%\\.izy-os\\config.yaml ; sous node --test sans la variable, aucun', () => {
+    assert.equal(configFile({ IZY_OS_CONFIG: 'rel\\c.yaml' }), path.resolve('rel\\c.yaml'));
+    assert.equal(configFile({}, () => 'C:\\Users\\u'), path.join('C:\\Users\\u', '.izy-os', 'config.yaml'));
     assert.equal(configFile({ NODE_TEST_CONTEXT: 'child-v8' }, () => 'C:\\Users\\u'), null);
-    assert.equal(configFile({ NODE_TEST_CONTEXT: 'child-v8', AGENTICOS_CONFIG: 'c.yaml' }), path.resolve('c.yaml'));
+    assert.equal(configFile({ NODE_TEST_CONTEXT: 'child-v8', IZY_OS_CONFIG: 'c.yaml' }), path.resolve('c.yaml'));
   });
 
-  it('sous node --test, sans AGENTICOS_CONFIG : défauts, le fichier du poste n’est pas lu', () => {
-    delete process.env.AGENTICOS_CONFIG;
+  it('sous node --test, sans IZY_OS_CONFIG : défauts, le fichier du poste n’est pas lu', () => {
+    delete process.env.IZY_OS_CONFIG;
     resetConfigCache();
     const loaded = currentConfig();
     assert.equal(loaded.source, 'test');
@@ -86,12 +86,12 @@ describe('emplacement du fichier', () => {
     assert.deepEqual(currentConfig().values.providerRoots, [roots]);
     assert.deepEqual(loadConfig({ file: useConfig(`registry: '${registry}'\n`), env: {} }).values.providerRoots, defaultConfig().providerRoots);
     assert.deepEqual(loadConfig({ file, env: {} }).values.providerRoots, [roots]);
-    delete process.env.AGENTICOS_CONFIG;
+    delete process.env.IZY_OS_CONFIG;
     resetConfigCache();
   });
 
-  it('sous node --test, sans AGENTICOS_CONFIG : providerRoots vide', () => {
-    delete process.env.AGENTICOS_CONFIG;
+  it('sous node --test, sans IZY_OS_CONFIG : providerRoots vide', () => {
+    delete process.env.IZY_OS_CONFIG;
     resetConfigCache();
     assert.deepEqual(currentConfig().values.providerRoots, []);
     assert.deepEqual(loadConfig({ env: { NODE_TEST_CONTEXT: 'child-v8' } }).values.providerRoots, []);
@@ -105,20 +105,20 @@ describe('défauts : les emplacements d’aujourd’hui', () => {
     assert.equal(loaded.source, 'absent');
     assert.deepEqual(loaded.issues, []);
     assert.deepEqual(loaded.values, {
-      runsDir: path.join(AGENTICOS_ROOT, 'runs'),
-      stateDir: path.join(AGENTICOS_ROOT, 'state'),
-      registry: path.join(AGENTICOS_ROOT, 'actions.yaml'),
-      personaFile: path.join(AGENTICOS_ROOT, 'persona.yaml'),
+      runsDir: path.join(IZY_OS_ROOT, 'runs'),
+      stateDir: path.join(IZY_OS_ROOT, 'state'),
+      registry: path.join(IZY_OS_ROOT, 'actions.yaml'),
+      personaFile: path.join(IZY_OS_ROOT, 'persona.yaml'),
       port: 4680,
       claudePath: null,
       providers: [],
-      providerRoots: [path.dirname(AGENTICOS_ROOT)],
-      taskFolders: ['\\AgenticOS\\'],
-      scheduleFolder: '\\AgenticOS\\',
+      providerRoots: [path.dirname(IZY_OS_ROOT)],
+      taskFolders: ['\\izy-os\\'],
+      scheduleFolder: '\\izy-os\\',
       operatorName: 'l\'utilisateur',
       retentionCompressAfterDays: 7,
       retentionDeleteAfterDays: 90,
-      subjectsDir: path.join(AGENTICOS_ROOT, 'sujets'),
+      subjectsDir: path.join(IZY_OS_ROOT, 'sujets'),
       jiraBrowseUrl: null,
       claudeDebugLog: false,
       defaultModel: 'sonnet',
@@ -130,11 +130,11 @@ describe('défauts : les emplacements d’aujourd’hui', () => {
       cloudModelIds: { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-5', opus: 'claude-opus-5-5' },
       poste: {},
     });
-    assert.equal(AGENTICOS_ROOT, path.resolve(import.meta.dirname, '..'));
+    assert.equal(IZY_OS_ROOT, path.resolve(import.meta.dirname, '..'));
   });
 
   it('config.example.yaml : tel quel, les défauts ; décommenté, chaque exemple est valide', () => {
-    const example = readFileSync(path.join(AGENTICOS_ROOT, 'config.example.yaml'), 'utf8');
+    const example = readFileSync(path.join(IZY_OS_ROOT, 'config.example.yaml'), 'utf8');
     const asIs = parseConfig(example, { platform: 'win32' });
     assert.deepEqual(asIs.issues, []);
     assert.deepEqual(asIs.values, defaultConfig());
@@ -145,9 +145,9 @@ describe('défauts : les emplacements d’aujourd’hui', () => {
   });
 
   it('configuration d’Arnaud qui garde la production identique : dossiers et nom d’aujourd’hui, le reste par défaut', () => {
-    const parsed = parseConfig('operatorName: Arnaud\ntaskFolders: [\'\\AgentPO\\\', \'\\AgenticOS\\\']\n', { platform: 'win32' });
+    const parsed = parseConfig('operatorName: Arnaud\ntaskFolders: [\'\\AgentPO\\\', \'\\izy-os\\\']\n', { platform: 'win32' });
     assert.deepEqual(parsed.issues, []);
-    assert.deepEqual(parsed.values, { ...defaultConfig(), operatorName: 'Arnaud', taskFolders: ['\\AgentPO\\', '\\AgenticOS\\'] });
+    assert.deepEqual(parsed.values, { ...defaultConfig(), operatorName: 'Arnaud', taskFolders: ['\\AgentPO\\', '\\izy-os\\'] });
   });
 
   it('fichier vide, ou clé sans valeur : défaut, sans avertissement', () => {
@@ -163,14 +163,14 @@ describe('clés valides', () => {
   it('chaque clé est prise du fichier', () => {
     const parsed = parseConfig([
       `runsDir: ${ABS}\\runs`,
-      `stateDir: 'C:/Donnees/AgenticOS/state'`,
+      `stateDir: 'C:/Donnees/izy-os/state'`,
       `registry: ${ABS}\\actions.yaml`,
       `personaFile: ${ABS}\\persona.yml`,
       'port: 4700',
       'claudePath: C:\\Outils\\claude.EXE',
-      'providers: [\'C:\\Fournisseur\\.agenticos\\actions.yaml\']',
+      'providers: [\'C:\\Fournisseur\\.izy-os\\actions.yaml\']',
       'providerRoots: [\'C:\\Projets\']',
-      'taskFolders: [\'\\AgentPO\\\', \'\\AgenticOS\\\']',
+      'taskFolders: [\'\\AgentPO\\\', \'\\izy-os\\\']',
       'scheduleFolder: \'\\Planifie\\\'',
       'operatorName: "  Arnaud  "',
       'retentionCompressAfterDays: 14',
@@ -181,7 +181,7 @@ describe('clés valides', () => {
       'defaultModel: haiku',
       'autoRunsPerDay: 25',
       'cloudDropPage: https://claude.ai/artifact/A9qVgMRhrkviYpDPRf4AXq',
-      'cloudDrivePath: Documents/Claude/Projets/AgenticOS/state',
+      'cloudDrivePath: Documents/Claude/Projets/izy-os/state',
       'cloudConnectors:',
       '  Notion: { uuid: 6f8dc0cf-3253-423b-9405-393f793c0005, url: "https://mcp.notion.com/mcp" }',
       'cloudEnvironmentId: env_01VkBJpx9hfovJBskTd8qZeF',
@@ -191,14 +191,14 @@ describe('clés valides', () => {
     assert.deepEqual(parsed.issues, []);
     assert.deepEqual(parsed.values, {
       runsDir: `${ABS}\\runs`,
-      stateDir: path.resolve('C:/Donnees/AgenticOS/state'),
+      stateDir: path.resolve('C:/Donnees/izy-os/state'),
       registry: `${ABS}\\actions.yaml`,
       personaFile: `${ABS}\\persona.yml`,
       port: 4700,
       claudePath: 'C:\\Outils\\claude.EXE',
-      providers: [path.resolve('C:\\Fournisseur\\.agenticos\\actions.yaml')],
+      providers: [path.resolve('C:\\Fournisseur\\.izy-os\\actions.yaml')],
       providerRoots: [path.resolve('C:\\Projets')],
-      taskFolders: ['\\AgentPO\\', '\\AgenticOS\\'],
+      taskFolders: ['\\AgentPO\\', '\\izy-os\\'],
       scheduleFolder: '\\Planifie\\',
       operatorName: 'Arnaud',
       retentionCompressAfterDays: 14,
@@ -209,7 +209,7 @@ describe('clés valides', () => {
       defaultModel: 'haiku',
       autoRunsPerDay: 25,
       cloudDropPage: 'https://claude.ai/artifact/A9qVgMRhrkviYpDPRf4AXq',
-      cloudDrivePath: 'Documents/Claude/Projets/AgenticOS/state',
+      cloudDrivePath: 'Documents/Claude/Projets/izy-os/state',
       cloudConnectors: { Notion: { uuid: '6f8dc0cf-3253-423b-9405-393f793c0005', url: 'https://mcp.notion.com/mcp' } },
       cloudEnvironmentId: 'env_01VkBJpx9hfovJBskTd8qZeF',
       cloudModelIds: { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-9-9', opus: 'claude-opus-5-5' },
@@ -443,58 +443,58 @@ describe('fichier illisible : tous les défauts et une erreur', () => {
   });
 });
 
-describe('priorité : variable AGENTICOS_* > fichier > défaut', () => {
+describe('priorité : variable IZY_OS_* > fichier > défaut', () => {
   it('runsDir et stateDir', () => {
     useConfig(`runsDir: ${scratch}\\cfg-runs\nstateDir: ${scratch}\\cfg-state\n`);
-    delete process.env.AGENTICOS_RUNS_DIR;
-    delete process.env.AGENTICOS_STATE_DIR;
+    delete process.env.IZY_OS_RUNS_DIR;
+    delete process.env.IZY_OS_STATE_DIR;
     assert.equal(runsDir(), `${scratch}\\cfg-runs`);
     assert.equal(stateDir(), `${scratch}\\cfg-state`);
-    process.env.AGENTICOS_RUNS_DIR = path.join(scratch, 'env-runs');
-    process.env.AGENTICOS_STATE_DIR = path.join(scratch, 'env-state');
+    process.env.IZY_OS_RUNS_DIR = path.join(scratch, 'env-runs');
+    process.env.IZY_OS_STATE_DIR = path.join(scratch, 'env-state');
     assert.equal(runsDir(), path.join(scratch, 'env-runs'));
     assert.equal(stateDir(), path.join(scratch, 'env-state'));
   });
 
   it('subjectsDir : défaut, fichier, variable prioritaire', () => {
     useConfig('');
-    delete process.env.AGENTICOS_SUBJECTS_DIR;
-    assert.equal(subjectsDir(), path.join(AGENTICOS_ROOT, 'sujets'));
+    delete process.env.IZY_OS_SUBJECTS_DIR;
+    assert.equal(subjectsDir(), path.join(IZY_OS_ROOT, 'sujets'));
     useConfig(`subjectsDir: ${scratch}\\cfg-sujets\n`);
     assert.equal(subjectsDir(), `${scratch}\\cfg-sujets`);
-    process.env.AGENTICOS_SUBJECTS_DIR = path.join(scratch, 'env-sujets');
+    process.env.IZY_OS_SUBJECTS_DIR = path.join(scratch, 'env-sujets');
     assert.equal(subjectsDir(), path.join(scratch, 'env-sujets'));
   });
 
   it('personaFile', () => {
     useConfig(`personaFile: ${scratch}\\iZy.yaml\n`);
-    delete process.env.AGENTICOS_PERSONA_FILE;
+    delete process.env.IZY_OS_PERSONA_FILE;
     assert.equal(defaultPersonaFile(), `${scratch}\\iZy.yaml`);
-    process.env.AGENTICOS_PERSONA_FILE = path.join(scratch, 'env.yaml');
+    process.env.IZY_OS_PERSONA_FILE = path.join(scratch, 'env.yaml');
     assert.equal(defaultPersonaFile(), path.join(scratch, 'env.yaml'));
   });
 
   it('taskFolders dans le Planificateur', () => {
-    useConfig('taskFolders: [\'\\AgentPO\\\', \'\\AgenticOS\\\']\n');
-    delete process.env.AGENTICOS_TASK_FOLDERS;
-    assert.deepEqual(foldersFromEnv(), ['\\AgentPO\\', '\\AgenticOS\\']);
+    useConfig('taskFolders: [\'\\AgentPO\\\', \'\\izy-os\\\']\n');
+    delete process.env.IZY_OS_TASK_FOLDERS;
+    assert.deepEqual(foldersFromEnv(), ['\\AgentPO\\', '\\izy-os\\']);
     let asked: string[] | null = null;
     const reader = new ScheduleReader({ read: (folders) => { asked = [...folders]; return { output: Promise.resolve('[]'), cancel: () => {} }; } });
     void reader.refresh();
-    assert.deepEqual(asked, ['\\AgentPO\\', '\\AgenticOS\\']);
+    assert.deepEqual(asked, ['\\AgentPO\\', '\\izy-os\\']);
     reader.stop();
-    process.env.AGENTICOS_TASK_FOLDERS = '\\Autre\\';
+    process.env.IZY_OS_TASK_FOLDERS = '\\Autre\\';
     assert.deepEqual(foldersFromEnv(), ['\\Autre\\']);
   });
 
-  it('claudePath : essayé après AGENTICOS_CLAUDE, avant la recherche ; absent du disque, la recherche continue', () => {
+  it('claudePath : essayé après IZY_OS_CLAUDE, avant la recherche ; absent du disque, la recherche continue', () => {
     const configured = 'C:\\Outils\\claude.exe';
     const npm = path.join('C:\\AppData', 'npm', 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe');
     const env = { APPDATA: 'C:\\AppData' };
     const fsOf = (...files: string[]) => (file: string) => files.includes(file);
     assert.deepEqual(findClaude(env, fsOf(configured, npm), configured), { path: configured, via: 'config', tried: ['config'] });
     assert.deepEqual(findClaude(env, fsOf(npm), configured), { path: npm, via: 'npm', tried: ['config', 'npm'] });
-    assert.equal(findClaude({ ...env, AGENTICOS_CLAUDE: 'C:\\faux.js' }, fsOf('C:\\faux.js', configured), configured).via, 'env');
+    assert.equal(findClaude({ ...env, IZY_OS_CLAUDE: 'C:\\faux.js' }, fsOf('C:\\faux.js', configured), configured).via, 'env');
     assert.match(describeRoutes(['config', 'npm']), /^claudePath de la configuration, dossier npm global$/);
     useConfig(`claudePath: ${configured}\n`);
     assert.equal(findClaude(env, fsOf(configured)).via, 'config', 'par défaut, claudePath vient de la configuration');
@@ -505,7 +505,7 @@ describe('priorité : variable AGENTICOS_* > fichier > défaut', () => {
     assert.equal(runDetailUrl('20261124-101010-x-ab12'), 'http://127.0.0.1:4711/runs/20261124-101010-x-ab12');
     const decision = planToast({ id: '20261124-101010-x-ab12', status: 'ECHEC', label: 'x', cause: 'y' }, { env: {}, platform: 'win32' });
     assert.ok('plan' in decision);
-    assert.equal(decision.plan.env.AGENTICOS_TOAST_PORT, '4711');
+    assert.equal(decision.plan.env.IZY_OS_TOAST_PORT, '4711');
   });
 });
 
@@ -597,8 +597,8 @@ describe('/api/health', () => {
     const ids = body.errors.map((error) => error.id);
     assert.deepEqual(ids, ['config:port', 'config:inconnue:prot']);
     for (const error of body.errors) {
-      assert.match(error.message, /^configuration \(AGENTICOS_CONFIG\) : /);
-      assert.equal(error.fix, 'notepad $env:AGENTICOS_CONFIG');
+      assert.match(error.message, /^configuration \(IZY_OS_CONFIG\) : /);
+      assert.equal(error.fix, 'notepad $env:IZY_OS_CONFIG');
       assert.ok(!error.message.includes(scratch) && !/[A-Za-z]:\\/.test(error.message), error.message);
     }
   });
@@ -609,20 +609,20 @@ describe('/api/health', () => {
     assert.deepEqual(loaded.fromFile, ['claudePath']);
     const errors = configHealthErrors(loaded);
     assert.deepEqual(errors.map((error) => error.id), ['config:claudePath']);
-    assert.match(errors[0].message, /^configuration \(AGENTICOS_CONFIG\) : claudePath introuvable sur le disque : recherche habituelle/);
-    assert.equal(errors[0].fix, 'notepad $env:AGENTICOS_CONFIG');
+    assert.match(errors[0].message, /^configuration \(IZY_OS_CONFIG\) : claudePath introuvable sur le disque : recherche habituelle/);
+    assert.equal(errors[0].fix, 'notepad $env:IZY_OS_CONFIG');
     assert.ok(!errors[0].message.includes(scratch) && !/[A-Za-z]:\\/.test(errors[0].message), errors[0].message);
     mkdirSync(path.dirname(missing), { recursive: true });
     writeFileSync(missing, '');
     assert.deepEqual(configHealthErrors(loaded), []);
   });
 
-  it('YAML illisible : une erreur, fix vers le fichier du poste sans AGENTICOS_CONFIG', () => {
+  it('YAML illisible : une erreur, fix vers le fichier du poste sans IZY_OS_CONFIG', () => {
     const loaded = loadConfig({ file: useConfig('a: [\n') });
     const [error] = configHealthErrors(loaded, {});
     assert.equal(error.id, 'config');
-    assert.match(error.message, /^configuration \(%USERPROFILE%\\\.agenticos\\config\.yaml\) : YAML illisible/);
-    assert.equal(error.fix, 'notepad "$env:USERPROFILE\\.agenticos\\config.yaml"');
+    assert.match(error.message, /^configuration \(%USERPROFILE%\\\.izy-os\\config\.yaml\) : YAML illisible/);
+    assert.equal(error.fix, 'notepad "$env:USERPROFILE\\.izy-os\\config.yaml"');
   });
 
   it('fichier modifié depuis le chargement : redémarrer le serveur', () => {
@@ -649,7 +649,7 @@ describe('CLI : la configuration ne parle que sur la console du serveur', () => 
     mkdirSync(runsRoot, { recursive: true });
     const file = useConfig('prot: 4700\nport: 1\n');
     const result = spawnSync(process.execPath, [cli, 'continue', '20261117-000000-propose-0000', '--allow', '1', '--expect', fingerprint], {
-      cwd: scratch, encoding: 'utf8', env: { ...process.env, AGENTICOS_CONFIG: file, AGENTICOS_RUNS_DIR: runsRoot },
+      cwd: scratch, encoding: 'utf8', env: { ...process.env, IZY_OS_CONFIG: file, IZY_OS_RUNS_DIR: runsRoot },
     });
     assert.equal(result.status, 2, result.stderr);
     assert.ok(result.stderr.startsWith('Autoriser impossible : run introuvable : 20261117-000000-propose-0000'), result.stderr);
@@ -660,7 +660,7 @@ describe('CLI : la configuration ne parle que sur la console du serveur', () => 
 
   it('même avertissement de configuration devant un refus d’usage : stderr sans ligne de configuration', () => {
     const file = useConfig('prot: 4700\n');
-    const result = spawnSync(process.execPath, [cli, 'actions', '--inconnue'], { cwd: scratch, encoding: 'utf8', env: { ...process.env, AGENTICOS_CONFIG: file } });
+    const result = spawnSync(process.execPath, [cli, 'actions', '--inconnue'], { cwd: scratch, encoding: 'utf8', env: { ...process.env, IZY_OS_CONFIG: file } });
     assert.equal(result.status, 2);
     assert.doesNotMatch(result.stderr, /configuration \(/);
   });
@@ -693,7 +693,7 @@ describe('startServer : port, registre et dossiers du Planificateur viennent de 
       // Aucune découverte : le défaut lirait les dossiers voisins de la racine du code (#11).
       'taskFolders: [\'\\Fournisseur\\\']', 'providerRoots: []', '',
     ].join('\n'));
-    process.env.AGENTICOS_LOCK_DIR = path.join(root, 'verrou');
+    process.env.IZY_OS_LOCK_DIR = path.join(root, 'verrou');
     const readFolders: (readonly string[])[] = [];
     const handle = await startServer({
       config: loadConfig({ file }), distDir: site, webDir: path.join(root, 'pas-de-web'), watch: false,
@@ -716,21 +716,21 @@ describe('startServer : port, registre et dossiers du Planificateur viennent de 
 
 describe('providers et providerRoots (#11)', () => {
   it('providers et providerRoots par défaut', () => {
-    const root = 'C:\\x\\agenticos';
+    const root = 'C:\\x\\izy-os';
     assert.deepEqual(defaultConfig(root).providers, []);
     assert.deepEqual(defaultConfig(root).providerRoots, [path.dirname(root)]);
   });
 
   it('code à la racine d’un volume : aucune racine de découverte par défaut', () => {
     const volume = path.parse(process.cwd()).root;
-    assert.deepEqual(defaultConfig(path.join(volume, 'AgenticOS')).providerRoots, []);
-    assert.deepEqual(defaultConfig(path.join(volume, 'Outils', 'AgenticOS')).providerRoots, [path.join(volume, 'Outils')]);
+    assert.deepEqual(defaultConfig(path.join(volume, 'izy-os')).providerRoots, []);
+    assert.deepEqual(defaultConfig(path.join(volume, 'Outils', 'izy-os')).providerRoots, [path.join(volume, 'Outils')]);
   });
 
   it('providers accepte des chemins absolus de .yaml', () => {
-    const parsed = parseConfig('providers: [\'C:\\x\\.agenticos\\actions.yaml\']', { platform: 'win32' });
+    const parsed = parseConfig('providers: [\'C:\\x\\.izy-os\\actions.yaml\']', { platform: 'win32' });
     assert.deepEqual(parsed.issues, []);
-    assert.deepEqual(parsed.values.providers, [path.resolve('C:\\x\\.agenticos\\actions.yaml')]);
+    assert.deepEqual(parsed.values.providers, [path.resolve('C:\\x\\.izy-os\\actions.yaml')]);
   });
 
   it('providers refuse un chemin relatif ou hors .yaml', () => {

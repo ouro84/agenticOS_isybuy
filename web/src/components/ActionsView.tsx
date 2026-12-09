@@ -49,7 +49,7 @@ const NO_ITEMS: ActionSummary[] = [];
 const NO_JOURNEYS: ActionsJourney[] = [];
 
 /**
- * Query string de l'URL, relue à chaque navigation interne (`agenticos:navigate`, événement de `navigate` dans routes.ts) et à
+ * Query string de l'URL, relue à chaque navigation interne (`izy-os:navigate`, événement de `navigate` dans routes.ts) et à
  * précédent/suivant. `useLocationKey` ne porte la query string que sur l'Historique : sur `/actions`, un clic sur
  * « Lancer » depuis `/actions?q=audit` ne change donc pas sa clé.
  */
@@ -57,10 +57,10 @@ function useUrlSearch(): string {
   return useSyncExternalStore(
     (onChange) => {
       window.addEventListener('popstate', onChange);
-      window.addEventListener('agenticos:navigate', onChange);
+      window.addEventListener('izy-os:navigate', onChange);
       return () => {
         window.removeEventListener('popstate', onChange);
-        window.removeEventListener('agenticos:navigate', onChange);
+        window.removeEventListener('izy-os:navigate', onChange);
       };
     },
     () => location.search,
@@ -250,12 +250,12 @@ export function ActionsScreen({ selectedId, renderOrder }: ScreenProps) {
   const panelTitleId = useId();
   const blocksId = useId();
   const searchRef = useRef<HTMLInputElement | null>(null);
-  const [mapPref, setMapPref] = useViewPref('agenticos:actions:carte:v1', OPEN_OR_FOLDED, 'replie');
-  const [lookPref, setLookPref] = useViewPref('agenticos:actions:regarder:v1', OPEN_OR_FOLDED, 'ouvert');
+  const [mapPref, setMapPref] = useViewPref('izy-os:actions:carte:v1', OPEN_OR_FOLDED, 'replie');
+  const [lookPref, setLookPref] = useViewPref('izy-os:actions:regarder:v1', OPEN_OR_FOLDED, 'ouvert');
   // Planifiées et Maintenance : repliées par défaut (#131), l'ouverture est gardée sur ce poste. Une action choisie qui
   // y est rangée (lien direct, palette) force l'ouverture sans l'écrire : le choix gardé reste celui d'Arnaud.
-  const [schedPref, setSchedPref] = useViewPref('agenticos:actions:planifiees:v1', OPEN_OR_FOLDED, 'replie');
-  const [upkeepPref, setUpkeepPref] = useViewPref('agenticos:actions:maintenance:v1', OPEN_OR_FOLDED, 'replie');
+  const [schedPref, setSchedPref] = useViewPref('izy-os:actions:planifiees:v1', OPEN_OR_FOLDED, 'replie');
+  const [upkeepPref, setUpkeepPref] = useViewPref('izy-os:actions:maintenance:v1', OPEN_OR_FOLDED, 'replie');
   const [schedForced, setSchedForced] = useState(false);
   const [upkeepForced, setUpkeepForced] = useState(false);
   const schedOpen = schedPref === 'ouvert' || schedForced;

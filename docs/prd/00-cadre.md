@@ -37,7 +37,7 @@ Arnaud seul, sur son PC Windows 11, en local. Profil TDAH : un outil qui ne donn
 ## 5. Concepts
 
 - **Action** : quelque chose que l'OS sait lancer. Déclarée dans un manifeste : nom, runner, consigne ou commande, paramètres, `cwd`, timeout, `allowedTools`, `outputs`, modèle, temps gagné estimé.
-- **Fournisseur** : projet qui possède des actions et leurs consignes. AgentPO est le premier ; il déclare ses actions dans `AgentPO/.agenticos/actions.yaml`.
+- **Fournisseur** : projet qui possède des actions et leurs consignes. AgentPO est le premier ; il déclare ses actions dans `AgentPO/.izy-os/actions.yaml`.
 - **Runner** : manière d'exécuter une action. V1 : `claude` (`claude -p --output-format stream-json`), `script` (PowerShell ou Python), `cloud-trigger` (lecture seule).
 - **Run** : une exécution d'une action. Un dossier `runs/<id>/`.
 - **CR** (compte rendu) : `report.md` d'un run : message final de l'agent précédé d'un frontmatter.

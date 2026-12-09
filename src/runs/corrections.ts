@@ -1,4 +1,4 @@
-// Corrections réinjectées (issue #43, ADR-0046) : lecture de `runs/` et écriture du fichier par `agenticos run`, relecture
+// Corrections réinjectées (issue #43, ADR-0046) : lecture de `runs/` et écriture du fichier par `izy-os run`, relecture
 // par le worker. Le chemin se déduit toujours de l'id du run (jamais d'un meta.json) ; le contenu des fichiers relus est
 // une donnée modifiable (OneDrive) : `buildCorrections` le revérifie et le borne, et seuls deux nombres en ressortent
 // vers la consigne (`correctionsLine`).

@@ -1,6 +1,6 @@
 // Collecte du contexte d'un sujet côté run (#77, ADR-0053) : injection du bloc des sujets actifs par le worker et le runner,
 // extraction du bloc `pieces` en fin de run, meta.json identique pour une action sans `fournit: pieces`. De bout en bout par
-// le faux claude (AGENTICOS_CLAUDE) : jamais de claude réel ni de dossier de sujets réel.
+// le faux claude (IZY_OS_CLAUDE) : jamais de claude réel ni de dossier de sujets réel.
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -28,7 +28,7 @@ function subject(id: string, fields: Record<string, unknown> = {}): void {
 }
 
 before(() => {
-  scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-pieces-run-'));
+  scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-pieces-run-'));
   runsDir = path.join(scratch, 'runs');
   subjectsDir = path.join(scratch, 'sujets');
   lockDir = path.join(scratch, 'lock');
@@ -59,18 +59,18 @@ function cliRun(actionId: string, extraEnv: NodeJS.ProcessEnv = {}, extraArgs: s
   for (const name of ['args.json', 'stdin.txt', 'sysprompt.md']) rmSync(recorded(name), { force: true });
   const env: NodeJS.ProcessEnv = {
     ...process.env,
-    AGENTICOS_CONFIG: config,
-    AGENTICOS_RUNS_DIR: runsDir,
-    AGENTICOS_SUBJECTS_DIR: subjectsDir,
-    AGENTICOS_LOCK_DIR: lockDir,
-    AGENTICOS_CLAUDE: fakeClaude,
+    IZY_OS_CONFIG: config,
+    IZY_OS_RUNS_DIR: runsDir,
+    IZY_OS_SUBJECTS_DIR: subjectsDir,
+    IZY_OS_LOCK_DIR: lockDir,
+    IZY_OS_CLAUDE: fakeClaude,
     CLAUDE_CONFIG_DIR: claudeConfig,
     FAKE_CLAUDE_ARGS: recorded('args.json'),
     FAKE_CLAUDE_STDIN: recorded('stdin.txt'),
     FAKE_CLAUDE_SYSPROMPT: recorded('sysprompt.md'),
     ...extraEnv,
   };
-  assert.equal(env.AGENTICOS_CLAUDE, fakeClaude, 'jamais de claude réel');
+  assert.equal(env.IZY_OS_CLAUDE, fakeClaude, 'jamais de claude réel');
   const result = spawnSync(process.execPath, [cli, 'run', actionId, '--registry', registryFile, ...extraArgs], { cwd: tmpdir(), encoding: 'utf8', env, timeout: 60_000 });
   const id = /^Run (\S+)/m.exec(result.stdout)?.[1];
   assert.ok(id, `${result.stdout}\n${result.stderr}`);

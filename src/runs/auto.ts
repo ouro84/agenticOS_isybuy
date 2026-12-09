@@ -1,5 +1,5 @@
 // Geste automatique (issue #44, ADR-0047) : lecture de `runs/` pour la suspension, la lignée et les suites existantes ;
-// préparation de la suite de `agenticos continue --auto`, qui fait foi (tout est recalculé sous le verrou de la file) ;
+// préparation de la suite de `izy-os continue --auto`, qui fait foi (tout est recalculé sous le verrou de la file) ;
 // déclenchement par le worker en fin de run.
 // Tout ce qui est relu (meta.json, marks.json, reponses.json, autonomie.json) est une donnée modifiable : revalidé ici.
 // Les règles d'outil passées à claude restent les chaînes du registre (ADR-0015) ; aucun texte relu n'entre dans une ligne
@@ -22,7 +22,7 @@ import { buildContinuation } from './continue.ts';
 import { proposalsFingerprint, readProposals } from './proposals.ts';
 import { questionsFingerprint, readQuestions } from './questions.ts';
 import {
-  AGENTICOS_ROOT, appendTranscript, isRunIdShape, readAutoFollowUp, readRunAuto, runsDir, updateMeta,
+  IZY_OS_ROOT, appendTranscript, isRunIdShape, readAutoFollowUp, readRunAuto, runsDir, updateMeta,
 } from './store.ts';
 import type { AutoFollowUp, RunAuto, RunLink, RunMeta } from './store.ts';
 import {
@@ -35,7 +35,7 @@ import { isRecord } from '../util/guards.ts';
 export const AUTO_PREFIX = 'Automatique impossible : ';
 /** Attente maximale de `continue --auto --detach` par le worker. */
 export const AUTO_SPAWN_WAIT_MS = 60_000;
-const CLI_PATH = path.join(AGENTICOS_ROOT, 'src', 'cli.ts');
+const CLI_PATH = path.join(IZY_OS_ROOT, 'src', 'cli.ts');
 /** Profondeur maximale suivie en remontant une lignée (garde contre une boucle de parentRunId réécrits). */
 const MAX_LINEAGE_DEPTH = 100;
 
@@ -219,10 +219,10 @@ export type CliSpawner = (args: string[]) => Promise<CliOutcome>;
 /** Lance le CLI (node par son chemin absolu, jamais un shell) et attend sa sortie, bornée. Sortie gardée à 8 Ko. */
 export const spawnCli: CliSpawner = (args) => new Promise((resolve) => {
   const env = { ...process.env };
-  delete env.AGENTICOS_PARENT_PID;
+  delete env.IZY_OS_PARENT_PID;
   let child;
   try {
-    child = spawn(process.execPath, [CLI_PATH, ...args], { cwd: AGENTICOS_ROOT, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    child = spawn(process.execPath, [CLI_PATH, ...args], { cwd: IZY_OS_ROOT, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
   } catch (error) {
     resolve({ code: null, stdout: '', stderr: (error as Error).message, timedOut: false });
     return;
@@ -274,7 +274,7 @@ export function followUpOf(result: CliOutcome, at: string): AutoFollowUp {
 
 /**
  * Fin de run (worker) : si le run finit `A_REPONDRE` ou `A_VALIDER` et que son action est au niveau `automatique`,
- * calcule le geste et lance `agenticos continue <id> --auto --expect <empreinte> --detach`, puis écrit `autoFollowUp`
+ * calcule le geste et lance `izy-os continue <id> --auto --expect <empreinte> --detach`, puis écrit `autoFollowUp`
  * dans son propre meta.json. Toute autre action : rien lu de plus que `autonomie.json`, rien écrit. Ne lève jamais.
  */
 export async function runAutoFollowUp(

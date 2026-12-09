@@ -12,7 +12,7 @@ import { LiveRegistry, MAX_ERROR_MESSAGE, MAX_REGISTRY_ERRORS } from '../src/reg
 
 let root: string;
 before(() => {
-  root = mkdtempSync(path.join(tmpdir(), 'agenticos-live-'));
+  root = mkdtempSync(path.join(tmpdir(), 'izy-os-live-'));
 });
 after(() => rmSync(root, { recursive: true, force: true }));
 

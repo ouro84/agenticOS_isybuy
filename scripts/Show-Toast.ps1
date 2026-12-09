@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Affiche le toast Windows de fin de run d'AgenticOS (R25, ADR-0017) : un run hors OK, ou un OK qui porte un resume
+Affiche le toast Windows de fin de run d'iZy OS (R25, ADR-0017) : un run hors OK, ou un OK qui porte un resume
 (ADR-0048), cliquable vers son detail.
 
 .DESCRIPTION
@@ -9,16 +9,16 @@ viennent de l'environnement du process, parce que le libelle d'une action et la 
 fiables (ADR-0015).
 
 Variables lues :
-  AGENTICOS_TOAST_RUN_ID  identifiant du run, forme stricte AAAAMMJJ-HHmmss-action-4hex
-  AGENTICOS_TOAST_STATUS  OK, PARTIEL, PANNE, A_VALIDER, A_REPONDRE, INCONNU, ECHEC ou TIMEOUT (jamais ARRETE ;
+  IZY_OS_TOAST_RUN_ID  identifiant du run, forme stricte AAAAMMJJ-HHmmss-action-4hex
+  IZY_OS_TOAST_STATUS  OK, PARTIEL, PANNE, A_VALIDER, A_REPONDRE, INCONNU, ECHEC ou TIMEOUT (jamais ARRETE ;
                           OK seulement avec un resume)
-  AGENTICOS_TOAST_LABEL   libelle de l'action, 80 caracteres au plus
-  AGENTICOS_TOAST_CAUSE   cause, 200 caracteres au plus
-  AGENTICOS_TOAST_RESUME  resume du CR en une phrase (ADR-0048), 160 caracteres au plus ; OK : "Termine : <resume>",
+  IZY_OS_TOAST_LABEL   libelle de l'action, 80 caracteres au plus
+  IZY_OS_TOAST_CAUSE   cause, 200 caracteres au plus
+  IZY_OS_TOAST_RESUME  resume du CR en une phrase (ADR-0048), 160 caracteres au plus ; OK : "Termine : <resume>",
                           hors OK : troisieme ligne
-  AGENTICOS_TOAST_PORT    port du dashboard, 4680 si absent ou invalide
-  AGENTICOS_TOAST_KIND    absent : toast de fin de run ; plafond : toast "Plafond atteint" (#45, ADR-0050), qui lit
-                          AGENTICOS_TOAST_RUN_ID et AGENTICOS_TOAST_CAP (1 a 100) et ignore le statut
+  IZY_OS_TOAST_PORT    port du dashboard, 4680 si absent ou invalide
+  IZY_OS_TOAST_KIND    absent : toast de fin de run ; plafond : toast "Plafond atteint" (#45, ADR-0050), qui lit
+                          IZY_OS_TOAST_RUN_ID et IZY_OS_TOAST_CAP (1 a 100) et ignore le statut
 
 Tout est revalide ici (fins de motif en \z : un dollar laisserait passer un saut de ligne final), texte tronque, caracteres de controle retires, XML echappe. Le clic ouvre
 http://127.0.0.1:<port>/runs/<id> par activation de protocole : aucun module externe, aucune ligne de commande.
@@ -92,9 +92,9 @@ function Send-Toast([string]$xml) {
     exit 0
 }
 
-$id = $env:AGENTICOS_TOAST_RUN_ID
-$status = $env:AGENTICOS_TOAST_STATUS
-$kind = $env:AGENTICOS_TOAST_KIND
+$id = $env:IZY_OS_TOAST_RUN_ID
+$status = $env:IZY_OS_TOAST_STATUS
+$kind = $env:IZY_OS_TOAST_KIND
 if ($null -ne $kind -and $kind -ne '' -and $kind -cne 'plafond') {
     [Console]::Error.WriteLine('type de toast inconnu')
     exit 2
@@ -104,15 +104,15 @@ if ($null -eq $id -or $id.Length -gt 200 -or -not ($id -cmatch '^\d{8}-\d{6}-[a-
     exit 2
 }
 if ($kind -ceq 'plafond') {
-    # Plafond atteint (#45, ADR-0050) : AGENTICOS_TOAST_CAP (1 a 100), pas de statut ; le clic ouvre le run qui l'a atteint.
-    $cap = $env:AGENTICOS_TOAST_CAP
+    # Plafond atteint (#45, ADR-0050) : IZY_OS_TOAST_CAP (1 a 100), pas de statut ; le clic ouvre le run qui l'a atteint.
+    $cap = $env:IZY_OS_TOAST_CAP
     if ($null -eq $cap -or -not ($cap -cmatch '^\d{1,3}\z') -or [int]$cap -lt 1 -or [int]$cap -gt 100) {
         [Console]::Error.WriteLine('plafond invalide')
         exit 2
     }
     $portCap = $defaultPort
-    if ($env:AGENTICOS_TOAST_PORT -match '^\d{1,5}\z' -and [int]$env:AGENTICOS_TOAST_PORT -ge 1 -and [int]$env:AGENTICOS_TOAST_PORT -le 65535) {
-        $portCap = [int]$env:AGENTICOS_TOAST_PORT
+    if ($env:IZY_OS_TOAST_PORT -match '^\d{1,5}\z' -and [int]$env:IZY_OS_TOAST_PORT -ge 1 -and [int]$env:IZY_OS_TOAST_PORT -le 65535) {
+        $portCap = [int]$env:IZY_OS_TOAST_PORT
     }
     $capBody = "$([int]$cap) d${e}parts automatiques aujourd'hui ; les suivants attendront demain"
     Send-Toast ('<toast activationType="protocol" launch="http://127.0.0.1:' + $portCap + '/runs/' + $id + '"><visual><binding template="ToastGeneric">' +
@@ -123,13 +123,13 @@ if ($null -eq $status -or -not $statusLabels.ContainsKey($status) -or -not ($sta
     exit 2
 }
 $port = $defaultPort
-if ($env:AGENTICOS_TOAST_PORT -match '^\d{1,5}\z' -and [int]$env:AGENTICOS_TOAST_PORT -ge 1 -and [int]$env:AGENTICOS_TOAST_PORT -le 65535) {
-    $port = [int]$env:AGENTICOS_TOAST_PORT
+if ($env:IZY_OS_TOAST_PORT -match '^\d{1,5}\z' -and [int]$env:IZY_OS_TOAST_PORT -ge 1 -and [int]$env:IZY_OS_TOAST_PORT -le 65535) {
+    $port = [int]$env:IZY_OS_TOAST_PORT
 }
 
-$label = Get-Bounded $env:AGENTICOS_TOAST_LABEL $labelMax
-$cause = Get-Bounded $env:AGENTICOS_TOAST_CAUSE $causeMax
-$resume = Get-Bounded $env:AGENTICOS_TOAST_RESUME $resumeMax
+$label = Get-Bounded $env:IZY_OS_TOAST_LABEL $labelMax
+$cause = Get-Bounded $env:IZY_OS_TOAST_CAUSE $causeMax
+$resume = Get-Bounded $env:IZY_OS_TOAST_RESUME $resumeMax
 if ($label -eq '') { $label = 'Run iZy OS' }
 # Un OK n'a de toast qu'avec son resume (ADR-0048).
 if ($status -ceq 'OK' -and $resume -eq '') {
@@ -140,7 +140,7 @@ if ($status -ceq 'OK' -and $resume -eq '') {
 $title = [System.Security.SecurityElement]::Escape($label)
 $body = [System.Security.SecurityElement]::Escape($statusLabels[$status])
 # Geste automatique parti (ADR-0047) : iZy OS a decide, rien n'attend Arnaud.
-if ($env:AGENTICOS_TOAST_AUTO -eq '1') { $body = "D${e}cid${e} par iZy OS" }
+if ($env:IZY_OS_TOAST_AUTO -eq '1') { $body = "D${e}cid${e} par iZy OS" }
 $third = ''
 if ($status -ceq 'OK') {
     # OK : le resume tient lieu de cause, sur la deuxieme ligne.

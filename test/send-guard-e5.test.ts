@@ -27,7 +27,7 @@ const target = {
 
 let scratch: string;
 let runs: string;
-const prior = process.env.AGENTICOS_RUNS_DIR;
+const prior = process.env.IZY_OS_RUNS_DIR;
 
 function writeMeta(id: string, meta: Record<string, unknown>): void {
   mkdirSync(path.join(runs, id), { recursive: true });
@@ -50,14 +50,14 @@ const automaticChild = (status: string) => writeMeta(CHILD, {
 const prepare = () => prepareSend({ originId: ORIGIN, expect: FP, target }, { runsDir: runs });
 
 before(() => {
-  scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-send-e5-'));
+  scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-send-e5-'));
   runs = path.join(scratch, 'runs');
   mkdirSync(runs);
-  process.env.AGENTICOS_RUNS_DIR = runs;
+  process.env.IZY_OS_RUNS_DIR = runs;
 });
 after(() => {
-  if (prior === undefined) delete process.env.AGENTICOS_RUNS_DIR;
-  else process.env.AGENTICOS_RUNS_DIR = prior;
+  if (prior === undefined) delete process.env.IZY_OS_RUNS_DIR;
+  else process.env.IZY_OS_RUNS_DIR = prior;
   rmSync(scratch, { recursive: true, force: true });
 });
 
@@ -195,7 +195,7 @@ describe('sendGuard : fenêtre récente sous le verrou', () => {
   });
 });
 
-describe('agenticos run --questions-from : refus E5 par le CLI', () => {
+describe('izy-os run --questions-from : refus E5 par le CLI', () => {
   it('code 2, « Envoi impossible : … » sur stderr, aucun run créé', () => {
     origin();
     automaticChild('OK');
@@ -216,8 +216,8 @@ describe('agenticos run --questions-from : refus E5 par le CLI', () => {
     const result = spawnSync(process.execPath, [cli, 'run', 'revision', `--questions-from=${ORIGIN}`, `--expect=${FP}`, '--registry', registry], {
       cwd: tmpdir(), encoding: 'utf8', timeout: 60_000,
       env: {
-        ...process.env, AGENTICOS_CONFIG: config, AGENTICOS_RUNS_DIR: runs, AGENTICOS_LOCK_DIR: path.join(scratch, 'lock'),
-        AGENTICOS_CLAUDE: fakeClaude, AGENTICOS_SUBJECTS_DIR: path.join(scratch, 'sujets'), CLAUDE_CONFIG_DIR: path.join(scratch, 'claude'),
+        ...process.env, IZY_OS_CONFIG: config, IZY_OS_RUNS_DIR: runs, IZY_OS_LOCK_DIR: path.join(scratch, 'lock'),
+        IZY_OS_CLAUDE: fakeClaude, IZY_OS_SUBJECTS_DIR: path.join(scratch, 'sujets'), CLAUDE_CONFIG_DIR: path.join(scratch, 'claude'),
       },
     });
     assert.equal(result.status, 2, result.stderr);

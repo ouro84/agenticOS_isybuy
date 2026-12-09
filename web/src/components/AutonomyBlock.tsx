@@ -1,6 +1,6 @@
 // Bloc « Autonomie » de la fiche d'une action (#44, ADR-0047), sous « Qualité · 30 jours ». Trois niveaux, l'état
 // (candidate, actif, suspendue, en pause), et les accords d'écriture externe outil par outil, chacun par un dialogue à
-// deux clics. Toute écriture passe par le serveur, qui lance `agenticos autonomie` ; le bloc relit l'état rendu.
+// deux clics. Toute écriture passe par le serveur, qui lance `izy-os autonomie` ; le bloc relit l'état rendu.
 
 import * as Dialog from '@radix-ui/react-dialog';
 import { useId, useState } from 'react';

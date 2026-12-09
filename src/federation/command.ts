@@ -1,4 +1,4 @@
-// `agenticos fournisseur` (issue #11) : seul écrivain de `fournisseurs.json`. Le serveur la lance par le launcher ;
+// `izy-os fournisseur` (issue #11) : seul écrivain de `fournisseurs.json`. Le serveur la lance par le launcher ;
 // rien d'autre n'écrit le fichier. Une décision se calcule par une fonction pure (`applyProviderDecision`), puis
 // s'écrit sous le verrou de la file, sur l'état courant du registre du poste.
 
@@ -19,7 +19,7 @@ export function parseProviderArgs(input: { positionals: string[]; dossier?: stri
   const [verb, ...extra] = input.positionals;
   if (verb !== 'accepter' && verb !== 'refuser') return { error: verb ? `sous-commande inconnue : fournisseur ${verb}` : 'sous-commande attendue : fournisseur accepter | fournisseur refuser' };
   if (extra.length > 0) return { error: `argument en trop : ${extra[0]}` };
-  if (input.dossier === undefined || input.dossier === '') return { error: `--dossier manquant : agenticos fournisseur ${verb} --dossier <chemin absolu>` };
+  if (input.dossier === undefined || input.dossier === '') return { error: `--dossier manquant : izy-os fournisseur ${verb} --dossier <chemin absolu>` };
   if (!isFullAbsolutePath(input.dossier)) return { error: '--dossier : chemin absolu attendu' };
   return { decision: verb === 'accepter' ? 'accepte' : 'refuse', dir: path.resolve(input.dossier) };
 }

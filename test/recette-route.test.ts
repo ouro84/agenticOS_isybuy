@@ -17,9 +17,9 @@ import type { ServerHandle } from '../src/server/serve.ts';
 import { runMeta } from './fixtures/runs/setup.ts';
 import { waitUntil } from './helpers/wait.ts';
 
-const ENV_NAMES = ['AGENTICOS_RUNS_DIR', 'AGENTICOS_STATE_DIR', 'AGENTICOS_LOCK_DIR', 'CLAUDE_CONFIG_DIR'];
+const ENV_NAMES = ['IZY_OS_RUNS_DIR', 'IZY_OS_STATE_DIR', 'IZY_OS_LOCK_DIR', 'CLAUDE_CONFIG_DIR'];
 const savedEnv: Record<string, string | undefined> = {};
-const WRITE = { 'x-agenticos': '1', 'content-type': 'application/json' };
+const WRITE = { 'x-izy-os': '1', 'content-type': 'application/json' };
 
 let root: string;
 let runsDir: string;
@@ -49,7 +49,7 @@ function send(target: string, options: { method?: string; headers?: Record<strin
 }
 
 const post = (id: string, body: unknown) => send(`/api/runs/${id}/recette`, { method: 'POST', headers: WRITE, body: typeof body === 'string' ? body : JSON.stringify(body) });
-const del = (id: string) => send(`/api/runs/${id}/recette`, { method: 'DELETE', headers: { 'x-agenticos': '1' } });
+const del = (id: string) => send(`/api/runs/${id}/recette`, { method: 'DELETE', headers: { 'x-izy-os': '1' } });
 const marksFile = (id: string) => path.join(runsDir, id, 'marks.json');
 const marksOf = (id: string) => JSON.parse(readFileSync(marksFile(id), 'utf8'));
 /** Marque `recette` écrite, ou null (fichier absent compris). */
@@ -77,7 +77,7 @@ async function writeRun(actionId: string, patch: Record<string, unknown> = {}, p
 
 before(async () => {
   for (const name of ENV_NAMES) savedEnv[name] = process.env[name];
-  root = mkdtempSync(path.join(tmpdir(), 'agenticos-recette-route-'));
+  root = mkdtempSync(path.join(tmpdir(), 'izy-os-recette-route-'));
   runsDir = path.join(root, 'runs');
   const site = path.join(root, 'site');
   for (const dir of [runsDir, path.join(root, 'state'), site, path.join(root, 'config')]) mkdirSync(dir, { recursive: true });
@@ -88,8 +88,8 @@ before(async () => {
     '    prompt: "Recette."', '    allowedTools: [Read]', '',
   ].join('\n'));
   Object.assign(process.env, {
-    AGENTICOS_RUNS_DIR: runsDir, AGENTICOS_STATE_DIR: path.join(root, 'state'),
-    AGENTICOS_LOCK_DIR: path.join(root, 'verrou'), CLAUDE_CONFIG_DIR: path.join(root, 'config'),
+    IZY_OS_RUNS_DIR: runsDir, IZY_OS_STATE_DIR: path.join(root, 'state'),
+    IZY_OS_LOCK_DIR: path.join(root, 'verrou'), CLAUDE_CONFIG_DIR: path.join(root, 'config'),
   });
   server = await startServer({
     port: 0, distDir: site, webDir: path.join(root, 'pas-de-web'), registryFile,
@@ -170,9 +170,9 @@ describe('POST /api/runs/:id/recette', () => {
     assert.equal(recetteOf(id), null);
   });
 
-  it('415 hors application/json, 413 au-delà de 1 Ko, 403 sans X-AgenticOS', async () => {
+  it('415 hors application/json, 413 au-delà de 1 Ko, 403 sans X-Izy-Os', async () => {
     const id = await writeRun('recette', {}, 'recette');
-    const text = { method: 'POST', headers: { 'x-agenticos': '1', 'content-type': 'text/plain' }, body: '{"outcome":"done"}' };
+    const text = { method: 'POST', headers: { 'x-izy-os': '1', 'content-type': 'text/plain' }, body: '{"outcome":"done"}' };
     assert.equal((await send(`/api/runs/${id}/recette`, text)).status, 415);
     assert.equal((await post(id, { outcome: 'done', pad: 'x'.repeat(2000) })).status, 413);
     assert.equal((await send(`/api/runs/${id}/recette`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"outcome":"done"}' })).status, 403);
@@ -229,7 +229,7 @@ describe('index sans rootOf (#41, revue finale)', () => {
       // Même index, sans `rootOf` : la garde ne doit refuser que ce qui n'est pas une recette.
       const index = new Proxy(real, { get: (target, key) => (key === 'rootOf' ? undefined : (target as any)[key]?.bind?.(target) ?? (target as any)[key]) }) as unknown as IndexReader;
       const app = createApp({ index, marks: new MarksStore({ index: real }), search: new SearchIndex(), distDir: root, getPort: () => 1 });
-      const reply = await app.request(`/api/runs/${id}/recette`, { method: 'POST', headers: { host: '127.0.0.1:1', 'x-agenticos': '1', 'content-type': 'application/json' }, body: '{"outcome":"done"}' });
+      const reply = await app.request(`/api/runs/${id}/recette`, { method: 'POST', headers: { host: '127.0.0.1:1', 'x-izy-os': '1', 'content-type': 'application/json' }, body: '{"outcome":"done"}' });
       assert.equal(reply.status, 200);
     } finally {
       real.stop();

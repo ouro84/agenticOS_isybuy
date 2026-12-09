@@ -1,6 +1,6 @@
 // Bloc `traitees` d'un run (#30, ADR-0031, lot B) : le worker écrit `treatedQuestions` et `treatedQuestionsError` dans
 // meta.json, pour une action à paramètre `questions` seulement, filtrés aux ids envoyés (ceux de la racine pour une suite).
-// De bout en bout par le faux claude (AGENTICOS_CLAUDE) : jamais de claude réel.
+// De bout en bout par le faux claude (IZY_OS_CLAUDE) : jamais de claude réel.
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -23,7 +23,7 @@ let config: string;
 let claudeConfig: string;
 
 before(() => {
-  scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-treated-'));
+  scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-treated-'));
   runsDir = path.join(scratch, 'runs');
   lockDir = path.join(scratch, 'lock');
   claudeConfig = path.join(scratch, 'claude');
@@ -48,10 +48,10 @@ after(() => rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retry
 
 function cliRun(args: string[], extraEnv: NodeJS.ProcessEnv = {}) {
   const env: NodeJS.ProcessEnv = {
-    ...process.env, AGENTICOS_CONFIG: config, AGENTICOS_RUNS_DIR: runsDir, AGENTICOS_LOCK_DIR: lockDir, AGENTICOS_CLAUDE: fakeClaude,
+    ...process.env, IZY_OS_CONFIG: config, IZY_OS_RUNS_DIR: runsDir, IZY_OS_LOCK_DIR: lockDir, IZY_OS_CLAUDE: fakeClaude,
     CLAUDE_CONFIG_DIR: claudeConfig, ...extraEnv,
   };
-  assert.equal(env.AGENTICOS_CLAUDE, fakeClaude, 'jamais de claude réel');
+  assert.equal(env.IZY_OS_CLAUDE, fakeClaude, 'jamais de claude réel');
   const result = spawnSync(process.execPath, [cli, ...args], { cwd: tmpdir(), encoding: 'utf8', env, timeout: 90_000 });
   const id = /^Run (\S+)/m.exec(result.stdout)?.[1];
   return { code: result.status, stdout: result.stdout, stderr: result.stderr, id };

@@ -1,6 +1,6 @@
-// Sonde d'événements de bout en bout (#46, ADR-0052) : le CLI réel, le worker réel, le faux claude (AGENTICOS_CLAUDE) et,
-// pour chaque départ, le vrai `agenticos run --declencheur` lancé par le worker. Dossiers de runs, d'état et de verrou
-// temporaires, `AGENTICOS_CONFIG` temporaire (le worker lit le registre de la configuration, jamais d'un meta.json).
+// Sonde d'événements de bout en bout (#46, ADR-0052) : le CLI réel, le worker réel, le faux claude (IZY_OS_CLAUDE) et,
+// pour chaque départ, le vrai `izy-os run --declencheur` lancé par le worker. Dossiers de runs, d'état et de verrou
+// temporaires, `IZY_OS_CONFIG` temporaire (le worker lit le registre de la configuration, jamais d'un meta.json).
 // Jamais de claude réel, jamais les dossiers du poste.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -34,10 +34,10 @@ function newCtx(configRegistry: string = registryFile): Ctx {
 
 function env(ctx: Ctx, result: string): NodeJS.ProcessEnv {
   const out: NodeJS.ProcessEnv = {
-    ...process.env, AGENTICOS_CONFIG: ctx.config, AGENTICOS_RUNS_DIR: ctx.runsDir, AGENTICOS_STATE_DIR: ctx.stateDir,
-    AGENTICOS_LOCK_DIR: ctx.lockDir, AGENTICOS_CLAUDE: fakeClaude, FAKE_CLAUDE_SCENARIO: 'ok', FAKE_CLAUDE_RESULT: result,
+    ...process.env, IZY_OS_CONFIG: ctx.config, IZY_OS_RUNS_DIR: ctx.runsDir, IZY_OS_STATE_DIR: ctx.stateDir,
+    IZY_OS_LOCK_DIR: ctx.lockDir, IZY_OS_CLAUDE: fakeClaude, FAKE_CLAUDE_SCENARIO: 'ok', FAKE_CLAUDE_RESULT: result,
   };
-  assert.equal(out.AGENTICOS_CLAUDE, fakeClaude, 'jamais de claude réel');
+  assert.equal(out.IZY_OS_CLAUDE, fakeClaude, 'jamais de claude réel');
   return out;
 }
 
@@ -72,7 +72,7 @@ const workerDone = (ctx: Ctx, id: string) => waitUntil(() => {
 const childrenOf = (ctx: Ctx) => readdirSync(ctx.runsDir).filter((name) => name.includes('-cible-'));
 
 before(() => {
-  scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-declenche-run-'));
+  scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-declenche-run-'));
   registryFile = path.join(scratch, 'actions.yaml');
   writeFileSync(registryFile, [
     'actions:',

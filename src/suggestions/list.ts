@@ -1,8 +1,8 @@
-// Liste des suggestions du poste (#222, ADR-0064) : ce que `agenticos suggestions` montre et que la procédure
+// Liste des suggestions du poste (#222, ADR-0064) : ce que `izy-os suggestions` montre et que la procédure
 // d'installation lit en JSON. Pur : registre, tâches lues du Planificateur et `autonomie.json` sont injectés.
 //
-// Rien ne s'écrit ici. Chaque case porte les arguments de la commande à lancer (`agenticos schedule …`,
-// `agenticos autonomie …`), qui reste le seul écrivain et revérifie tout. Rien ne remplace l'existant (D451) : une tâche
+// Rien ne s'écrit ici. Chaque case porte les arguments de la commande à lancer (`izy-os schedule …`,
+// `izy-os autonomie …`), qui reste le seul écrivain et revérifie tout. Rien ne remplace l'existant (D451) : une tâche
 // ou un niveau déjà choisis ne sont jamais proposés cochés à la place.
 
 import type { AutonomyRead } from '../autonomy/file.ts';
@@ -24,7 +24,7 @@ export interface CadenceItem {
   etat: CadenceState;
   /** Case cochée par défaut (D452) : seulement une cadence `absente`. */
   cochee: boolean;
-  /** Arguments à passer à `agenticos` pour poser la case ; null : pas de case. */
+  /** Arguments à passer à `izy-os` pour poser la case ; null : pas de case. */
   commande: string[] | null;
   /** Tâche lue qui planifie déjà l'action. */
   tache: { chemin: string; reglage: string; active: boolean } | null;
@@ -83,7 +83,7 @@ const sorted = (value: unknown): string => JSON.stringify(value, (_key, item: un
     : item
 ));
 
-/** Arguments de `agenticos schedule set` pour une cadence suggérée. */
+/** Arguments de `izy-os schedule set` pour une cadence suggérée. */
 export function scheduleSetArgs(actionId: string, cadence: SuggestedCadence): string[] {
   const f = cadence.frequency;
   const args = ['schedule', 'set', actionId, '--modele', f.type];
@@ -203,14 +203,14 @@ export function formatSuggestions(report: SuggestionsReport): string[] {
       const params = Object.entries(c.params).map(([name, value]) => `${name}=${value}`).join(' ');
       const detail = [c.tache ? `${c.tache.chemin} : ${c.tache.reglage}${c.tache.active ? '' : ' (désactivée)'}` : null, c.raison === c.tache?.reglage ? null : c.raison].filter(Boolean).join(' ; ');
       lines.push(`  ${box(c.cochee, c.commande)} Cadence : ${c.libelle}${params ? ` (${params})` : ''} — ${CADENCE_TEXT[c.etat]}${detail ? ` (${detail})` : ''}`);
-      if (c.commande !== null) lines.push(`        agenticos ${shown(c.commande)}`);
+      if (c.commande !== null) lines.push(`        izy-os ${shown(c.commande)}`);
     }
     for (const item of entry.autonomie) {
       const what = item.case === 'niveau' ? `Niveau ${item.niveau}` : `Accord ${item.outil}`;
       const actuel = item.case === 'niveau' && item.etat === 'different' ? ` (niveau actuel : ${item.actuel})` : '';
       lines.push(`  ${box(item.cochee, item.commande)} ${what} — ${AUTONOMY_TEXT[item.etat]}${actuel}`);
       lines.push(`        ${item.effet}`);
-      if (item.commande !== null) lines.push(`        agenticos ${shown(item.commande)}`);
+      if (item.commande !== null) lines.push(`        izy-os ${shown(item.commande)}`);
     }
   }
   return lines;

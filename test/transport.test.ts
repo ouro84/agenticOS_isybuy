@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-// Transport HTTP du front (#199, W2) : contrat d'erreur, garde `X-AgenticOS`, panne réseau contre abandon, garde de forme.
+// Transport HTTP du front (#199, W2) : contrat d'erreur, garde `X-Izy-Os`, panne réseau contre abandon, garde de forme.
 // `fetch` est injecté : aucun test ne remplace le global.
 
 import assert from 'node:assert/strict';
@@ -43,12 +43,12 @@ describe('transport : requête', () => {
     assert.equal(calls[0]!.init.body, undefined);
   });
 
-  it('écriture avec corps : garde X-AgenticOS et Content-Type', async () => {
+  it('écriture avec corps : garde X-Izy-Os et Content-Type', async () => {
     const { fetch, calls } = fake(() => json({ id: 'r1' }));
     const t = createTransport({ fetch });
     await t.request('PUT', '/api/x', { body: { a: 1 } });
     assert.equal(calls[0]!.init.method, 'PUT');
-    assert.deepEqual(headersOf(calls[0]!), { Accept: 'application/json', 'X-AgenticOS': '1', 'Content-Type': 'application/json' });
+    assert.deepEqual(headersOf(calls[0]!), { Accept: 'application/json', 'X-Izy-Os': '1', 'Content-Type': 'application/json' });
     assert.equal(calls[0]!.init.body, '{"a":1}');
   });
 
@@ -57,7 +57,7 @@ describe('transport : requête', () => {
     const t = createTransport({ fetch });
     await t.request('DELETE', '/api/x');
     assert.equal(calls[0]!.init.method, 'DELETE');
-    assert.deepEqual(headersOf(calls[0]!), { Accept: 'application/json', 'X-AgenticOS': '1' });
+    assert.deepEqual(headersOf(calls[0]!), { Accept: 'application/json', 'X-Izy-Os': '1' });
     assert.equal(calls[0]!.init.body, undefined);
   });
 
@@ -78,7 +78,7 @@ describe('transport : pannes', () => {
     assert.ok(err instanceof ApiError);
     assert.equal(err.status, 0);
     assert.equal(err.message, UNREACHABLE);
-    assert.equal(UNREACHABLE, 'Le serveur iZy OS ne répond pas. Vérifier que « agenticos serve » tourne.');
+    assert.equal(UNREACHABLE, 'Le serveur iZy OS ne répond pas. Vérifier que « izy-os serve » tourne.');
   });
 
   it('abandon : l\'erreur d\'origine remonte, pas une ApiError(0)', async () => {

@@ -1,4 +1,4 @@
-// Rattachement d'un sujet à une page Notion (#38, D150, ADR-0037) : `agenticos sujet lier <id> --notion=<url>`. Nouvel
+// Rattachement d'un sujet à une page Notion (#38, D150, ADR-0037) : `izy-os sujet lier <id> --notion=<url>`. Nouvel
 // écrivain de `<subjectsDir>/<id>/sujet.yaml` (ADR-0010), pour la seule ligne `notion`. Le texte est modifié à
 // l'emplacement exact de la valeur (positions du Document `yaml`) : commentaires, ordre des clés et mise en forme du
 // reste du fichier restent identiques octet pour octet. Rien n'est écrit au premier refus ; la section critique

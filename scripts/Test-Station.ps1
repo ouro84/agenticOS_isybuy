@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Diagnostic du poste AgenticOS (#223, ADR-0063) : controle chaque prerequis et rend un objet JSON sur la sortie standard.
+Diagnostic du poste iZy OS (#223, ADR-0063) : controle chaque prerequis et rend un objet JSON sur la sortie standard.
 
 .DESCRIPTION
 Lecture seule : le script ne modifie rien (ni fichier, ni tache, ni configuration). Chaque ecart porte un code de
@@ -11,7 +11,7 @@ Deux etages (D460). Cet etage, en Windows PowerShell 5.1 sans module, fait les c
 app desktop, node, npm, git, dossier, clone, node-modules, npm-link, tache-serveur. Des que Node 24 et node_modules
 existent, il appelle "node src\cli.ts diagnostic --json" (configuration, build, fournisseurs, valeurs de poste,
 registre, taches, serveur, claude, login) et fusionne. Puis il appelle le diagnostic de chaque fournisseur charge,
-<fournisseur>\.agenticos\Test-Station.ps1 (D464), et prefixe ses ids par le nom du fournisseur.
+<fournisseur>\.izy-os\Test-Station.ps1 (D464), et prefixe ses ids par le nom du fournisseur.
 
 Aucun secret n'est lu (D470). Le fichier reste en ASCII : un .ps1 sans BOM est lu en ANSI par PowerShell 5.1, et
 la sortie JSON est en ASCII pur (accents en \uXXXX), lisible quelle que soit la page de code de la console.
@@ -22,11 +22,11 @@ etat (ok|ecart|avertissement|ignore), gravite (bloquant|facultatif), constat, co
 
 Codes de sortie : 0 sans ecart bloquant, 1 avec au moins un ecart bloquant, 2 si le diagnostic n'a pas pu se faire.
 
-Variable reservee aux tests : AGENTICOS_DIAG_APP force le contexte de l'app desktop ("non", ou un nom de paquet
+Variable reservee aux tests : IZY_OS_DIAG_APP force le contexte de l'app desktop ("non", ou un nom de paquet
 de la forme Claude_<version>_<archi>__<editeur>).
 
 .PARAMETER Root
-Racine du clone AgenticOS (defaut : le dossier parent de scripts\).
+Racine du clone iZy OS (defaut : le dossier parent de scripts\).
 
 .EXAMPLE
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\Test-Station.ps1
@@ -203,14 +203,14 @@ try {
     if (-not (Test-Path -LiteralPath $Root -PathType Container)) { throw "racine introuvable : $Root" }
     $Root = (Resolve-Path -LiteralPath $Root).ProviderPath.TrimEnd('\')
 } catch {
-    [Console]::Out.WriteLine((ConvertTo-AsciiJson ([ordered]@{ format = $FORMAT; outil = 'agenticos'; erreur = (Limit-Text $_.Exception.Message) })))
+    [Console]::Out.WriteLine((ConvertTo-AsciiJson ([ordered]@{ format = $FORMAT; outil = 'izy-os'; erreur = (Limit-Text $_.Exception.Message) })))
     exit 2
 }
 $context.racine = $Root
 
 # Toute erreur imprevue : JSON avec ce qui a ete controle, code 2 (jamais 1, qui veut dire ecart bloquant).
 trap {
-    $partial = [ordered]@{ format = $FORMAT; outil = 'agenticos'; erreur = (Limit-Text ('diagnostic interrompu : ' + $_.Exception.Message)); contexte = $context; controles = $controls }
+    $partial = [ordered]@{ format = $FORMAT; outil = 'izy-os'; erreur = (Limit-Text ('diagnostic interrompu : ' + $_.Exception.Message)); contexte = $context; controles = $controls }
     [Console]::Out.WriteLine((ConvertTo-AsciiJson $partial))
     exit 2
 }
@@ -218,7 +218,7 @@ trap {
 # --- app-desktop : lance depuis l'onglet Code de l'app (paquet MSIX, ADR-0020, D463) -----------------------
 
 function Get-AppPackage {
-    $forced = $env:AGENTICOS_DIAG_APP
+    $forced = $env:IZY_OS_DIAG_APP
     if ($forced) {
         if ($forced -ieq 'non') { return $null }
         if ($forced -match '^Claude_[A-Za-z0-9._]+__[a-z0-9]+$') { return $forced }
@@ -248,10 +248,10 @@ if ($null -ne $appPackage) {
     $family = 'Claude_' + ($appPackage -split '__')[-1]
     $virtualRoaming = Join-Path $env:LOCALAPPDATA "Packages\$family\LocalCache\Roaming"
     $virtualClaude = Test-Path -LiteralPath (Join-Path $virtualRoaming 'npm\node_modules\@anthropic-ai\claude-code\bin\claude.exe') -PathType Leaf
-    $virtualLink = Test-Path -LiteralPath (Join-Path $virtualRoaming 'npm\agenticos.cmd') -PathType Leaf
+    $virtualLink = Test-Path -LiteralPath (Join-Path $virtualRoaming 'npm\izy-os.cmd') -PathType Leaf
     $copies = @()
     if ($virtualClaude) { $copies += 'claude.exe (npm global)' }
-    if ($virtualLink) { $copies += 'agenticos.cmd (npm link)' }
+    if ($virtualLink) { $copies += 'izy-os.cmd (npm link)' }
     $listed = if ($copies.Count -gt 0) { ' ; copies virtuelles presentes : ' + ($copies -join ', ') } else { '' }
     Add-Control 'app-desktop' 'avertissement' 'facultatif' ("lance depuis l'app desktop Claude (paquet MSIX) : ce qui s'ecrit ici sous AppData va dans un dossier virtuel que le serveur ne voit pas" + $listed) 'app-desktop' 'info'
 } else {
@@ -332,7 +332,7 @@ if ($null -eq $oneDrive) {
 $isClone = Test-Path -LiteralPath (Join-Path $Root '.git')
 $hasPackage = Test-Path -LiteralPath (Join-Path $Root 'package.json') -PathType Leaf
 if (-not $isClone -or -not $hasPackage) {
-    Add-Control 'clone' 'ecart' 'bloquant' 'la racine n''est pas un clone d''AgenticOS (.git ou package.json absent)' 'cloner-agenticos' 'info'
+    Add-Control 'clone' 'ecart' 'bloquant' 'la racine n''est pas un clone d''iZy OS (.git ou package.json absent)' 'cloner-izy-os' 'info'
 } elseif ($null -eq $git) {
     Add-Control 'clone' 'ignore' 'bloquant' 'git absent : clone non verifie'
 } else {
@@ -368,26 +368,26 @@ if (-not $hasPackage) {
     Add-Control 'node-modules' 'ok' 'bloquant' 'dependances installees'
 }
 
-# --- npm-link : commande agenticos dans le PATH (facultatif : la procedure appelle src\cli.ts) ----------
+# --- npm-link : commande izy-os dans le PATH (facultatif : la procedure appelle src\cli.ts) ----------
 
 $linkMode = if ($null -ne $appPackage) { 'terminal' } else { 'commande' }
 if ($null -eq $node) {
     Add-Control 'npm-link' 'ignore' 'facultatif' 'node absent ou trop ancien'
 } else {
-    $linkDir = Join-Path $env:APPDATA 'npm\node_modules\agenticos'
+    $linkDir = Join-Path $env:APPDATA 'npm\node_modules\izy-os'
     $target = $null
     if (Test-Path -LiteralPath $linkDir) {
         $item = Get-Item -LiteralPath $linkDir -Force
         if ($item.LinkType) { $target = (@($item.Target) | Select-Object -First 1) }
     }
-    if (-not (Test-Path -LiteralPath (Join-Path $env:APPDATA 'npm\agenticos.cmd') -PathType Leaf) -or $null -eq $target) {
-        Add-Control 'npm-link' 'avertissement' 'facultatif' 'commande agenticos absente du PATH (npm link non fait)' 'lancer-npm-link' $linkMode 'npm.cmd link' $Root
+    if (-not (Test-Path -LiteralPath (Join-Path $env:APPDATA 'npm\izy-os.cmd') -PathType Leaf) -or $null -eq $target) {
+        Add-Control 'npm-link' 'avertissement' 'facultatif' 'commande izy-os absente du PATH (npm link non fait)' 'lancer-npm-link' $linkMode 'npm.cmd link' $Root
     } elseif (-not ("$target".TrimEnd('\') -ieq $Root)) {
-        Add-Control 'npm-link' 'avertissement' 'facultatif' "la commande agenticos pointe vers une autre copie : $target" 'lancer-npm-link' $linkMode 'npm.cmd link' $Root
+        Add-Control 'npm-link' 'avertissement' 'facultatif' "la commande izy-os pointe vers une autre copie : $target" 'lancer-npm-link' $linkMode 'npm.cmd link' $Root
     } elseif ($virtualLink) {
         Add-Control 'npm-link' 'avertissement' 'facultatif' "npm link vu depuis l'app desktop : peut-etre la seule copie virtuelle" 'lancer-npm-link' 'terminal' 'npm.cmd link' $Root
     } else {
-        Add-Control 'npm-link' 'ok' 'facultatif' 'commande agenticos liee a ce clone'
+        Add-Control 'npm-link' 'ok' 'facultatif' 'commande izy-os liee a ce clone'
     }
 }
 
@@ -440,7 +440,7 @@ if ($null -eq $node -or -not $modulesReady -or -not (Test-Path -LiteralPath $cli
     }
 }
 
-# --- fournisseurs : <dossier>\.agenticos\Test-Station.ps1 (D464) ----------------------------------------
+# --- fournisseurs : <dossier>\.izy-os\Test-Station.ps1 (D464) ----------------------------------------
 
 $ID_PATTERN = '^[A-Za-z0-9][A-Za-z0-9:._#-]{0,63}$'
 $CODE_PATTERN = '^[a-z0-9][a-z0-9-]{0,63}$'
@@ -456,18 +456,18 @@ foreach ($provider in $providers) {
         Add-Control 'fournisseur-non-diagnostique' 'avertissement' 'facultatif' "fournisseur non diagnostique (nom hors forme ou dossier introuvable) : $name" 'procedure-fournisseur-absente' 'info'
         continue
     }
-    $diagScript = Join-Path $dir '.agenticos\Test-Station.ps1'
-    $procedure = Join-Path $dir '.agenticos\INSTALL.md'
+    $diagScript = Join-Path $dir '.izy-os\Test-Station.ps1'
+    $procedure = Join-Path $dir '.izy-os\INSTALL.md'
     if (-not (Test-Path -LiteralPath $diagScript -PathType Leaf)) {
-        Add-Control "${name}:procedure" 'avertissement' 'facultatif' "$name ne livre pas de diagnostic (.agenticos\Test-Station.ps1)" 'procedure-fournisseur-absente' 'info'
+        Add-Control "${name}:procedure" 'avertissement' 'facultatif' "$name ne livre pas de diagnostic (.izy-os\Test-Station.ps1)" 'procedure-fournisseur-absente' 'info'
         continue
     }
     if (-not (Test-Path -LiteralPath $procedure -PathType Leaf)) {
-        Add-Control "${name}:procedure" 'avertissement' 'facultatif' "$name ne livre pas de procedure (.agenticos\INSTALL.md)" 'procedure-fournisseur-absente' 'info'
+        Add-Control "${name}:procedure" 'avertissement' 'facultatif' "$name ne livre pas de procedure (.izy-os\INSTALL.md)" 'procedure-fournisseur-absente' 'info'
     } else {
-        Add-Control "${name}:procedure" 'ok' 'facultatif' "$name livre .agenticos\INSTALL.md et .agenticos\Test-Station.ps1"
+        Add-Control "${name}:procedure" 'ok' 'facultatif' "$name livre .izy-os\INSTALL.md et .izy-os\Test-Station.ps1"
     }
-    $arguments = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $diagScript, '-AgenticOS', $Root)
+    $arguments = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $diagScript, '-IzyOs', $Root)
     if ($null -ne $appPackage) { $arguments += '-AppDesktop' }
     $run = Invoke-Captured $powershell $arguments $PROVIDER_TIMEOUT_S $dir
     $parsed = $null
@@ -521,7 +521,7 @@ foreach ($entry in $controls) {
     if ($summary.Contains($entry.etat)) { $summary[$entry.etat]++ }
     if ($entry.etat -eq 'ecart' -and $entry.gravite -eq 'bloquant') { $summary.bloquants++ }
 }
-$result = [ordered]@{ format = $FORMAT; outil = 'agenticos'; contexte = $context; controles = $controls; resume = $summary }
+$result = [ordered]@{ format = $FORMAT; outil = 'izy-os'; contexte = $context; controles = $controls; resume = $summary }
 [Console]::Out.WriteLine((ConvertTo-AsciiJson $result))
 if ($summary.bloquants -gt 0) { exit 1 }
 exit 0

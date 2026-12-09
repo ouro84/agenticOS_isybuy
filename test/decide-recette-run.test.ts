@@ -1,5 +1,5 @@
 // Run d'une action fournit: recette (#41, lot A, ADR-0038) : le runner ne change pas, seul l'instantané porte le rôle.
-// Faux claude (AGENTICOS_CLAUDE) : jamais de claude réel.
+// Faux claude (IZY_OS_CLAUDE) : jamais de claude réel.
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -22,7 +22,7 @@ let claudeConfig: string;
 let lockDir: string;
 
 before(() => {
-  scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-decide-recette-'));
+  scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-decide-recette-'));
   runsDir = path.join(scratch, 'runs');
   lockDir = path.join(scratch, 'lock');
   claudeConfig = path.join(scratch, 'claude');
@@ -36,10 +36,10 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 const recorded = (name: string) => path.join(out, name);
 const baseEnv = (scenario: string): NodeJS.ProcessEnv => ({
   ...process.env,
-  AGENTICOS_CONFIG: config,
-  AGENTICOS_RUNS_DIR: runsDir,
-  AGENTICOS_LOCK_DIR: lockDir,
-  AGENTICOS_CLAUDE: fakeClaude,
+  IZY_OS_CONFIG: config,
+  IZY_OS_RUNS_DIR: runsDir,
+  IZY_OS_LOCK_DIR: lockDir,
+  IZY_OS_CLAUDE: fakeClaude,
   CLAUDE_CONFIG_DIR: claudeConfig,
   FAKE_CLAUDE_SCENARIO: scenario,
   FAKE_CLAUDE_ARGS: recorded('args.json'),
@@ -53,7 +53,7 @@ const stdin = () => readFileSync(recorded('stdin.txt'), 'utf8');
 function runRecette(extraEnv: NodeJS.ProcessEnv = {}) {
   clean();
   const env = { ...baseEnv('ok'), ...extraEnv };
-  assert.equal(env.AGENTICOS_CLAUDE, fakeClaude, 'jamais de claude réel');
+  assert.equal(env.IZY_OS_CLAUDE, fakeClaude, 'jamais de claude réel');
   const result = spawnSync(process.execPath, [cli, 'run', 'recette-test', '--registry', registryFile, '--ticket', 'IDT-1'], {
     cwd: tmpdir(), encoding: 'utf8', env, timeout: 60_000,
   });
@@ -75,7 +75,7 @@ describe('run d’une action fournit: recette', () => {
     assert.match(stdin(), /Prépare la recette de IDT-1\./);
   });
 
-  it('une suite (agenticos continue) n’a pas provides dans son instantané', () => {
+  it('une suite (izy-os continue) n’a pas provides dans son instantané', () => {
     const sid = '1a2b3c4d-1111-4222-8333-444455556666';
     const parent = runRecette({ FAKE_CLAUDE_SESSION_ID: sid });
     const parentMeta = metaOf(parent);

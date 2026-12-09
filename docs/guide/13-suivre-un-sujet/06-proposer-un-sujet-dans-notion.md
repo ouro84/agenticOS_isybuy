@@ -16,7 +16,7 @@ Un sujet local passe dans la roadmap Notion sur mon accord, en trois temps. Tant
 
 Erreurs, en clair sous la ligne : « l'état du sujet a changé » (la page est relue), « un run tourne déjà » (avec un lien vers lui), « saisie refusée » (le message du CLI), « trop de lancements en cours » (réessayer), « écriture impossible » (réessayer), « le serveur ne répond pas » (voir le bandeau de santé).
 
-Ce qui reste à la main : changer ou retirer le lien Notion d'un sujet (`sujet.yaml`, le rattachement refuse un lien déjà posé), lier un sujet à un item créé hors iZy OS (`agenticos sujet lier`), archiver l'item dans Notion, mettre à jour le titre local quand celui de Notion change.
+Ce qui reste à la main : changer ou retirer le lien Notion d'un sujet (`sujet.yaml`, le rattachement refuse un lien déjà posé), lier un sujet à un item créé hors iZy OS (`izy-os sujet lier`), archiver l'item dans Notion, mettre à jour le titre local quand celui de Notion change.
 
 ---
 [Sommaire](../../guide-utilisateur.md)

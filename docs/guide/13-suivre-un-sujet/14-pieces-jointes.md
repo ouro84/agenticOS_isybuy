@@ -14,7 +14,7 @@ Le panneau Documents porte aussi mes pièces jointes : des fichiers que j'ajoute
 
 **Sujet clos.** Un sujet clos n'accepte plus de pièce : la zone de dépôt et « Ajouter un lien » ne s'affichent pas. Les pièces restent visibles et ouvrables.
 
-**En ligne de commande.** `agenticos sujet attach --fichier=<chemin> [--nom=<nom>] [--] <id>` copie un fichier ; `agenticos sujet attach --url=<url> [--titre=<texte>] [--] <id>` ajoute un lien. Une seule des deux options. La sortie est `Pièce jointe ajoutée : <nom>` (code 0). Un refus part sur la sortie d'erreur, « Ajout impossible : <raison> » (code 2) ; un verrou non obtenu donne le code 1. `--nom` sert quand la source porte un nom temporaire ; sans lui, c'est la base du nom de `--fichier`.
+**En ligne de commande.** `izy-os sujet attach --fichier=<chemin> [--nom=<nom>] [--] <id>` copie un fichier ; `izy-os sujet attach --url=<url> [--titre=<texte>] [--] <id>` ajoute un lien. Une seule des deux options. La sortie est `Pièce jointe ajoutée : <nom>` (code 0). Un refus part sur la sortie d'erreur, « Ajout impossible : <raison> » (code 2) ; un verrou non obtenu donne le code 1. `--nom` sert quand la source porte un nom temporaire ; sans lui, c'est la base du nom de `--fichier`.
 
 Un agent ne reçoit que les pièces que je coche au lancement (voir « Lancer une action »). Ce qu'il en reçoit est décrit dans [le format du manifeste](../14-declarer-une-action/00-declarer-une-action.md#pièces-jointes-et-contexte_sujet).
 

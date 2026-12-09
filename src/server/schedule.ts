@@ -122,11 +122,11 @@ export function powershellPath(env = process.env): string {
 
 /**
  * Garde de test (#75) : sous `node --test` (NODE_TEST_CONTEXT, hérité par les process fils), ni la lecture ni l'écriture réelles du
- * Planificateur ne s'exécutent, sauf `AGENTICOS_SCHEDULER_REAL=1`, que rien ne pose. Un test injecte un lecteur ou un écrivain factice.
+ * Planificateur ne s'exécutent, sauf `IZY_OS_SCHEDULER_REAL=1`, que rien ne pose. Un test injecte un lecteur ou un écrivain factice.
  */
 export function assertSchedulerAllowed(what: string, env = process.env): void {
-  if (env.NODE_TEST_CONTEXT !== undefined && env.AGENTICOS_SCHEDULER_REAL !== '1') {
-    throw new Error(`${what} du vrai Planificateur refusée sous node --test : injecter un faux (AGENTICOS_SCHEDULER_REAL=1 pour une preuve réelle)`);
+  if (env.NODE_TEST_CONTEXT !== undefined && env.IZY_OS_SCHEDULER_REAL !== '1') {
+    throw new Error(`${what} du vrai Planificateur refusée sous node --test : injecter un faux (IZY_OS_SCHEDULER_REAL=1 pour une preuve réelle)`);
   }
 }
 
@@ -191,12 +191,12 @@ export function validFolders(folders: readonly string[]): { folders: string[]; r
 }
 
 /**
- * Dossiers lus : `AGENTICOS_TASK_FOLDERS` (séparés par `;`), sinon `taskFolders` de la configuration (ADR-0026), sinon
- * `\AgenticOS\` seul ; un dossier de fournisseur (les routines d'AgentPO) se déclare dans la configuration.
+ * Dossiers lus : `IZY_OS_TASK_FOLDERS` (séparés par `;`), sinon `taskFolders` de la configuration (ADR-0026), sinon
+ * `\izy-os\` seul ; un dossier de fournisseur (les routines d'AgentPO) se déclare dans la configuration.
  * Liste vide : aucune lecture.
  */
 export function foldersFromEnv(env = process.env, configured: readonly string[] = currentConfig().values.taskFolders): string[] {
-  const raw = env.AGENTICOS_TASK_FOLDERS;
+  const raw = env.IZY_OS_TASK_FOLDERS;
   if (raw === undefined) return [...configured];
   return raw.split(';').map((folder) => folder.trim()).filter((folder) => folder !== '');
 }
@@ -398,7 +398,7 @@ export class ScheduleReader {
 /**
  * Tâche d'une action : celle dont le nom est l'identifiant de l'action (convention, ADR-0018), quel que soit son
  * dossier. Avant la bascule, `\AgentPO\audit-hygiene` lançait Invoke-Routine.ps1, aujourd'hui retiré ; la même tâche
- * (ou sa remplaçante sous `\AgenticOS\`) lance `agenticos run audit-hygiene` : le nom n'a pas changé, le rapprochement tient.
+ * (ou sa remplaçante sous `\izy-os\`) lance `izy-os run audit-hygiene` : le nom n'a pas changé, le rapprochement tient.
  * Si deux dossiers portent le même nom, la tâche active passe avant la désactivée, puis la plus proche à venir.
  */
 export function taskFor(actionId: string, tasks: readonly ScheduledTask[], systemRoot?: string): ScheduledTask | null {
@@ -468,7 +468,7 @@ export function plannedView(actionId: string, task: ScheduledTask, summaries: re
 // --- Planification d'une action (#75, ADR-0051) ----------------------------------------------------------------------
 
 export interface PlanningTaskView {
-  /** Chemin de la tâche, ex. `\AgenticOS\audit-hygiene`. */
+  /** Chemin de la tâche, ex. `\izy-os\audit-hygiene`. */
   path: string;
   state: string;
   /** Faux seulement pour une tâche désactivée. */
@@ -560,7 +560,7 @@ export function planningView(
 /**
  * Tâches lues (tous les `taskFolders`) qui lancent une action absente du registre (#11) : fournisseur pas encore accepté,
  * refusé ou absent du poste. Seule la commande écrite compte (`commandTarget`, forme `cli.ts run <id>`), quel que soit le
- * dossier : une tâche de `\AgentPO\` basculée vers `agenticos run` est vue comme une de `scheduleFolder`, et un nom de
+ * dossier : une tâche de `\AgentPO\` basculée vers `izy-os run` est vue comme une de `scheduleFolder`, et un nom de
  * tâche ne dit pas une action. Avertissement, pas erreur ; l'id porte le dossier, deux tâches homonymes restent distinctes.
  */
 export function unknownActionTasks(

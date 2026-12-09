@@ -10,7 +10,7 @@ import {
 import { isAlive } from '../src/runs/store.ts';
 import { WAIT_CEILING_MS, waitUntil } from './helpers/wait.ts';
 
-const freshDir = () => mkdtempSync(path.join(tmpdir(), 'agenticos-lock-'));
+const freshDir = () => mkdtempSync(path.join(tmpdir(), 'izy-os-lock-'));
 const contender = path.join(import.meta.dirname, 'fixtures', 'lock-contender.mjs');
 const isWindows = process.platform === 'win32';
 
@@ -19,7 +19,7 @@ class HolderExitedError extends Error {}
 
 /** Un process qui prend le verrou et le garde jusqu'à sa mort ; rendu une fois son fichier « verrou pris » écrit. */
 async function holder(dir: string): Promise<ChildProcess> {
-  const taken = path.join(mkdtempSync(path.join(tmpdir(), 'agenticos-lock-pris-')), 'verrou-pris');
+  const taken = path.join(mkdtempSync(path.join(tmpdir(), 'izy-os-lock-pris-')), 'verrou-pris');
   const child = spawn(process.execPath, [contender, 'hold', dir, taken], { stdio: ['ignore', 'ignore', 'inherit'] });
   let exitCode: number | null | undefined;
   child.once('exit', (code) => (exitCode = code));
@@ -176,19 +176,19 @@ describe('verrou de la file : adresse et empreinte', () => {
     assert.notEqual(queueLockPath({}, dir, 'subjects'), queueLockPath({}, dir, 'queue'));
     assert.notEqual(queueLockPath({}, dir, 'subjects'), queueLockPath({}, dir, 'prune'));
     assert.notEqual(queueLockPath({}, dir, 'subjects'), queueLockPath({}, other, 'subjects'));
-    // AGENTICOS_LOCK_DIR nomme la file, jamais le verrou des sujets.
-    assert.equal(queueLockPath({ AGENTICOS_LOCK_DIR: other }, dir, 'subjects'), queueLockPath({}, dir, 'subjects'));
-    if (isWindows) assert.equal(queueLockPath({}, dir, 'subjects'), `\\\\.\\pipe\\agenticos-subjects-${lockFingerprint(dir)}`);
+    // IZY_OS_LOCK_DIR nomme la file, jamais le verrou des sujets.
+    assert.equal(queueLockPath({ IZY_OS_LOCK_DIR: other }, dir, 'subjects'), queueLockPath({}, dir, 'subjects'));
+    if (isWindows) assert.equal(queueLockPath({}, dir, 'subjects'), `\\\\.\\pipe\\izy-os-subjects-${lockFingerprint(dir)}`);
     assert.equal(queueLockPath({}, dir, 'queue'), queueLockPath({}, dir));
-    if (isWindows) assert.equal(queueLockPath({}, dir, 'queue'), `\\\\.\\pipe\\agenticos-queue-${lockFingerprint(dir)}`);
-    // Sans dir : empreinte du dossier des sujets de l'environnement, pas de AGENTICOS_LOCK_DIR ni de runs/.
-    const saved = process.env.AGENTICOS_SUBJECTS_DIR;
+    if (isWindows) assert.equal(queueLockPath({}, dir, 'queue'), `\\\\.\\pipe\\izy-os-queue-${lockFingerprint(dir)}`);
+    // Sans dir : empreinte du dossier des sujets de l'environnement, pas de IZY_OS_LOCK_DIR ni de runs/.
+    const saved = process.env.IZY_OS_SUBJECTS_DIR;
     try {
-      process.env.AGENTICOS_SUBJECTS_DIR = other;
-      assert.equal(queueLockPath({ AGENTICOS_LOCK_DIR: dir }, undefined, 'subjects'), queueLockPath({}, other, 'subjects'));
+      process.env.IZY_OS_SUBJECTS_DIR = other;
+      assert.equal(queueLockPath({ IZY_OS_LOCK_DIR: dir }, undefined, 'subjects'), queueLockPath({}, other, 'subjects'));
     } finally {
-      if (saved === undefined) delete process.env.AGENTICOS_SUBJECTS_DIR;
-      else process.env.AGENTICOS_SUBJECTS_DIR = saved;
+      if (saved === undefined) delete process.env.IZY_OS_SUBJECTS_DIR;
+      else process.env.IZY_OS_SUBJECTS_DIR = saved;
     }
     assert.equal(new LockTimeoutError(5_000, 'subjects').message, 'verrou des sujets non obtenu en 5 s');
     const subjects = await acquireQueueLock({ lockDir: dir, name: 'subjects', waitMs: 5_000 });
@@ -218,15 +218,15 @@ describe('verrou de la file : adresse et empreinte', () => {
     assert.ok(existsSync(absent));
   });
 
-  it('adresse : empreinte de AGENTICOS_LOCK_DIR, sinon de runs/ ; rien créé sous LOCALAPPDATA (Windows)', () => {
+  it('adresse : empreinte de IZY_OS_LOCK_DIR, sinon de runs/ ; rien créé sous LOCALAPPDATA (Windows)', () => {
     const base = freshDir();
     const override = path.join(base, 'verrou');
-    const viaEnv = queueLockPath({ AGENTICOS_LOCK_DIR: override });
-    const saved = process.env.AGENTICOS_RUNS_DIR;
+    const viaEnv = queueLockPath({ IZY_OS_LOCK_DIR: override });
+    const saved = process.env.IZY_OS_RUNS_DIR;
     const runs = path.join(base, 'runs-neuf');
     const appdata = path.join(base, 'appdata');
     try {
-      process.env.AGENTICOS_RUNS_DIR = runs;
+      process.env.IZY_OS_RUNS_DIR = runs;
       const viaRuns = queueLockPath({ LOCALAPPDATA: appdata });
       if (isWindows) {
         assert.equal(viaEnv, `\\\\.\\pipe\\${PIPE_PREFIX}${lockFingerprint(override)}`);
@@ -234,12 +234,12 @@ describe('verrou de la file : adresse et empreinte', () => {
         assert.equal(existsSync(appdata), false);
       } else {
         assert.equal(viaEnv, path.join(override, 'queue.sock'));
-        assert.equal(viaRuns, path.join(appdata, 'AgenticOS', 'locks', lockFingerprint(runs), 'queue.sock'));
+        assert.equal(viaRuns, path.join(appdata, 'izy-os', 'locks', lockFingerprint(runs), 'queue.sock'));
       }
       assert.ok(existsSync(runs));
     } finally {
-      if (saved === undefined) delete process.env.AGENTICOS_RUNS_DIR;
-      else process.env.AGENTICOS_RUNS_DIR = saved;
+      if (saved === undefined) delete process.env.IZY_OS_RUNS_DIR;
+      else process.env.IZY_OS_RUNS_DIR = saved;
     }
   });
 });

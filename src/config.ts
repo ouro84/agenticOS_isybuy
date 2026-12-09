@@ -1,12 +1,12 @@
-// Configuration par utilisateur (ADR-0026) : `%USERPROFILE%\.agenticos\config.yaml`, surchargée par `AGENTICOS_CONFIG`.
+// Configuration par utilisateur (ADR-0026) : `%USERPROFILE%\.izy-os\config.yaml`, surchargée par `IZY_OS_CONFIG`.
 //
-// Ordre de priorité, clé par clé : variable `AGENTICOS_*` existante (ou option du CLI) > fichier > défaut. Les défauts
+// Ordre de priorité, clé par clé : variable `IZY_OS_*` existante (ou option du CLI) > fichier > défaut. Les défauts
 // sont les emplacements d'aujourd'hui, déduits de la racine du code (ADR-0009) : sans fichier, rien ne bouge.
 // Un fichier invalide ne lève jamais : une clé invalide est ignorée avec un avertissement, un fichier illisible donne
 // tous les défauts avec une erreur. Les messages ne citent jamais un chemin absolu (ils remontent dans /api/health).
 //
 // Lu une fois par process (CLI, worker, serveur), au premier besoin, puis gardé en mémoire. Sous `node --test`, sans
-// `AGENTICOS_CONFIG`, le fichier du poste n'est jamais lu : les tests prennent les défauts.
+// `IZY_OS_CONFIG`, le fichier du poste n'est jamais lu : les tests prennent les défauts.
 
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -17,8 +17,8 @@ import { httpUrlProblem } from './registry/schema.ts';
 import { type DefaultModel, isModelChoice } from './runs/model.ts';
 import { parseStationConfig, type StationConfig } from './registry/station-values.ts';
 
-/** Racine d'AgenticOS, déduite de l'emplacement du code (ce fichier est dans `src/`), jamais du dossier courant. */
-export const AGENTICOS_ROOT = path.resolve(import.meta.dirname, '..');
+/** Racine d'iZy OS, déduite de l'emplacement du code (ce fichier est dans `src/`), jamais du dossier courant. */
+export const IZY_OS_ROOT = path.resolve(import.meta.dirname, '..');
 
 export interface UserConfig {
   /** Dossier des runs (ADR-0003). */
@@ -35,11 +35,11 @@ export interface UserConfig {
   claudePath: string | null;
   /** Manifestes de fournisseurs (.yaml) ajoutés au registre, chemins absolus (#11) ; liste vide : aucun. */
   providers: string[];
-  /** Dossiers dont chaque sous-dossier peut porter `.agenticos/actions.yaml` (#11). Défaut : le dossier parent de la racine du code. */
+  /** Dossiers dont chaque sous-dossier peut porter `.izy-os/actions.yaml` (#11). Défaut : le dossier parent de la racine du code. */
   providerRoots: string[];
   /** Dossiers du Planificateur lus pour R24 (ADR-0018) ; liste vide : aucune lecture. */
   taskFolders: string[];
-  /** Dossier où `agenticos schedule` écrit ses tâches (#75, ADR-0051) ; doit figurer dans `taskFolders`. */
+  /** Dossier où `izy-os schedule` écrit ses tâches (#75, ADR-0051) ; doit figurer dans `taskFolders`. */
   scheduleFolder: string;
   /** Nom de la personne qui répond et autorise, dans les consignes envoyées à claude. */
   operatorName: string;
@@ -137,10 +137,10 @@ export function cloudDrivePathOf(values: UserConfig, env: NodeJS.ProcessEnv = pr
   return null;
 }
 
-/** Dossiers du Planificateur lus sans configuration : celui d'AgenticOS seul ; un dossier de fournisseur se configure. */
-export const DEFAULT_TASK_FOLDERS: readonly string[] = ['\\AgenticOS\\'];
-/** Dossier où l'OS écrit ses tâches planifiées (#75) : celui d'AgenticOS. */
-export const DEFAULT_SCHEDULE_FOLDER = '\\AgenticOS\\';
+/** Dossiers du Planificateur lus sans configuration : celui d'iZy OS seul ; un dossier de fournisseur se configure. */
+export const DEFAULT_TASK_FOLDERS: readonly string[] = ['\\izy-os\\'];
+/** Dossier où l'OS écrit ses tâches planifiées (#75) : celui d'iZy OS. */
+export const DEFAULT_SCHEDULE_FOLDER = '\\izy-os\\';
 /** Nom neutre : aucune identité en dur dans une consigne. */
 export const DEFAULT_OPERATOR_NAME = 'l\'utilisateur';
 export const OPERATOR_NAME_MAX = 60;
@@ -165,7 +165,7 @@ const MAX_UNKNOWN_REPORTED = 10;
 
 /** Dossier du Planificateur : `\`, ou `\Nom\` (sous-dossiers permis), sans caractère interdit (ADR-0018). */
 export const TASK_FOLDER_PATTERN = /^\\(?:[^\\/:*?"<>|\r\n\0]{1,100}\\){0,4}$/;
-/** Dossier écrit par `agenticos schedule` : au moins un niveau, jamais la racine du Planificateur. */
+/** Dossier écrit par `izy-os schedule` : au moins un niveau, jamais la racine du Planificateur. */
 export const SCHEDULE_FOLDER_PATTERN = /^\\(?:[^\\/:*?"<>|\r\n\0]{1,100}\\){1,4}$/;
 
 /** Pourquoi `scheduleFolder` ne peut pas servir (absent des dossiers lus), ou null. */
@@ -177,9 +177,9 @@ export function scheduleFolderProblem(scheduleFolder: string, taskFolders: reado
 
 /**
  * Défauts : les emplacements d'aujourd'hui (D11, issue #35). `providerRoots` : le dossier parent de la racine du code
- * (D388), sauf si c'est une racine de volume (code dans `C:\AgenticOS`) : aucune découverte plutôt que tout `C:\`.
+ * (D388), sauf si c'est une racine de volume (code dans `C:\iZy OS`) : aucune découverte plutôt que tout `C:\`.
  */
-export function defaultConfig(root: string = AGENTICOS_ROOT): UserConfig {
+export function defaultConfig(root: string = IZY_OS_ROOT): UserConfig {
   const parent = path.dirname(root);
   return {
     runsDir: path.join(root, 'runs'),
@@ -221,7 +221,7 @@ export interface LoadedConfig {
   issues: ConfigIssue[];
   /** `absent` : aucun fichier ; `fichier` : fichier lu (même invalide) ; `test` : sous `node --test`, fichier du poste ignoré. */
   source: 'absent' | 'fichier' | 'test';
-  /** Fichier visé ; null sous `node --test` sans `AGENTICOS_CONFIG`. Jamais exposé par l'API. */
+  /** Fichier visé ; null sous `node --test` sans `IZY_OS_CONFIG`. Jamais exposé par l'API. */
   file: string | null;
   /** Signature `stat` au chargement (`mtime:taille`, `absent`), pour voir une modification après le démarrage. */
   signature: string | null;
@@ -232,24 +232,24 @@ export interface LoadedConfig {
 }
 
 /**
- * Fichier de configuration : `AGENTICOS_CONFIG` s'il est défini, sinon `%USERPROFILE%\.agenticos\config.yaml`
+ * Fichier de configuration : `IZY_OS_CONFIG` s'il est défini, sinon `%USERPROFILE%\.izy-os\config.yaml`
  * (`os.homedir()`, pas AppData : virtualisé pour un process lancé depuis l'app desktop MSIX, ADR-0020).
- * null sous `node --test` sans `AGENTICOS_CONFIG` : un test ne lit jamais la configuration réelle du poste.
+ * null sous `node --test` sans `IZY_OS_CONFIG` : un test ne lit jamais la configuration réelle du poste.
  */
 export function configFile(env: NodeJS.ProcessEnv = process.env, home: () => string = homedir): string | null {
-  if (env.AGENTICOS_CONFIG) return path.resolve(env.AGENTICOS_CONFIG);
+  if (env.IZY_OS_CONFIG) return path.resolve(env.IZY_OS_CONFIG);
   if (env.NODE_TEST_CONTEXT) return null;
-  return path.join(home(), '.agenticos', 'config.yaml');
+  return path.join(home(), '.izy-os', 'config.yaml');
 }
 
 /** Nom du fichier tel qu'un message peut le citer : jamais le chemin absolu. */
 export function configLabel(env: NodeJS.ProcessEnv = process.env): string {
-  return env.AGENTICOS_CONFIG ? 'AGENTICOS_CONFIG' : '%USERPROFILE%\\.agenticos\\config.yaml';
+  return env.IZY_OS_CONFIG ? 'IZY_OS_CONFIG' : '%USERPROFILE%\\.izy-os\\config.yaml';
 }
 
 /** Commande PowerShell qui ouvre le fichier (champ `fix` de /api/health). */
 export function configFix(env: NodeJS.ProcessEnv = process.env): string {
-  return env.AGENTICOS_CONFIG ? 'notepad $env:AGENTICOS_CONFIG' : 'notepad "$env:USERPROFILE\\.agenticos\\config.yaml"';
+  return env.IZY_OS_CONFIG ? 'notepad $env:IZY_OS_CONFIG' : 'notepad "$env:USERPROFILE\\.izy-os\\config.yaml"';
 }
 
 const CONTROL = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
@@ -511,7 +511,7 @@ let cached: { key: string; loaded: LoadedConfig } | null = null;
 
 /**
  * Configuration du process, chargée au premier appel puis gardée : un CLI ou un worker vit le temps d'un run, le serveur
- * se redémarre pour prendre une modification (/api/health la signale). Rechargée si `AGENTICOS_CONFIG` change (tests).
+ * se redémarre pour prendre une modification (/api/health la signale). Rechargée si `IZY_OS_CONFIG` change (tests).
  */
 export function currentConfig(env: NodeJS.ProcessEnv = process.env): LoadedConfig {
   const file = configFile(env);

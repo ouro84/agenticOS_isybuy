@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
-Cree, met a jour ou retire une tache planifiee quotidienne <scheduleFolder><TaskName> qui lance "agenticos run <Action>".
-Le dossier du Planificateur est scheduleFolder de la configuration du poste (\AgenticOS\ par defaut, #224).
+Cree, met a jour ou retire une tache planifiee quotidienne <scheduleFolder><TaskName> qui lance "izy-os run <Action>".
+Le dossier du Planificateur est scheduleFolder de la configuration du poste (\izy-os\ par defaut, #224).
 
 .DESCRIPTION
 Script generique et idempotent (sante-connecteurs, prune...). Relancer le script met la definition a jour sans doublon
@@ -20,7 +20,7 @@ Codes de sortie : 0 si tout va bien (ou tache deja absente avec -Uninstall, ou e
 Nom de la tache sous <scheduleFolder>. Commence par une lettre ou un chiffre ; lettres, chiffres, point, tiret, tiret bas seulement. Obligatoire.
 
 .PARAMETER Action
-Id de l'action du registre a lancer (agenticos run <Action>). Meme alphabet que -TaskName. Obligatoire sauf -Uninstall.
+Id de l'action du registre a lancer (izy-os run <Action>). Meme alphabet que -TaskName. Obligatoire sauf -Uninstall.
 
 .PARAMETER At
 Heure quotidienne HH:mm, 24 h (ex. 07:30). Obligatoire sauf -Uninstall.
@@ -112,7 +112,7 @@ if ($Uninstall) {
 }
 
 $cli = Join-Path $root 'src\cli.ts'
-if (-not (Test-Path -LiteralPath $cli -PathType Leaf)) { Fail "racine AgenticOS invalide (src\cli.ts absent) : $root" }
+if (-not (Test-Path -LiteralPath $cli -PathType Leaf)) { Fail "racine iZy OS invalide (src\cli.ts absent) : $root" }
 $conhost = Join-Path $env:SystemRoot 'System32\conhost.exe'
 if (-not (Test-Path -LiteralPath $conhost -PathType Leaf)) { Fail "conhost.exe introuvable : $conhost" }
 
@@ -143,7 +143,7 @@ $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Hour
     -StartWhenAvailable -MultipleInstances IgnoreNew
 try {
     Register-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -Action $taskAction -Trigger $trigger -Principal $principal `
-        -Settings $settings -Description "AgenticOS : agenticos run $Action $when." -Force -ErrorAction Stop | Out-Null
+        -Settings $settings -Description "iZy OS : izy-os run $Action $when." -Force -ErrorAction Stop | Out-Null
 } catch {
     if ($_.Exception -is [System.UnauthorizedAccessException] -or $_.Exception.Message -match $ACCESS_DENIED) {
         Fail "acces refuse a l'enregistrement de $TaskPath$TaskName (le script ne demande jamais d'elevation) : $($_.Exception.Message)"
@@ -155,5 +155,5 @@ $task = Get-RoutineTask
 if ($null -eq $task) { Fail "$TaskPath$TaskName absente apres l'enregistrement." }
 if ("$(@($task.Actions)[0].Arguments)" -ine $arguments) { Fail "ecart sur les arguments : attendu < $arguments >, trouve < $(@($task.Actions)[0].Arguments) >." }
 if (-not $task.Settings.StartWhenAvailable -or $task.Settings.DisallowStartIfOnBatteries) { Fail 'reglages StartWhenAvailable ou batterie non conformes.' }
-Write-Host "Tache $TaskPath$TaskName enregistree : agenticos run $Action $when (utilisateur $user)."
+Write-Host "Tache $TaskPath$TaskName enregistree : izy-os run $Action $when (utilisateur $user)."
 exit 0

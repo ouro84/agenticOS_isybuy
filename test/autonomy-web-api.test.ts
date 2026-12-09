@@ -63,7 +63,7 @@ describe('réglages', () => {
     assert.equal(calls[0]!.url, '/api/autonomy/product-spec');
     assert.equal(calls[0]!.init?.method, 'POST');
     assert.deepEqual(JSON.parse(String(calls[0]!.init?.body)), { niveau: 'automatique' });
-    assert.equal((calls[0]!.init?.headers as Record<string, string>)['X-AgenticOS'], '1');
+    assert.equal((calls[0]!.init?.headers as Record<string, string>)['X-Izy-Os'], '1');
   });
   it('grantTool envoie { accorder }', async () => {
     capture();

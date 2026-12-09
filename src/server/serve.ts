@@ -9,7 +9,7 @@ import { fingerprintProbe, LiveRegistry } from '../registry/live.ts';
 import { configConsoleLines, configHealthErrors, currentConfig } from '../config.ts';
 import type { LoadedConfig } from '../config.ts';
 import { DEFAULT_PORT } from '../paths.ts';
-import { AGENTICOS_ROOT, isAlive, stateDir } from '../runs/store.ts';
+import { IZY_OS_ROOT, isAlive, stateDir } from '../runs/store.ts';
 import { disabledReason, notifyRunEnd } from '../runs/toast.ts';
 import { createApp } from './app.ts';
 import { cleanupDeposits } from './attachments.ts';
@@ -48,10 +48,10 @@ export class ServeError extends Error {
   }
 }
 
-/** dist/ d'AgenticOS, déduit de l'emplacement du code ; `AGENTICOS_DIST_DIR` le remplace (tests). */
+/** dist/ d'iZy OS, déduit de l'emplacement du code ; `IZY_OS_DIST_DIR` le remplace (tests). */
 export function defaultDistDir(): string {
-  const override = process.env.AGENTICOS_DIST_DIR;
-  return override ? path.resolve(override) : path.join(AGENTICOS_ROOT, 'dist');
+  const override = process.env.IZY_OS_DIST_DIR;
+  return override ? path.resolve(override) : path.join(IZY_OS_ROOT, 'dist');
 }
 
 export interface ServeOptions {
@@ -60,13 +60,13 @@ export interface ServeOptions {
   distDir?: string;
   /** Registre ; `registry` de la configuration sinon, `<racine>/actions.yaml` sans configuration. */
   registryFile?: string;
-  /** persona.yaml d'iZy ; `defaultPersonaFile()` sinon (`AGENTICOS_PERSONA_FILE`, configuration, racine d'AgenticOS). */
+  /** persona.yaml d'iZy ; `defaultPersonaFile()` sinon (`IZY_OS_PERSONA_FILE`, configuration, racine d'iZy OS). */
   personaFile?: string;
   /** Sources du dashboard, pour l'avertissement de build périmé. */
   webDir?: string;
   /** false : index sans watcher, le tick de 2 s suffit (tests du repli). */
   watch?: boolean;
-  /** Lanceur de POST /api/runs ; `launchByCli` sur le CLI d'AgenticOS par défaut (tests : nodePath, cliPath injectés). */
+  /** Lanceur de POST /api/runs ; `launchByCli` sur le CLI d'iZy OS par défaut (tests : nodePath, cliPath injectés). */
   launch?: Launcher;
   /** Ouvreur du fichier source d'une question ; `openWithDefaultApp` (Open-File.ps1) par défaut, simulé dans les tests. */
   openFile?: FileOpener;
@@ -75,8 +75,8 @@ export interface ServeOptions {
   /** Horloge du hub (tests : FakeClock pour le balayage de 5 s). */
   clock?: HubClock;
   /**
-   * Dossiers du Planificateur lus pour R24 (ADR-0018) ; par défaut `AGENTICOS_TASK_FOLDERS` (séparés par `;`), sinon
-   * `taskFolders` de la configuration, sinon `\AgenticOS\`. Liste vide : aucune lecture.
+   * Dossiers du Planificateur lus pour R24 (ADR-0018) ; par défaut `IZY_OS_TASK_FOLDERS` (séparés par `;`), sinon
+   * `taskFolders` de la configuration, sinon `\izy-os\`. Liste vide : aucune lecture.
    */
   taskFolders?: string[];
   /** Configuration chargée (tests) ; `currentConfig()` sinon, lue une fois pour la vie du serveur (ADR-0026). */
@@ -90,15 +90,15 @@ export interface ServeOptions {
 }
 
 /**
- * Pourquoi la sonde du login ne doit pas tourner, ou null. `AGENTICOS_NO_LOGIN_PROBE=1` la coupe toujours ; un dossier de
- * runs de test (`AGENTICOS_RUNS_DIR`) ou un process `node --test` (`NODE_TEST_CONTEXT`, même règle que src/config.ts)
- * sans faux claude (`AGENTICOS_CLAUDE`) aussi : un test n'interroge jamais le vrai login du poste. Avec le faux claude,
+ * Pourquoi la sonde du login ne doit pas tourner, ou null. `IZY_OS_NO_LOGIN_PROBE=1` la coupe toujours ; un dossier de
+ * runs de test (`IZY_OS_RUNS_DIR`) ou un process `node --test` (`NODE_TEST_CONTEXT`, même règle que src/config.ts)
+ * sans faux claude (`IZY_OS_CLAUDE`) aussi : un test n'interroge jamais le vrai login du poste. Avec le faux claude,
  * la sonde tourne contre lui.
  */
 export function loginProbeDisabled(env: NodeJS.ProcessEnv = process.env): string | null {
-  if (env.AGENTICOS_NO_LOGIN_PROBE === '1') return 'AGENTICOS_NO_LOGIN_PROBE=1';
-  if (env.AGENTICOS_RUNS_DIR && !env.AGENTICOS_CLAUDE) return 'AGENTICOS_RUNS_DIR défini sans faux claude';
-  if (env.NODE_TEST_CONTEXT && !env.AGENTICOS_CLAUDE) return 'NODE_TEST_CONTEXT sans faux claude';
+  if (env.IZY_OS_NO_LOGIN_PROBE === '1') return 'IZY_OS_NO_LOGIN_PROBE=1';
+  if (env.IZY_OS_RUNS_DIR && !env.IZY_OS_CLAUDE) return 'IZY_OS_RUNS_DIR défini sans faux claude';
+  if (env.NODE_TEST_CONTEXT && !env.IZY_OS_CLAUDE) return 'NODE_TEST_CONTEXT sans faux claude';
   return null;
 }
 
@@ -149,20 +149,20 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
   const config = options.config ?? currentConfig();
   const port = options.port ?? config.values.port;
   const distDir = options.distDir ?? defaultDistDir();
-  // Absolu : le CLI relit ce fichier depuis AGENTICOS_ROOT, pas depuis le cwd du serveur.
+  // Absolu : le CLI relit ce fichier depuis IZY_OS_ROOT, pas depuis le cwd du serveur.
   const registryFile = path.resolve(options.registryFile ?? config.values.registry);
-  const webDir = options.webDir ?? path.join(AGENTICOS_ROOT, 'web');
+  const webDir = options.webDir ?? path.join(IZY_OS_ROOT, 'web');
 
   if (!existsSync(path.join(distDir, 'index.html'))) throw new ServeError('dashboard non construit : npm run build', 2);
   if (isDashboardStale(distDir, webDir)) console.error('dashboard plus ancien que web/src : npm run build');
 
   // Le registre est relu à la demande (ADR-0013).
   const live = new LiveRegistry(registryFile);
-  const persona = new LivePersona(options.personaFile ?? (process.env.AGENTICOS_PERSONA_FILE ? defaultPersonaFile() : config.values.personaFile));
+  const persona = new LivePersona(options.personaFile ?? (process.env.IZY_OS_PERSONA_FILE ? defaultPersonaFile() : config.values.personaFile));
 
   // L'index ne démarre qu'une fois le port obtenu : un second serveur ne balaie ni n'écrit rien.
   // Run clos orphelin vu par l'index : toast Windows (#34, D7), par le même chemin que le worker (ADR-0017). Toast coupé
-  // (tests, AGENTICOS_NO_TOAST) : rien du tout, pas même la ligne « toast ignoré » qu'écrirait notifyRunEnd dans le transcript.
+  // (tests, IZY_OS_NO_TOAST) : rien du tout, pas même la ligne « toast ignoré » qu'écrirait notifyRunEnd dans le transcript.
   const notifyOrphan = options.notifyOrphan ?? ((id: string) => {
     if (disabledReason(process.env, process.platform) === null) notifyRunEnd(id);
   });
@@ -193,7 +193,7 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
   let actualPort = port;
   const app = createApp({
     index, marks, search, registry: () => live.current(),
-    // Sujets (ADR-0029) : dossier relu à chaque requête (AGENTICOS_SUBJECTS_DIR ou `subjectsDir`), lecture seule.
+    // Sujets (ADR-0029) : dossier relu à chaque requête (IZY_OS_SUBJECTS_DIR ou `subjectsDir`), lecture seule.
     subjects: subjectIndex, todo, agenda, attentes, gate, jiraBrowseUrl: config.values.jiraBrowseUrl, distDir, getPort: () => actualPort, events: () => hub,
     // Le CLI relit ce même fichier : la requête ne choisit jamais le registre.
     registryFile, launch: launcher, openFile: options.openFile ?? openWithDefaultApp, revealFile: options.revealFile ?? revealInExplorer, persona, schedule,
@@ -297,7 +297,7 @@ export const PARENT_WATCH_MS = 2_000;
 
 /**
  * SIGINT et SIGTERM arrêtent l'index puis le serveur ; rend une promesse résolue à l'arrêt.
- * Si AGENTICOS_PARENT_PID est posé (par Start-Server.ps1), le serveur s'arrête aussi quand ce process disparaît :
+ * Si IZY_OS_PARENT_PID est posé (par Start-Server.ps1), le serveur s'arrête aussi quand ce process disparaît :
  * arrêter la tâche planifiée tue son powershell mais pas ses enfants. Les workers des runs restent détachés (ADR-0002).
  */
 export function untilSignal(handle: ServerHandle, env = process.env): Promise<void> {
@@ -311,9 +311,9 @@ export function untilSignal(handle: ServerHandle, env = process.env): Promise<vo
     };
     process.on('SIGINT', stop);
     process.on('SIGTERM', stop);
-    const parentPid = Number(env.AGENTICOS_PARENT_PID);
+    const parentPid = Number(env.IZY_OS_PARENT_PID);
     // Lu une fois puis retiré : les workers lancés par le serveur (M2) ne doivent pas hériter du PID du parent.
-    delete env.AGENTICOS_PARENT_PID;
+    delete env.IZY_OS_PARENT_PID;
     if (Number.isInteger(parentPid) && parentPid > 0) {
       watcher = setInterval(() => {
         if (!isAlive(parentPid)) {

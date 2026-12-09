@@ -9,7 +9,7 @@ import { PROVIDES_KINDS } from '../src/registry/schema.ts';
 import type { RegistryIssue } from '../src/registry/schema.ts';
 
 const load = (lines: string[]) => {
-  const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-provides-recette-'));
+  const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-provides-recette-'));
   const file = path.join(dir, 'actions.yaml');
   writeFileSync(file, lines.join('\n') + '\n', 'utf8');
   return loadRegistry(file);

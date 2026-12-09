@@ -1,5 +1,5 @@
 // Échelle d'autonomie (#44, ADR-0047) : lecture de `GET /api/autonomy` et réglages par `POST /api/autonomy/...`.
-// Le serveur n'écrit rien : il lance `agenticos autonomie`, seul écrivain de `state/autonomie.json`, puis relit le fichier.
+// Le serveur n'écrit rien : il lance `izy-os autonomie`, seul écrivain de `state/autonomie.json`, puis relit le fichier.
 
 import { createTransport, messageOnlyReader } from './transport.ts';
 import type { BusEvent } from './events.ts';

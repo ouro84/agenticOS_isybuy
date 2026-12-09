@@ -228,20 +228,20 @@ describe('queue : constantes de l’environnement (AC-1)', () => {
   it('défauts : 3 runs, 1 s, 500 ms, 2 h ; valeurs lues à chaque appel', () => {
     assert.equal(maxRuns({}), DEFAULT_MAX_RUNS);
     assert.equal(DEFAULT_MAX_RUNS, 3);
-    assert.equal(queuePollMs({ AGENTICOS_QUEUE_POLL_MS: '0' }), DEFAULT_QUEUE_POLL_MS);
-    assert.equal(stopPollMs({ AGENTICOS_STOP_POLL_MS: 'vite' }), DEFAULT_STOP_POLL_MS);
-    assert.equal(queueMaxWaitMs({ AGENTICOS_QUEUE_MAX_WAIT_MS: '-5' }), DEFAULT_QUEUE_MAX_WAIT_MS);
+    assert.equal(queuePollMs({ IZY_OS_QUEUE_POLL_MS: '0' }), DEFAULT_QUEUE_POLL_MS);
+    assert.equal(stopPollMs({ IZY_OS_STOP_POLL_MS: 'vite' }), DEFAULT_STOP_POLL_MS);
+    assert.equal(queueMaxWaitMs({ IZY_OS_QUEUE_MAX_WAIT_MS: '-5' }), DEFAULT_QUEUE_MAX_WAIT_MS);
     assert.equal(DEFAULT_QUEUE_MAX_WAIT_MS, 7_200_000);
-    assert.equal(maxRuns({ AGENTICOS_MAX_RUNS: '1' }), 1);
-    const saved = process.env.AGENTICOS_MAX_RUNS;
+    assert.equal(maxRuns({ IZY_OS_MAX_RUNS: '1' }), 1);
+    const saved = process.env.IZY_OS_MAX_RUNS;
     try {
-      process.env.AGENTICOS_MAX_RUNS = '5';
+      process.env.IZY_OS_MAX_RUNS = '5';
       assert.equal(maxRuns(), 5);
-      process.env.AGENTICOS_MAX_RUNS = '0';
+      process.env.IZY_OS_MAX_RUNS = '0';
       assert.equal(maxRuns(), 3);
     } finally {
-      if (saved === undefined) delete process.env.AGENTICOS_MAX_RUNS;
-      else process.env.AGENTICOS_MAX_RUNS = saved;
+      if (saved === undefined) delete process.env.IZY_OS_MAX_RUNS;
+      else process.env.IZY_OS_MAX_RUNS = saved;
     }
   });
 });
@@ -253,7 +253,7 @@ describe('queue : balayage de runs/ (AC-2)', () => {
   });
 
   it('ne lit que les runs de moins de 48 h ; ENOENT ignoré, corrompu compté, busy retenté puis compté', () => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-scan-'));
+    const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-scan-'));
     const now = Date.now();
     const recent = (suffix: string) => newRunId(`scan-${suffix}`, new Date(now - 60_000));
     const ids = { ok: recent('ok'), busy: recent('busy'), flaky: recent('flaky'), corrupt: recent('corrupt'), empty: recent('vide') };
@@ -286,13 +286,13 @@ describe('queue : balayage de runs/ (AC-2)', () => {
   });
 
   it('dossier runs/ absent : aucun run, aucune erreur', () => {
-    assert.deepEqual(scanRecentRuns(Date.now(), { dir: path.join(tmpdir(), 'agenticos-absent-' + Date.now()) }), {
+    assert.deepEqual(scanRecentRuns(Date.now(), { dir: path.join(tmpdir(), 'izy-os-absent-' + Date.now()) }), {
       metas: [], unreadable: { corrupt: 0, busy: 0 }, busyRuns: [],
     });
   });
 
   it('dossier à la place de meta.json : compté illisible (busy), jamais absent', () => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-scan-dir-'));
+    const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-scan-dir-'));
     const id = newRunId('scan-dossier', new Date(Date.now() - 60_000));
     mkdirSync(path.join(dir, id, 'meta.json'), { recursive: true });
     const result = scanRecentRuns(Date.now(), { dir });

@@ -13,7 +13,7 @@ import type { Frequency } from './models.ts';
 /** Valeur de paramètre écrite dans une tâche : ni espace, ni guillemet, ni tiret en tête, ni `& % ^ |` ; 64 caractères au plus. */
 export const SAFE_PARAM_VALUE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 
-export const TASK_DESCRIPTION = 'Créée par iZy OS (agenticos schedule)';
+export const TASK_DESCRIPTION = 'Créée par iZy OS (izy-os schedule)';
 /** Durée limite de la tâche : délai de l'action plus 15 minutes. */
 export const TIME_LIMIT_MARGIN_MS = 15 * 60_000;
 
@@ -84,7 +84,7 @@ export interface CommandContext {
   systemRoot: string;
   /** `process.execPath` du CLI. */
   nodePath: string;
-  /** Racine du code d'AgenticOS (`AGENTICOS_ROOT`). */
+  /** Racine du code d'iZy OS (`IZY_OS_ROOT`). */
   root: string;
 }
 
@@ -217,7 +217,7 @@ export function judgeTask(action: Pick<Action, 'id' | 'runner' | 'params'> | nul
   if (!sameFolder(task.folder, context.scheduleFolder)) {
     return readOnly('heritee', `la tâche vit dans ${task.folder}, hors de ${context.scheduleFolder}`, command?.params ?? null);
   }
-  // Même dossier, autre nom (ex. AgenticOSprune lance `run prune-runs`) : elle planifie l'action, mais se gère hors de la fiche.
+  // Même dossier, autre nom (ex. iZy OSprune lance `run prune-runs`) : elle planifie l'action, mais se gère hors de la fiche.
   if (!named) return readOnly('autre-nom', `Planifiée par la tâche ${task.folder}${task.name}, gérée hors de la fiche.`, command?.params ?? null);
   if (recognized.frequency === null) return readOnly('hors-modeles', recognized.label);
   if (command === null) return readOnly('commande', 'la ligne de commande n’a pas la forme écrite par iZy OS');
@@ -236,13 +236,13 @@ export function reprisable(
   const recognized = recognizeTriggers(task.triggers);
   if (recognized.frequency === null) return { ok: false, reason: `son déclencheur sort des modèles (${recognized.label})` };
   const command = task.actions.length === 1 ? parseTaskCommand(planifiable, action.id, context, task.actions[0]!.execute, task.actions[0]!.arguments) : null;
-  if (command === null) return { ok: false, reason: 'sa ligne de commande n’a pas la forme `agenticos run <action>`' };
+  if (command === null) return { ok: false, reason: 'sa ligne de commande n’a pas la forme `izy-os run <action>`' };
   return { ok: true, frequency: recognized.frequency, params: command.params, startDate: recognized.startDate };
 }
 
 /**
  * Tâches qui planifient une action : celles qui portent son nom, quel que soit leur dossier, et celles dont la commande lance
- * `run <action>` sous un autre nom (ex. `\AgenticOS\prune` lance `run prune-runs`). Une action ne doit partir qu'une fois par passage.
+ * `run <action>` sous un autre nom (ex. `\izy-os\prune` lance `run prune-runs`). Une action ne doit partir qu'une fois par passage.
  */
 export function tasksOfAction(actionId: string, tasks: readonly ScheduledTask[], systemRoot: string): ScheduledTask[] {
   const id = actionId.toLowerCase();

@@ -37,18 +37,18 @@ export function readPositiveInt(name: string, fallback: number, env: NodeJS.Proc
   return Number.isSafeInteger(value) && value >= 1 ? value : fallback;
 }
 
-export const maxRuns = (env: NodeJS.ProcessEnv = process.env) => readPositiveInt('AGENTICOS_MAX_RUNS', DEFAULT_MAX_RUNS, env);
-export const queuePollMs = (env: NodeJS.ProcessEnv = process.env) => readPositiveInt('AGENTICOS_QUEUE_POLL_MS', DEFAULT_QUEUE_POLL_MS, env);
-export const stopPollMs = (env: NodeJS.ProcessEnv = process.env) => readPositiveInt('AGENTICOS_STOP_POLL_MS', DEFAULT_STOP_POLL_MS, env);
+export const maxRuns = (env: NodeJS.ProcessEnv = process.env) => readPositiveInt('IZY_OS_MAX_RUNS', DEFAULT_MAX_RUNS, env);
+export const queuePollMs = (env: NodeJS.ProcessEnv = process.env) => readPositiveInt('IZY_OS_QUEUE_POLL_MS', DEFAULT_QUEUE_POLL_MS, env);
+export const stopPollMs = (env: NodeJS.ProcessEnv = process.env) => readPositiveInt('IZY_OS_STOP_POLL_MS', DEFAULT_STOP_POLL_MS, env);
 export const queueMaxWaitMs = (env: NodeJS.ProcessEnv = process.env) =>
-  readPositiveInt('AGENTICOS_QUEUE_MAX_WAIT_MS', DEFAULT_QUEUE_MAX_WAIT_MS, env);
+  readPositiveInt('IZY_OS_QUEUE_MAX_WAIT_MS', DEFAULT_QUEUE_MAX_WAIT_MS, env);
 
 /** Ce que les fonctions de décompte ne lisent jamais elles-mêmes : l'heure, la vivacité d'un pid, la machine. */
 export interface QueueContext {
   now: number;
   isAlive: (pid: number) => boolean;
   host: string;
-  /** Attente maximale en file ; défaut : AGENTICOS_QUEUE_MAX_WAIT_MS. */
+  /** Attente maximale en file ; défaut : IZY_OS_QUEUE_MAX_WAIT_MS. */
   queueMaxWaitMs?: number;
 }
 

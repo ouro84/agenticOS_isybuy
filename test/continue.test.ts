@@ -21,7 +21,7 @@ let configDir: string;
 let workDir: string;
 
 before(() => {
-  scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-continue-'));
+  scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-continue-'));
   configDir = path.join(scratch, 'claude-config');
   workDir = path.join(scratch, 'work');
   mkdirSync(path.join(configDir, 'projects', 'C--projet'), { recursive: true });
@@ -255,7 +255,7 @@ describe('linkDuplicateKey', () => {
   });
 });
 
-// --- CLI : agenticos continue et run --replay-of, avec le faux claude --------------------------------------------
+// --- CLI : izy-os continue et run --replay-of, avec le faux claude --------------------------------------------
 
 const root = path.join(import.meta.dirname, '..');
 const cli = path.join(root, 'src', 'cli.ts');
@@ -264,14 +264,14 @@ const fakeClaude = path.join(fixtures, 'fake-claude.mjs');
 const registry = path.join(fixtures, 'claude', 'actions.yaml');
 const PARENT_SID = '0f8e2c1a-1111-4222-8333-44445555aaaa';
 
-describe('agenticos continue (CLI)', () => {
+describe('izy-os continue (CLI)', () => {
   let runsDir: string;
   let lockDir: string;
   let config: string;
   let cliScratch: string;
 
   before(() => {
-    cliScratch = mkdtempSync(path.join(tmpdir(), 'agenticos-continue-cli-'));
+    cliScratch = mkdtempSync(path.join(tmpdir(), 'izy-os-continue-cli-'));
     runsDir = path.join(cliScratch, 'runs');
     lockDir = path.join(cliScratch, 'lock');
     config = path.join(cliScratch, 'config');
@@ -286,9 +286,9 @@ describe('agenticos continue (CLI)', () => {
   function env(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
     const result = {
       ...process.env,
-      AGENTICOS_RUNS_DIR: runsDir,
-      AGENTICOS_LOCK_DIR: lockDir,
-      AGENTICOS_CLAUDE: fakeClaude,
+      IZY_OS_RUNS_DIR: runsDir,
+      IZY_OS_LOCK_DIR: lockDir,
+      IZY_OS_CLAUDE: fakeClaude,
       CLAUDE_CONFIG_DIR: config,
       FAKE_CLAUDE_ARGS: path.join(cliScratch, 'args.json'),
       FAKE_CLAUDE_STDIN: path.join(cliScratch, 'stdin.txt'),
@@ -297,7 +297,7 @@ describe('agenticos continue (CLI)', () => {
       ...extra,
     };
     // Herméticité : jamais de claude réel.
-    assert.equal(result.AGENTICOS_CLAUDE, fakeClaude);
+    assert.equal(result.IZY_OS_CLAUDE, fakeClaude);
     return result;
   }
 
@@ -483,7 +483,7 @@ describe('agenticos continue (CLI)', () => {
     const parent = launchParent('IDT-6');
     const before = runCount();
     const child = spawn(process.execPath, [cli, 'continue', parent.id, '--registry', registry], {
-      env: env({ AGENTICOS_STDIN_TIMEOUT_MS: '500' }), stdio: ['pipe', 'pipe', 'pipe'],
+      env: env({ IZY_OS_STDIN_TIMEOUT_MS: '500' }), stdio: ['pipe', 'pipe', 'pipe'],
     });
     child.stdin.write('début sans fin');
     let stderr = '';

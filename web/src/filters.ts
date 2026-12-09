@@ -5,6 +5,7 @@
 // ici, avec les mêmes bornes que le serveur. `view=a-decider` remplace la liste par la file de décision (ADR-0059).
 import { SUBJECT_ID_PATTERN } from '../../src/contract/ids.ts';
 import type { RunFilters, RunStatus, RunSummary } from './api.ts';
+import { currentProvider } from './provider.ts';
 
 /** Ordre d'affichage des tuiles : ce qui demande une action d'abord. */
 export const FILTER_STATUSES: RunStatus[] = [
@@ -143,7 +144,7 @@ export function parseFilters(search: string): FilterState {
   return {
     q: (params.get('q') ?? '').slice(0, 200),
     action: (params.get('action') ?? '').trim(),
-    provider: (params.get('provider') ?? '').trim(),
+    provider: currentProvider((params.get('provider') ?? '').trim()),
     status: FILTER_STATUSES.filter((status) => wanted.has(status)),
     // « 24 h » l'emporte sur des dates : les deux ensemble ne se produisent que dans une URL écrite à la main.
     from: last24h ? '' : cleanDate(params.get('from')),

@@ -12,7 +12,7 @@ import { isProposableToolName } from '../runs/proposals.ts';
 import { runsDir, stateDir } from '../runs/store.ts';
 import { readSuggestion } from '../suggestions/manifest.ts';
 import { isInside } from '../paths.ts';
-import { OS_PROVIDER } from './provider.ts';
+import { isOsProvider, OS_PROVIDER } from './provider.ts';
 import { cloudProblem } from '../cloud/eligibility.ts';
 import { CORRECTIONS_BOUNDS, CORRECTIONS_DEFAULTS, type CorrectionsRule } from '../quality/corrections.ts';
 import { DEFAULT_TIMEOUT_MS, parseDuration } from './duration.ts';
@@ -23,7 +23,7 @@ import { MAX_PROVIDER_SUMMARY_ACTIONS } from '../contract/providers.ts';
 import type { ProviderStatus } from '../contract/providers.ts';
 import { providerDir } from '../federation/discover.ts';
 import { applyStationValues, hasStationReference, readStationDeclarations, STATION_PROVIDER_DIR } from './station-values.ts';
-import type { StationConfig, StationDeclaration, StationEnv, StationOmission, StationScope } from './station-values.ts';
+import type { OsDirs, StationConfig, StationDeclaration, StationEnv, StationOmission, StationScope } from './station-values.ts';
 import {
   isAgentName, isDeviceOrNetworkPath, isExitCode, isHookMode, isMcpMode, isPrepareCommandExtension, isPrepareTimeoutMs, isSettingSource,
 } from './snapshot.ts';
@@ -102,6 +102,11 @@ export interface LoadOptions {
   poste?: StationConfig;
   /** Développement des défauts `%USERPROFILE%` et `%LOCALAPPDATA%` (tests) ; défaut : profil et variables du process. */
   stationEnv?: StationEnv;
+  /**
+   * Dossiers des runs et des sujets de l'OS, offerts aux manifestes en `{{os.runs}}` et `{{os.sujets}}` (#51, ADR-0066,
+   * D491). Absent (registre isolé, tests) : toute référence `{{os.…}}` est refusée.
+   */
+  osDirs?: OsDirs;
 }
 
 /** Genre réel d'un chemin de valeur de poste (la signature ne distingue pas un dossier d'un appareil). */
@@ -174,7 +179,7 @@ interface Context {
   stat: RegistryStat;
   read: (file: string) => string;
   /** Valeurs de poste réglées et environnement des défauts (#221). */
-  station: { config: StationConfig | undefined; env: StationEnv };
+  station: { config: StationConfig | undefined; env: StationEnv; os: OsDirs | undefined };
   /** Valeurs déclarées par fournisseur, manifestes chargés hors include : pour signaler une valeur orpheline (D444). */
   stationDeclared: Map<string, Set<string>>;
   /** Fournisseurs dont le bloc `poste:` est refusé en entier : la faute est au manifeste, pas d'orpheline en plus. */
@@ -203,7 +208,7 @@ function watch(ctx: Context, file: string): FileSignature {
 export function loadRegistry(rootFile: string, options: LoadOptions = {}): Registry {
   const statAt = (options.now ?? Date.now)();
   const ctx = newContext(options.stat ?? defaultStat, options.read ?? ((file) => readFileSync(file, 'utf8')), {
-    config: options.poste, env: options.stationEnv ?? processStationEnv(),
+    config: options.poste, env: options.stationEnv ?? processStationEnv(), os: options.osDirs,
   });
   loadManifest(path.resolve(rootFile), [], ctx);
   // Fournisseurs du poste (#11) : avant les vérifications croisées, qui portent sur le registre entier.
@@ -540,6 +545,13 @@ function loadManifest(
       ctx.errors.push({ file, line: lineOf(providerNode), field: 'provider', message: 'doit être un texte non vide' });
     }
   }
+  // Nom réservé (#51, ADR-0066) : les runs d'un fournisseur nommé comme l'OS passeraient pour de la maintenance, lus
+  // d'office et masqués par défaut. Seul le manifeste de l'OS, hors d'un dossier `.izy-os`, le porte.
+  if ((federated || inProviderDir(file)) && isOsProvider(provider)) {
+    ctx.errors.push({ file, line: lineOf(providerNode ?? root, 1), field: 'provider', message: `« ${provider} » : nom réservé à iZy OS, un fournisseur en prend un autre` });
+    if (!includedFrom) ctx.rootBroken = true;
+    return;
+  }
   if (stack.length === 0) ctx.manifestProvider = provider;
 
   // Valeurs de poste (#221, D436) : déclarées dans un manifeste chargé hors include ; un inclus prend celles qui l'incluent.
@@ -567,7 +579,7 @@ function loadManifest(
     provider, providerDir: providerDir(file), declared, env: ctx.station.env,
     // Propriété propre seulement : un fournisseur nommé `constructor` ne lit pas Object.prototype.
     configured: ctx.station.config !== undefined && Object.hasOwn(ctx.station.config, provider) ? ctx.station.config[provider] : undefined,
-    sign: (target) => watch(ctx, target), kind: pathKind, cache: new Map(),
+    sign: (target) => watch(ctx, target), kind: pathKind, cache: new Map(), os: ctx.station.os,
   };
 
   const dir = path.dirname(file);
@@ -688,9 +700,14 @@ function readDrift(value: unknown, manifest: ManifestInfo, ctx: Context): void {
   });
 }
 
+/** Manifeste rangé dans un dossier `.izy-os` (convention fournisseur, ADR-0062) ; casse ignorée sous Windows. */
+function inProviderDir(file: string): boolean {
+  const name = path.basename(path.dirname(file));
+  return (process.platform === 'win32' ? name.toLowerCase() : name) === '.izy-os';
+}
+
 function defaultProvider(file: string): string {
-  const parent = path.dirname(file);
-  return path.basename(parent) === '.agenticos' ? path.basename(path.dirname(parent)) : OS_PROVIDER;
+  return inProviderDir(file) ? path.basename(path.dirname(path.dirname(file))) : OS_PROVIDER;
 }
 
 /**

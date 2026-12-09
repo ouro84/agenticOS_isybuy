@@ -9,7 +9,7 @@ import { cloudDrivePathOf, currentConfig, type UserConfig } from '../config.ts';
 import type { Action, ClaudeAction } from '../registry/schema.ts';
 import { withResolvedModel } from '../runs/launch.ts';
 import { stateDir, writeJsonAtomic } from '../runs/store.ts';
-import { AGENTICOS_ROOT } from '../config.ts';
+import { IZY_OS_ROOT } from '../config.ts';
 
 /** Préfixe du nom d'une routine d'iZy OS : la routine se retrouve par son nom (D363). */
 export const ROUTINE_PREFIX = 'iZy OS · ';
@@ -38,7 +38,7 @@ function routinePath(actionId: string, dir: string = stateDir()): string {
 }
 
 function routinePromptPath(): string {
-  return path.join(AGENTICOS_ROOT, 'prompts', 'cloud-routine.md');
+  return path.join(IZY_OS_ROOT, 'prompts', 'cloud-routine.md');
 }
 
 interface RoutineBody {

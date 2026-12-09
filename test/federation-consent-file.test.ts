@@ -13,7 +13,7 @@ const entry = (over: Record<string, unknown> = {}) => ({ name: 'AgentPO', dir: D
 const doc = (providers: unknown[]) => JSON.stringify({ schemaVersion: 1, providers });
 
 let root: string;
-before(() => { root = mkdtempSync(path.join(tmpdir(), 'agenticos-consent-')); });
+before(() => { root = mkdtempSync(path.join(tmpdir(), 'izy-os-consent-')); });
 after(() => rmSync(root, { recursive: true, force: true }));
 
 describe('readConsent', () => {

@@ -1,4 +1,4 @@
-// « Autoriser et continuer » (M3, ADR-0015) : `agenticos continue <id> --allow 1,3`. Validation pure de la sélection,
+// « Autoriser et continuer » (M3, ADR-0015) : `izy-os continue <id> --allow 1,3`. Validation pure de la sélection,
 // consigne générée, instantané de la suite autorisée, et balayage « une suite autorisée existe déjà ».
 // Le compte rendu de l'agent, donc le contenu de `meta.proposals`, est une donnée NON FIABLE (meta.json est synchronisé
 // par OneDrive, donc modifiable) : tout est revalidé ici, les numéros seuls désignent une proposition, et les règles
@@ -326,7 +326,7 @@ export function prepareAuthorization(
     readParent?: (runId: string) => RunMeta;
     /** Délimiteur de citation de la consigne (tests). */
     fence?: () => string;
-    /** Identifiant validé passé à `agenticos continue` : source du dossier préparé hérité (ADR-0019). */
+    /** Identifiant validé passé à `izy-os continue` : source du dossier préparé hérité (ADR-0019). */
     parentId?: string;
     /** Geste automatique (ADR-0047) : la consigne ne prête pas à l'opérateur une relecture qu'il n'a pas faite. */
     automatic?: boolean;

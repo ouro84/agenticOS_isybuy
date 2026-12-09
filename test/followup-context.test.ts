@@ -10,7 +10,7 @@ import { recordReleves, referenceMondays } from '../src/subjects/followup.ts';
 const NOW = new Date('2026-12-22T10:00:00Z');
 const MEP = '2026-12-02';
 let dir: string;
-before(() => { dir = mkdtempSync(path.join(tmpdir(), 'agenticos-followup-ctx-')); });
+before(() => { dir = mkdtempSync(path.join(tmpdir(), 'izy-os-followup-ctx-')); });
 after(() => rmSync(dir, { recursive: true, force: true }));
 beforeEach(() => { rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true }); subject('panier'); });
 

@@ -19,7 +19,7 @@ let root: string;
 let server: ServerHandle;
 let registryDir: string;
 const calls: LaunchRequest[] = [];
-const saved = { runs: process.env.AGENTICOS_RUNS_DIR, state: process.env.AGENTICOS_STATE_DIR };
+const saved = { runs: process.env.IZY_OS_RUNS_DIR, state: process.env.IZY_OS_STATE_DIR };
 const OLD = Date.parse('2026-01-01T00:00:00Z');
 let tick = 0;
 
@@ -38,7 +38,7 @@ function send(target: string, method: string, body?: unknown): Promise<{ status:
   return new Promise((resolve, reject) => {
     const req = request({
       host: '127.0.0.1', port: server.port, path: target, method,
-      headers: { host: `127.0.0.1:${server.port}`, 'x-agenticos': '1', 'content-type': 'application/json' },
+      headers: { host: `127.0.0.1:${server.port}`, 'x-izy-os': '1', 'content-type': 'application/json' },
     }, (res) => {
       let text = '';
       res.setEncoding('utf8');
@@ -53,14 +53,14 @@ function send(target: string, method: string, body?: unknown): Promise<{ status:
 const ACTION = (id: string, label = id.toUpperCase()) => `  - { id: ${id}, label: ${label}, runner: claude, prompt: Bonjour }`;
 
 before(async () => {
-  root = mkdtempSync(path.join(tmpdir(), 'agenticos-registry-server-'));
+  root = mkdtempSync(path.join(tmpdir(), 'izy-os-registry-server-'));
   registryDir = path.join(root, 'registre');
   const site = path.join(root, 'site');
   mkdirSync(site, { recursive: true });
   writeFileSync(path.join(site, 'index.html'), '<!doctype html><title>t</title>');
   for (const dir of ['runs', 'state']) mkdirSync(path.join(root, dir));
-  process.env.AGENTICOS_RUNS_DIR = path.join(root, 'runs');
-  process.env.AGENTICOS_STATE_DIR = path.join(root, 'state');
+  process.env.IZY_OS_RUNS_DIR = path.join(root, 'runs');
+  process.env.IZY_OS_STATE_DIR = path.join(root, 'state');
   write(path.join(registryDir, 'actions.yaml'), [
     'include: [inclus.yaml, autre.yaml]',
     'drift:',
@@ -84,10 +84,10 @@ before(async () => {
 
 after(async () => {
   await server?.close();
-  process.env.AGENTICOS_RUNS_DIR = saved.runs;
-  process.env.AGENTICOS_STATE_DIR = saved.state;
-  if (saved.runs === undefined) delete process.env.AGENTICOS_RUNS_DIR;
-  if (saved.state === undefined) delete process.env.AGENTICOS_STATE_DIR;
+  process.env.IZY_OS_RUNS_DIR = saved.runs;
+  process.env.IZY_OS_STATE_DIR = saved.state;
+  if (saved.runs === undefined) delete process.env.IZY_OS_RUNS_DIR;
+  if (saved.state === undefined) delete process.env.IZY_OS_STATE_DIR;
   rmSync(root, { recursive: true, force: true });
 });
 

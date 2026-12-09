@@ -4,7 +4,7 @@
 // qu'à l'affichage et à la décision d'un toast, jamais à une ligne de commande.
 
 import type { AutoReadReason } from '../contract/runs.ts';
-import { OS_PROVIDER } from '../registry/provider.ts';
+import { isOsProvider } from '../registry/provider.ts';
 import { isQuietTodoRead } from './todo.ts';
 
 export type { AutoReadReason };
@@ -34,7 +34,7 @@ export function autoReadReason(input: AutoReadInput): AutoReadReason | null {
     if (input.declenchements === null) return null;
     return (input.declenchements ?? []).some((entry) => FAILED_DEPARTURES.has(entry.issue)) ? null : 'sonde';
   }
-  if (input.provider === OS_PROVIDER) return 'maintenance';
+  if (isOsProvider(input.provider)) return 'maintenance';
   if (action.provides === 'releves') return 'releve';
   return null;
 }

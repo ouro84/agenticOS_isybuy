@@ -1,5 +1,5 @@
 // Fournisseurs fédérés (#11, ADR-0062) : garde de la liste `providers` de GET /api/actions et accord par POST /api/providers.
-// Le serveur n'écrit rien : il lance `agenticos fournisseur accepter|refuser`, seul écrivain de `state/fournisseurs.json`,
+// Le serveur n'écrit rien : il lance `izy-os fournisseur accepter|refuser`, seul écrivain de `state/fournisseurs.json`,
 // puis rend la liste relue. Le type vient du contrat partagé (ADR-0060).
 
 import type { ProviderActionSummary, ProviderStatus } from '../../src/contract/providers.ts';

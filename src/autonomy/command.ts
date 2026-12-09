@@ -1,4 +1,4 @@
-// `agenticos autonomie` (issue #44, ADR-0047) : seul écrivain d'`autonomie.json`. Le serveur la lance par le launcher ;
+// `izy-os autonomie` (issue #44, ADR-0047) : seul écrivain d'`autonomie.json`. Le serveur la lance par le launcher ;
 // rien d'autre n'écrit le fichier. Une modification se calcule par une fonction pure (`applyAutonomyChange`), puis
 // s'écrit sous le verrou de la file : le worker et `continue --auto` relisent le fichier au geste.
 
@@ -28,7 +28,7 @@ export function parseAutonomyArgs(input: {
     return { kind: 'pause', active: input.pause === 'on' };
   }
   const [actionId, ...extra] = input.positionals;
-  if (!actionId) return { error: 'action manquante : agenticos autonomie <action> --niveau …' };
+  if (!actionId) return { error: 'action manquante : izy-os autonomie <action> --niveau …' };
   if (extra.length > 0) return { error: `argument en trop : ${extra[0]}` };
   if (input.niveau !== undefined) {
     if (!(AUTONOMY_LEVELS as readonly string[]).includes(input.niveau)) return { error: `--niveau attend ${AUTONOMY_LEVELS.join(', ')}` };

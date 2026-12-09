@@ -30,7 +30,7 @@ let todoItems: { title: string; url: string; status: string | null; horizon: str
 let launcher: Launcher;
 let withAction: boolean;
 let runsRoot: string;
-const savedRunsDir = process.env.AGENTICOS_RUNS_DIR;
+const savedRunsDir = process.env.IZY_OS_RUNS_DIR;
 let noJiraRegistry: ReturnType<typeof loadRegistry>;
 let useNoJira: boolean;
 
@@ -45,7 +45,7 @@ function writeCreatedPages(runId: string, ...urls: string[]): void {
 }
 
 const HOST = { host: '127.0.0.1:1' };
-const POST_HEADERS = { ...HOST, 'content-type': 'application/json', 'x-agenticos': '1' };
+const POST_HEADERS = { ...HOST, 'content-type': 'application/json', 'x-izy-os': '1' };
 const PAGE_A = 'https://www.notion.so/Facturation-0123456789abcdef0123456789abcdef';
 const PAGE_B = 'https://www.notion.so/Paiement-fedcba9876543210fedcba9876543210';
 const JIRA_BASE = 'https://jira.example.com/browse/';
@@ -124,7 +124,7 @@ const propose = (app: TestApp, id: string, body: unknown = {}) => post(app, `/ap
 const link = (app: TestApp, id: string, url: unknown) => post(app, `/api/subjects/${id}/notion/link`, { url });
 
 before(() => {
-  root = mkdtempSync(path.join(tmpdir(), 'agenticos-subject-notion-'));
+  root = mkdtempSync(path.join(tmpdir(), 'izy-os-subject-notion-'));
   subjectsDir = path.join(root, 'sujets');
   mkdirSync(subjectsDir);
   registryFile = path.join(root, 'actions.yaml');
@@ -144,10 +144,10 @@ before(() => {
   ].join('\n'), 'utf8');
   registry = loadRegistry(registryFile);
   assert.deepEqual(registry.errors, []);
-  // Transcripts fabriqués (S1) : lus par run, sous AGENTICOS_RUNS_DIR.
+  // Transcripts fabriqués (S1) : lus par run, sous IZY_OS_RUNS_DIR.
   runsRoot = path.join(root, 'runs');
   mkdirSync(runsRoot);
-  process.env.AGENTICOS_RUNS_DIR = runsRoot;
+  process.env.IZY_OS_RUNS_DIR = runsRoot;
   const noJiraFile = path.join(root, 'sans-jira.yaml');
   writeFileSync(noJiraFile, [
     'actions:',
@@ -163,8 +163,8 @@ before(() => {
   assert.deepEqual(noJiraRegistry.errors, []);
 });
 after(() => {
-  if (savedRunsDir === undefined) delete process.env.AGENTICOS_RUNS_DIR;
-  else process.env.AGENTICOS_RUNS_DIR = savedRunsDir;
+  if (savedRunsDir === undefined) delete process.env.IZY_OS_RUNS_DIR;
+  else process.env.IZY_OS_RUNS_DIR = savedRunsDir;
   rmSync(root, { recursive: true, force: true });
 });
 beforeEach(() => {
@@ -363,11 +363,11 @@ describe('POST /api/subjects/:id/notion/propose', () => {
     assert.equal((await propose(makeApp({ gate: new LaunchGate(0) }).app, 'actif')).status, 429);
   });
 
-  it('sans application/json : 415 ; sans X-AgenticOS : 403', async () => {
+  it('sans application/json : 415 ; sans X-Izy-Os : 403', async () => {
     writeSubject('actif');
     const { app } = makeApp();
     const url = '/api/subjects/actif/notion/propose';
-    assert.equal((await app.request(url, { method: 'POST', headers: { ...HOST, 'content-type': 'text/plain', 'x-agenticos': '1' }, body: '{}' })).status, 415);
+    assert.equal((await app.request(url, { method: 'POST', headers: { ...HOST, 'content-type': 'text/plain', 'x-izy-os': '1' }, body: '{}' })).status, 415);
     assert.equal((await app.request(url, { method: 'POST', headers: { ...HOST, 'content-type': 'application/json' }, body: '{}' })).status, 403);
     assert.equal(calls.length, 0);
   });

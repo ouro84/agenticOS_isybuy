@@ -1,5 +1,5 @@
 // Paquet cloud (#7, ADR-0056, R192, D366) : ce qu'une routine claude.ai télécharge du OneDrive pour faire le run d'une
-// action. Seul écrivain : `agenticos cloud paquet`. La consigne est composée par le code de runClaude, à l'octet ; la
+// action. Seul écrivain : `izy-os cloud paquet`. La consigne est composée par le code de runClaude, à l'octet ; la
 // consigne et les fichiers du skill sont lus sur la branche principale du fournisseur, jamais sur sa branche de travail.
 
 import { execFileSync } from 'node:child_process';
@@ -72,7 +72,7 @@ export interface GitSource {
  * git sur le dépôt d'un fournisseur, lancé hors de ce dépôt (`-C`) : ni hook (`core.hooksPath` vers un dossier absent) ni
  * fsmonitor, qu'une configuration locale du dépôt synchronisé pourrait faire exécuter.
  */
-const NO_HOOKS = path.join(os.tmpdir(), 'agenticos-no-git-hooks');
+const NO_HOOKS = path.join(os.tmpdir(), 'izy-os-no-git-hooks');
 const git = (repo: string, args: string[]) => execFileSync(
   'git', ['-C', repo, '-c', `core.hooksPath=${NO_HOOKS}`, '-c', 'core.fsmonitor=false', ...args],
   { cwd: os.tmpdir(), timeout: GIT_TIMEOUT_MS, windowsHide: true, maxBuffer: MAX_PACK_BYTES * 2, stdio: ['ignore', 'pipe', 'pipe'] },

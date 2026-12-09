@@ -18,7 +18,7 @@ actions:
   - { id: cwd-absent, label: Dossier absent, runner: script, cwd: ./nexiste-pas, command: ok.ps1 }
   - { id: extension, label: Extension inconnue, runner: script, command: note.txt }
   - { id: brief, label: Brief, runner: cloud-trigger, trigger_id: trig_1 }
-  # File et doublon (ADR-0011) : faux claude (AGENTICOS_CLAUDE, FAKE_CLAUDE_SCENARIO=attend-go) qui attend go-<cle>.
+  # File et doublon (ADR-0011) : faux claude (IZY_OS_CLAUDE, FAKE_CLAUDE_SCENARIO=attend-go) qui attend go-<cle>.
   - id: attend
     label: Attend un fichier go
     runner: claude

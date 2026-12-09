@@ -2,7 +2,7 @@
 
 Une action se déclare dans un manifeste YAML. Le registre est `actions.yaml` à la racine d'iZy OS, qui inclut les manifestes des fournisseurs (`include:`). Le serveur relit le registre seul quand un manifeste, une consigne ou un script change. Un manifeste cassé perd ses actions jusqu'à sa réparation, et ses erreurs s'affichent sur l'écran Lancer.
 
-Un exemple réel, tiré de `AgentPO/.agenticos/actions.yaml` :
+Un exemple réel, tiré de `AgentPO/.izy-os/actions.yaml` :
 
 ```yaml
 provider: AgentPO
@@ -67,7 +67,7 @@ Les autres champs :
 | `contexte_sujets` | aucun | `actifs` : à chaque run, iZy OS ajoute en fin de consigne la liste des sujets actifs (ou le seul sujet du run). Seule valeur permise ; permis avec `skill` (voir [la collecte du contexte](#collecte-du-contexte--fournit-pieces-contexte_sujets-et-le-bloc-pieces)) |
 | `corrections` | aucune | `true` ou `{ nombre, tel_quel, jours }` : le run reçoit mes décisions sur les runs précédents de la même action, dans un fichier (voir plus bas, ADR-0046) |
 
-Une `description` se met entre guillemets dès qu'elle contient `: ` ou `#`, comme tout texte YAML. Sont refusés : un saut de ligne, un caractère de contrôle, un caractère de direction du texte (U+061C, U+200E, U+200F, U+202A à U+202E, U+2066 à U+2069), un nombre, une liste ou un objet. « Une phrase, deux au plus » est une consigne de rédaction : le contrôle ne compte que les caractères. Les descriptions des actions d'AgentPO sont proposées dans `docs/sessions/2026-11-26-descriptions-actions-agentpo.md` : Arnaud les colle lui-même dans `.agenticos/actions.yaml` d'AgentPO, qu'AgenticOS ne modifie pas.
+Une `description` se met entre guillemets dès qu'elle contient `: ` ou `#`, comme tout texte YAML. Sont refusés : un saut de ligne, un caractère de contrôle, un caractère de direction du texte (U+061C, U+200E, U+200F, U+202A à U+202E, U+2066 à U+2069), un nombre, une liste ou un objet. « Une phrase, deux au plus » est une consigne de rédaction : le contrôle ne compte que les caractères. Les descriptions des actions d'AgentPO sont proposées dans `docs/sessions/2026-11-26-descriptions-actions-agentpo.md` : Arnaud les colle lui-même dans `.izy-os/actions.yaml` d'AgentPO, qu'izy-os ne modifie pas.
 
 
 `details` complète la description quand une phrase ne suffit pas à dire ce que fait l'action. L'infobulle déduit déjà du manifeste les paramètres, les étapes de parcours, le skill, la fiche d'agent, les `outputs` et les `proposable_tools` : `details` dit ce que ces champs ne disent pas. Exemple :
@@ -156,7 +156,7 @@ Avec `corrections`, un run reçoit mes décisions sur les runs précédents de l
 
 `nombre` va de 1 à 20, `tel_quel` de 0 à 10, `jours` de 7 à 90. `false` ou rien : aucune correction. Toute autre forme est une erreur de manifeste. Action `claude` seulement, permis avec `skill`.
 
-Au lancement, `agenticos run` écrit `runs\<id>\corrections\corrections.json` : les dernières décisions retouchées ou rejetées (`corrections`) et les dernières prises tel quel (`telQuel`), la plus récente d'abord, chacune avec :
+Au lancement, `izy-os run` écrit `runs\<id>\corrections\corrections.json` : les dernières décisions retouchées ou rejetées (`corrections`) et les dernières prises tel quel (`telQuel`), la plus récente d'abord, chacune avec :
 
 - l'**avant** : statut et cause du run décidé ; ses propositions pour une autorisation ou un refus ; ses questions et la recommandation de l'agent pour des réponses ;
 - l'**après** : les numéros accordés et refusés d'une autorisation, mes réponses (choix, « Autre », commentaire) ;

@@ -35,9 +35,9 @@ const roots: string[] = [];
 let fixture: RunsFixture;
 
 before(() => {
-  const state = mkdtempSync(path.join(tmpdir(), 'agenticos-state-'));
+  const state = mkdtempSync(path.join(tmpdir(), 'izy-os-state-'));
   roots.push(state);
-  process.env.AGENTICOS_STATE_DIR = state;
+  process.env.IZY_OS_STATE_DIR = state;
   fixture = copyRunsFixture();
   roots.push(fixture.root);
 });
@@ -185,12 +185,12 @@ function makeHub(options: { summarize?: (entry: IndexedRun) => never; read?: typ
 
 /** Dossier de runs propre au test unitaire (le hub lit runPath(entry.folder)). */
 function unitRunsDir(t: TestContext): string {
-  const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-hub-'));
+  const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-hub-'));
   roots.push(dir);
-  const previous = process.env.AGENTICOS_RUNS_DIR;
-  process.env.AGENTICOS_RUNS_DIR = dir;
+  const previous = process.env.IZY_OS_RUNS_DIR;
+  process.env.IZY_OS_RUNS_DIR = dir;
   t.after(() => {
-    process.env.AGENTICOS_RUNS_DIR = previous;
+    process.env.IZY_OS_RUNS_DIR = previous;
   });
   return dir;
 }
@@ -561,8 +561,8 @@ async function waitIdle(server: ServerHandle): Promise<void> {
 function launch(actionId: string, registryFile = scriptsRegistry): string {
   // Les runs plantés par addRunningRun ont le pid du test : ils occupent des places de la file (ADR-0011).
   const env = {
-    ...process.env, AGENTICOS_RUNS_DIR: fixture.runs, AGENTICOS_MAX_RUNS: '100',
-    AGENTICOS_LOCK_DIR: path.join(fixture.root, 'verrou'),
+    ...process.env, IZY_OS_RUNS_DIR: fixture.runs, IZY_OS_MAX_RUNS: '100',
+    IZY_OS_LOCK_DIR: path.join(fixture.root, 'verrou'),
   };
   const result = spawnSync(process.execPath, [cli, 'run', actionId, '--detach', '--registry', registryFile], {
     cwd: tmpdir(), encoding: 'utf8', env,
@@ -585,7 +585,7 @@ function stepsBeforeEnd(stream: SseStream): { count: number; lines: string[] } {
  * dépendre du rythme de la machine. Plafond d'attente propre au script : 60 s par marqueur, puis il continue.
  */
 function stepScriptRegistry(): { registryFile: string; dir: string } {
-  const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-pas-a-pas-'));
+  const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-pas-a-pas-'));
   roots.push(dir);
   const script = [
     'foreach ($n in 1..5) {',
@@ -902,7 +902,7 @@ describe('/api/events — repli sans watcher, arrêt', () => {
 
 describe('EventHub — registre relu à la demande (03-04, AC-1)', () => {
   it('rescan au balayage quand l’empreinte change ; premier balayage muet ; requête intermédiaire sans effet ; au plus un rescan', () => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-hub-registry-'));
+    const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-hub-registry-'));
     roots.push(dir);
     const file = path.join(dir, 'actions.yaml');
     const old = new Date('2026-01-01T00:00:00Z');
@@ -961,7 +961,7 @@ describe('EventHub — registre relu à la demande (03-04, AC-1)', () => {
 
 describe('EventHub — persona d’iZy relue à chaud (M4, lot P)', () => {
   it('`persona` au balayage quand une réplique change, sans rescan ; fichier cassé : rien, version précédente servie', () => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-hub-persona-'));
+    const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-hub-persona-'));
     roots.push(dir);
     const file = path.join(dir, 'persona.yaml');
     const old = new Date('2026-01-01T00:00:00Z');
@@ -1018,7 +1018,7 @@ describe('EventHub — persona d’iZy relue à chaud (M4, lot P)', () => {
 
 describe('EventHub — autonomie.json relu à chaud (#45)', () => {
   it('`autonomy` au balayage quand le fichier change (CLI compris), sans rescan ; rien sans changement', () => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-hub-autonomy-'));
+    const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-hub-autonomy-'));
     roots.push(dir);
     const file = path.join(dir, 'autonomie.json');
     const old = new Date('2026-01-01T00:00:00Z');

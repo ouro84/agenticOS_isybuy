@@ -1,5 +1,5 @@
 // Propositions d'un run (M3 lot C, ADR-0015) : ligne « Outils proposables », A_VALIDER lu par le worker, meta.json,
-// suite simple, CR plafonné. De bout en bout par le faux claude (AGENTICOS_CLAUDE) : jamais de claude réel.
+// suite simple, CR plafonné. De bout en bout par le faux claude (IZY_OS_CLAUDE) : jamais de claude réel.
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -36,7 +36,7 @@ let config: string;
 let out: string;
 
 before(() => {
-  scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-proposals-'));
+  scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-proposals-'));
   regDir = path.join(scratch, 'reg');
   runsDir = path.join(scratch, 'runs');
   lockDir = path.join(scratch, 'lock');
@@ -62,16 +62,16 @@ function cliRun(args: string[], extra: NodeJS.ProcessEnv = {}, input?: string) {
   for (const name of ['args.json', 'stdin.txt', 'sysprompt.md']) rmSync(recorded(name), { force: true });
   const env: NodeJS.ProcessEnv = {
     ...process.env,
-    AGENTICOS_RUNS_DIR: runsDir,
-    AGENTICOS_LOCK_DIR: lockDir,
-    AGENTICOS_CLAUDE: fakeClaude,
+    IZY_OS_RUNS_DIR: runsDir,
+    IZY_OS_LOCK_DIR: lockDir,
+    IZY_OS_CLAUDE: fakeClaude,
     CLAUDE_CONFIG_DIR: config,
     FAKE_CLAUDE_ARGS: recorded('args.json'),
     FAKE_CLAUDE_STDIN: recorded('stdin.txt'),
     FAKE_CLAUDE_SYSPROMPT: recorded('sysprompt.md'),
     ...extra,
   };
-  assert.equal(env.AGENTICOS_CLAUDE, fakeClaude, 'jamais de claude réel');
+  assert.equal(env.IZY_OS_CLAUDE, fakeClaude, 'jamais de claude réel');
   const result = spawnSync(process.execPath, [cli, ...args, '--registry', registryFile], {
     cwd: tmpdir(), encoding: 'utf8', env, ...(input !== undefined && { input }), timeout: 60_000,
   });
@@ -224,7 +224,7 @@ describe('runner : ligne « Outils proposables »', () => {
       prompt: 'Bonjour.', source: { file: 'f', line: 1 },
     } as ClaudeSnapshot;
     const run = (tools: unknown) => runClaude({ ...snapshot, proposableTools: tools as string[] }, {
-      onSpawn: () => assert.fail('claude lancé'), onEvent: () => {}, onSession: () => {}, env: { AGENTICOS_CLAUDE: fakeClaude },
+      onSpawn: () => assert.fail('claude lancé'), onEvent: () => {}, onSession: () => {}, env: { IZY_OS_CLAUDE: fakeClaude },
     });
     for (const tools of [['Bash(*)'], ['mcp__x__*'], [T1, 'mcp__x__a b'], ['--settings'], [42], 'mcp__x__a']) {
       await assert.rejects(run(tools), (error) => error instanceof LaunchError && /proposable/.test(error.message), JSON.stringify(tools));

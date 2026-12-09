@@ -1,4 +1,4 @@
-// Écrivain des pièces jointes d'un sujet (#76, ADR-0044) : `agenticos sujet attach`. Ajoute un lien à `documents` de
+// Écrivain des pièces jointes d'un sujet (#76, ADR-0044) : `izy-os sujet attach`. Ajoute un lien à `documents` de
 // `<subjectsDir>/<id>/sujet.yaml` (Document `yaml` : commentaires et ordre des clés gardés) ou copie un fichier dans
 // `<subjectsDir>/<id>/pj/`. Seul écrivain de `pj/`. Même protocole que `sujet lier` (ADR-0037) : sujet lisible et actif,
 // relecture octet à octet sous le verrou `subjects`, lstat et realpath avant l'écriture. Rien n'est écrit au premier refus.

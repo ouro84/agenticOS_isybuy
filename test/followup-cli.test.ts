@@ -1,4 +1,4 @@
-// `agenticos sujet suivi clore` (#159, ADR-0057) : codes de sortie comme `sujet marquer`, rien d'écrit au refus.
+// `izy-os sujet suivi clore` (#159, ADR-0057) : codes de sortie comme `sujet marquer`, rien d'écrit au refus.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -11,12 +11,12 @@ const cli = path.resolve('src/cli.ts');
 const MEP = '2026-09-02';
 let dir: string;
 const run = (...args: string[]) => spawnSync(process.execPath, [cli, 'sujet', 'suivi', ...args], {
-  encoding: 'utf8', env: { ...process.env, AGENTICOS_SUBJECTS_DIR: dir, AGENTICOS_LOCK_DIR: dir },
+  encoding: 'utf8', env: { ...process.env, IZY_OS_SUBJECTS_DIR: dir, IZY_OS_LOCK_DIR: dir },
 });
 const week = (debut: string) => ({ debut, sessions: 1, utilisateurs: 1, part: 1, clients: 1, gestes: [], qualite: null });
 
 before(async () => {
-  dir = mkdtempSync(path.join(tmpdir(), 'agenticos-followup-cli-'));
+  dir = mkdtempSync(path.join(tmpdir(), 'izy-os-followup-cli-'));
   mkdirSync(path.join(dir, 'panier'));
   writeFileSync(path.join(dir, 'panier', 'sujet.yaml'), 'titre: Panier\nparcours: produit\nstatut: actif\n');
   await recordReleves([{ sujet: 'panier', version: { id: '10234', nom: 'v', mep: MEP }, perimetre: { pages: ['a'], gestes: [] }, reference: referenceMondays(MEP).map(week), semaines: [] },

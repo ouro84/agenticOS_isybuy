@@ -13,7 +13,7 @@ import { isToneView } from '../web/src/izy/toneApi.ts';
 import { runMeta } from './fixtures/runs/setup.ts';
 import { waitUntil } from './helpers/wait.ts';
 
-const ENV_NAMES = ['AGENTICOS_RUNS_DIR', 'AGENTICOS_STATE_DIR', 'AGENTICOS_LOCK_DIR', 'CLAUDE_CONFIG_DIR'];
+const ENV_NAMES = ['IZY_OS_RUNS_DIR', 'IZY_OS_STATE_DIR', 'IZY_OS_LOCK_DIR', 'CLAUDE_CONFIG_DIR'];
 const savedEnv: Record<string, string | undefined> = {};
 
 let root: string;
@@ -66,7 +66,7 @@ async function writeRun(action: string, status: string, hoursAgo: number, verdic
 
 before(async () => {
   for (const name of ENV_NAMES) savedEnv[name] = process.env[name];
-  root = mkdtempSync(path.join(tmpdir(), 'agenticos-izy-ton-'));
+  root = mkdtempSync(path.join(tmpdir(), 'izy-os-izy-ton-'));
   runsDir = path.join(root, 'runs');
   work = path.join(root, 'work');
   const config = path.join(root, 'config');
@@ -76,8 +76,8 @@ before(async () => {
   const registryFile = path.join(root, 'actions.yaml');
   writeFileSync(registryFile, 'actions: []\n');
   Object.assign(process.env, {
-    AGENTICOS_RUNS_DIR: runsDir, AGENTICOS_STATE_DIR: path.join(root, 'state'),
-    AGENTICOS_LOCK_DIR: path.join(root, 'verrou'), CLAUDE_CONFIG_DIR: config,
+    IZY_OS_RUNS_DIR: runsDir, IZY_OS_STATE_DIR: path.join(root, 'state'),
+    IZY_OS_LOCK_DIR: path.join(root, 'verrou'), CLAUDE_CONFIG_DIR: config,
   });
   server = await startServer({
     port: 0, distDir: site, webDir: path.join(root, 'pas-de-web'), registryFile,

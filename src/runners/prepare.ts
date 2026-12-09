@@ -105,7 +105,7 @@ export async function runPrepare(
     },
     {
       ...options,
-      env: { ...options.env, AGENTICOS_PREPARE_DIR: dir },
+      env: { ...options.env, IZY_OS_PREPARE_DIR: dir },
       // Sortie d'un script qui manipule un jeton : secrets masqués ligne à ligne avant le transcript.
       onLine: (event) => options.onLine(event.stream === 'claude' ? event : { ...event, line: maskSecrets(event.line) }),
     },

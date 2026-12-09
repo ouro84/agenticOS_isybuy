@@ -7,12 +7,13 @@ import { randomBytes } from 'node:crypto';
 import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { hostname, uptime } from 'node:os';
 import path from 'node:path';
-import { AGENTICOS_ROOT, currentConfig } from '../config.ts';
+import { IZY_OS_ROOT, currentConfig } from '../config.ts';
 import { isRunIdShape } from '../contract/ids.ts';
 import { KEY_PATTERN, readRunTrigger } from '../autonomy/triggers.ts';
 import type { RunTrigger } from '../autonomy/triggers.ts';
 import { readRunCloud } from '../cloud/run-cloud.ts';
 import type { RunCloud } from '../cloud/run-cloud.ts';
+import { LEGACY_OS_PROVIDER, OS_PROVIDER } from '../registry/provider.ts';
 import { ID_PATTERN, questionsParamOf, SUBJECT_ID_PATTERN } from '../registry/schema.ts';
 import type { Action, ClaudeSnapshot } from '../registry/schema.ts';
 import type { PrepareRecord } from '../runners/prepare.ts';
@@ -38,8 +39,8 @@ import { readTreated } from './treated.ts';
 import type { TreatedItem } from './treated.ts';
 import { isRecord, stripBom } from '../util/guards.ts';
 
-/** Racine d'AgenticOS, déduite de l'emplacement du code et non du dossier courant (ADR-0009) ; définie dans config.ts. */
-export { AGENTICOS_ROOT };
+/** Racine d'iZy OS, déduite de l'emplacement du code et non du dossier courant (ADR-0009) ; définie dans config.ts. */
+export { IZY_OS_ROOT };
 
 /** Délai au-delà duquel un run sans pid de worker est considéré comme jamais démarré. */
 export const WORKER_START_GRACE_MS = 60_000;
@@ -249,18 +250,18 @@ export interface RunMeta {
   cloud?: RunCloud | null;
 }
 
-/** Dossier des runs : `AGENTICOS_RUNS_DIR`, sinon `runsDir` de la configuration (ADR-0026), sinon `<racine>/runs`. */
+/** Dossier des runs : `IZY_OS_RUNS_DIR`, sinon `runsDir` de la configuration (ADR-0026), sinon `<racine>/runs`. */
 export function runsDir(): string {
-  const override = process.env.AGENTICOS_RUNS_DIR;
+  const override = process.env.IZY_OS_RUNS_DIR;
   return override ? path.resolve(override) : currentConfig().values.runsDir;
 }
 
 /**
- * Dossier d'état du serveur (journal de débogage de la sonde du login) : `AGENTICOS_STATE_DIR`, sinon `stateDir` de la
+ * Dossier d'état du serveur (journal de débogage de la sonde du login) : `IZY_OS_STATE_DIR`, sinon `stateDir` de la
  * configuration, sinon `<racine>/state`. La variable est relue à chaque appel ; la configuration, une fois par process.
  */
 export function stateDir(): string {
-  const override = process.env.AGENTICOS_STATE_DIR;
+  const override = process.env.IZY_OS_STATE_DIR;
   return override ? path.resolve(override) : currentConfig().values.stateDir;
 }
 
@@ -271,7 +272,7 @@ export function runPath(id: string, file?: string): string {
 /**
  * Forme acceptable d'un id de run avant toute résolution : un nom de dossier seul (ni séparateur, ni `:`, ni
  * caractère de contrôle, ni `..`, ni point initial), 200 caractères au plus. Partagée par le serveur (route Stop,
- * ingestion), `agenticos stop` et le front : définie dans le contrat (ADR-0060).
+ * ingestion), `izy-os stop` et le front : définie dans le contrat (ADR-0060).
  */
 export { isRunIdShape };
 
@@ -330,9 +331,9 @@ export interface RunLink {
   modelChoice?: ModelChoice | null;
   /** Geste automatique (ADR-0047) : composé par `continue --auto` ; aucune clé écrite hors geste automatique. */
   auto?: RunAuto | null;
-  /** Départ d'un déclencheur d'événement (ADR-0050) : composé par `agenticos run --declencheur` sous le verrou ; aucune clé écrite sinon. */
+  /** Départ d'un déclencheur d'événement (ADR-0050) : composé par `izy-os run --declencheur` sous le verrou ; aucune clé écrite sinon. */
   declencheur?: RunTrigger | null;
-  /** Run rapatrié du cloud (ADR-0056) : composé par `agenticos run --depot | --passage` ; aucune clé écrite sinon. */
+  /** Run rapatrié du cloud (ADR-0056) : composé par `izy-os run --depot | --passage` ; aucune clé écrite sinon. */
   cloud?: RunCloud | null;
 }
 
@@ -604,7 +605,9 @@ export function normalizeMeta(raw: unknown): RunMeta | null {
   if (typeof raw.actionId !== 'string' || raw.actionId === '') return null;
   if (typeof raw.status !== 'string' || !RUN_STATUSES.includes(raw.status)) return null;
   if (typeof raw.createdAt !== 'string' || Number.isNaN(Date.parse(raw.createdAt))) return null;
-  return fillMeta(raw);
+  const meta = fillMeta(raw);
+  // Run d'avant #51 : servi sous le fournisseur actuel de l'OS ; le fichier n'est pas réécrit (D485).
+  return meta.provider === LEGACY_OS_PROVIDER ? { ...meta, provider: OS_PROVIDER } : meta;
 }
 
 /** Meta complété sans perdre de champ inconnu : sert aux écritures sur un meta.json antérieur. */

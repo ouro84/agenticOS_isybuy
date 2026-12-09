@@ -1,5 +1,5 @@
 // Mode skill du runner claude (03-05, ADR-0014) : motif des paramètres, instantané, arguments de claude, suite d'un
-// run skill, API des actions. Jamais de claude réel : le faux claude (AGENTICOS_CLAUDE) enregistre ce qu'il reçoit.
+// run skill, API des actions. Jamais de claude réel : le faux claude (IZY_OS_CLAUDE) enregistre ce qu'il reçoit.
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -36,7 +36,7 @@ let extraDir: string;
 let secretDir: string;
 
 before(() => {
-  scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-skill-'));
+  scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-skill-'));
   extraDir = path.join(scratch, 'dossier en plus');
   secretDir = path.join(scratch, 'secret');
   mkdirSync(extraDir);
@@ -334,7 +334,7 @@ describe('buildContinuation : suite d’un run en mode skill', () => {
 
 // --- CLI de bout en bout, avec le faux claude ----------------------------------------------------------------------
 
-describe('agenticos run / continue en mode skill (CLI, faux claude)', () => {
+describe('izy-os run / continue en mode skill (CLI, faux claude)', () => {
   let runsDir: string;
   let lockDir: string;
   let config: string;
@@ -359,9 +359,9 @@ describe('agenticos run / continue en mode skill (CLI, faux claude)', () => {
     for (const name of ['args.json', 'stdin.txt', 'sysprompt.md']) rmSync(recorded(name), { force: true });
     const env: NodeJS.ProcessEnv = {
       ...process.env,
-      AGENTICOS_RUNS_DIR: runsDir,
-      AGENTICOS_LOCK_DIR: lockDir,
-      AGENTICOS_CLAUDE: fakeClaude,
+      IZY_OS_RUNS_DIR: runsDir,
+      IZY_OS_LOCK_DIR: lockDir,
+      IZY_OS_CLAUDE: fakeClaude,
       CLAUDE_CONFIG_DIR: config,
       FAKE_CLAUDE_ARGS: recorded('args.json'),
       FAKE_CLAUDE_STDIN: recorded('stdin.txt'),
@@ -369,7 +369,7 @@ describe('agenticos run / continue en mode skill (CLI, faux claude)', () => {
       ...extra,
     };
     // Herméticité : jamais de claude réel.
-    assert.equal(env.AGENTICOS_CLAUDE, fakeClaude);
+    assert.equal(env.IZY_OS_CLAUDE, fakeClaude);
     const result = spawnSync(process.execPath, [cli, ...args, '--registry', registryFile], {
       cwd: tmpdir(), encoding: 'utf8', env, ...(input !== undefined && { input }), timeout: 60_000,
     });
@@ -481,19 +481,19 @@ describe('agenticos run / continue en mode skill (CLI, faux claude)', () => {
     }
   });
 
-  it('consigne commune absente ou préambule absent → ECHEC avant tout lancement ; AGENTICOS_SKILL_PREAMBLE la remplace', () => {
+  it('consigne commune absente ou préambule absent → ECHEC avant tout lancement ; IZY_OS_SKILL_PREAMBLE la remplace', () => {
     const missing = path.join(scratch, 'absent-skill.md');
-    const noSkill = cliRun(['run', 'skill-nu'], { AGENTICOS_SKILL_PREAMBLE: missing });
+    const noSkill = cliRun(['run', 'skill-nu'], { IZY_OS_SKILL_PREAMBLE: missing });
     assert.equal(noSkill.code, 1);
     assert.equal(readMetaOf(noSkill.id!).status, 'ECHEC');
     assert.equal(readMetaOf(noSkill.id!).cause, `consigne commune du mode skill introuvable : ${missing}`);
     assert.equal(readMetaOf(noSkill.id!).childPid, null);
-    const noPreamble = cliRun(['run', 'skill-nu'], { AGENTICOS_PREAMBLE: missing });
+    const noPreamble = cliRun(['run', 'skill-nu'], { IZY_OS_PREAMBLE: missing });
     assert.equal(readMetaOf(noPreamble.id!).cause, `préambule introuvable : ${missing}`);
 
     const custom = path.join(scratch, 'skill-perso.md');
     writeFileSync(custom, 'Consigne commune de test.\n\n');
-    const replaced = cliRun(['run', 'skill-nu'], { AGENTICOS_SKILL_PREAMBLE: custom });
+    const replaced = cliRun(['run', 'skill-nu'], { IZY_OS_SKILL_PREAMBLE: custom });
     assert.equal(replaced.code, 0, replaced.stderr);
     assert.equal(sysprompt(), `${statut}\n\n${AUCUN}\n\nConsigne commune de test.\n`);
   });
@@ -577,7 +577,7 @@ describe('agenticos run / continue en mode skill (CLI, faux claude)', () => {
 describe('/api/actions et POST /api/runs : skill et pattern', () => {
   const empty: IndexReader = { epoch: 0, startedAt: '', list: () => [], get: () => undefined, report: () => null, errors: () => [] };
   const calls: LaunchRequest[] = [];
-  const headers = { host: '127.0.0.1:1', 'x-agenticos': '1', 'content-type': 'application/json' };
+  const headers = { host: '127.0.0.1:1', 'x-izy-os': '1', 'content-type': 'application/json' };
   const makeApp = () => createApp({
     index: empty, marks: new MarksStore({ index: { ...empty, setMarks: () => {} } }), search: new SearchIndex(), distDir: skillDir,
     getPort: () => 1, registry: loadRegistry(registryFile), registryFile,

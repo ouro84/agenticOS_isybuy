@@ -2,6 +2,8 @@
 
 Statut : Acceptée · 8 décembre 2026
 
+Noms techniques renommés par ADR-0066 (#51) : `agenticos` → `izy-os`.
+
 Issue #11 (M10), grilling du 8 décembre 2026 (`.paul/phases/11-partage/11-grilling.md`, D387 à D400). Précise ADR-0001 (la liste en dur des fournisseurs disparaît du code) et ADR-0013 (la relecture à chaud surveille aussi les racines de découverte et le fichier des accords), sans les remplacer.
 
 ## Contexte

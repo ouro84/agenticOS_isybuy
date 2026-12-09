@@ -1,4 +1,4 @@
-# CI AgenticOS (issue #32) : typecheck, tests et build sur Windows.
+# CI iZy OS (issue #32) : typecheck, tests et build sur Windows.
 # La suite dépend de Windows (named pipes, PowerShell 5.1, Planificateur) : un seul runner, windows-latest.
 name: CI
 
@@ -22,9 +22,9 @@ jobs:
     timeout-minutes: 30
     env:
       # Garde : le CI ne lance jamais un vrai claude. Chemin dédié et inexistant ; les tests qui lancent un run
-      # posent leur propre AGENTICOS_CLAUDE vers test/fixtures/fake-claude.mjs, qui prend le dessus.
-      # Effet de bord voulu : le toast Windows est coupé (AGENTICOS_CLAUDE défini).
-      AGENTICOS_CLAUDE: ${{ github.workspace }}\ci-no-real-claude.exe
+      # posent leur propre IZY_OS_CLAUDE vers test/fixtures/fake-claude.mjs, qui prend le dessus.
+      # Effet de bord voulu : le toast Windows est coupé (IZY_OS_CLAUDE défini).
+      IZY_OS_CLAUDE: ${{ github.workspace }}\ci-no-real-claude.exe
     defaults:
       run:
         shell: pwsh

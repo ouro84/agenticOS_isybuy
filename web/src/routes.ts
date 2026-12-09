@@ -121,7 +121,7 @@ export const subjectPath = (id: string): string => `${SUBJECTS_PATH}/${encodeURI
 export const subjectFollowupPath = (id: string, version?: string): string =>
   `${subjectPath(id)}/suivi${version ? `?livraison=${encodeURIComponent(version)}` : ''}`;
 
-const NAV_EVENT = 'agenticos:navigate';
+const NAV_EVENT = 'izy-os:navigate';
 
 /** Rend vrai quand l'URL a changé (faux : déjà sur cette page, rien ne s'est passé). */
 export function navigate(path: string): boolean {

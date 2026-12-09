@@ -144,7 +144,7 @@ describe('readSeason : saison × préférence', () => {
 
 describe('constantes et snowflakeCount', () => {
   it('valeurs de l’ADR-0035', () => {
-    assert.equal(SEASON_DATE_KEY, 'agenticos:izy:date');
+    assert.equal(SEASON_DATE_KEY, 'izy-os:izy:date');
     assert.equal(SNOW_FLAKES, 30);
     assert.equal(SNOW_FLAKES_NARROW, 20);
     assert.equal(SNOW_NARROW_MAX, 600);
@@ -237,7 +237,7 @@ describe('console.info de la date simulée', () => {
     seasonDate({ storage: fakeStorage('2026-12-11'), now: () => 0 });
     assert.equal(info.mock.calls.length, 1, `${info.mock.calls.length} appels de console.info`);
     const message = String(info.mock.calls[0]!.arguments[0]);
-    assert.match(message, /^iZy : date simulée \d{4}-\d{2}-\d{2} \(agenticos:izy:date\)$/);
+    assert.match(message, /^iZy : date simulée \d{4}-\d{2}-\d{2} \(izy-os:izy:date\)$/);
   });
   it('rien d’écrit quand la date est réelle', () => {
     const before = info.mock.calls.length;

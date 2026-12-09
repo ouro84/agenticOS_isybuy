@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// Point d'entrée du CLI agenticos.
+// Point d'entrée du CLI izy-os.
 
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { hostname } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { keyProblem, sourceProblem } from './autonomy/triggers.ts';
-import { AGENTICOS_ROOT, configConsoleLines, currentConfig, scheduleFolderProblem } from './config.ts';
+import { IZY_OS_ROOT, configConsoleLines, currentConfig, scheduleFolderProblem } from './config.ts';
 import { parseProviderArgs, runProviderDecision } from './federation/command.ts';
 import { loadPosteRegistry } from './federation/poste.ts';
 import { questionsParamOf, SUBJECT_ID_PATTERN } from './registry/schema.ts';
@@ -49,7 +49,7 @@ import { routineName, writeRoutine } from './cloud/routine.ts';
 import { createSubject, inheritedSubject, listSubjects, parseDocumentOption } from './subjects/store.ts';
 import type { SubjectDocument } from './subjects/store.ts';
 
-const USAGE = `Usage : agenticos <commande> [options]
+const USAGE = `Usage : izy-os <commande> [options]
 
 Commandes :
   actions     Liste les actions du registre et ses erreurs
@@ -157,7 +157,7 @@ Commandes :
            [--jours lun,mer | tous|ouvres] [--semaines 1-4] [--heures 1-23 --debut HH:MM --fin HH:MM] [--param nom=valeur]...
   schedule enable|disable|delete|reprendre <action>
               Tâches du Planificateur Windows (ADR-0051) : seul écrivain, sous le verrou « schedule ». Écrit
-              <scheduleFolder><action> (\AgenticOS\ par défaut) ; relit avant et après l'écriture. set crée ou
+              <scheduleFolder><action> (\izy-os\ par défaut) ; relit avant et après l'écriture. set crée ou
               remplace la tâche ; une tâche d'un autre dossier, hors modèles ou de commande étrangère reste
               en lecture seule. reprendre recrée une tâche héritée sous <scheduleFolder>, puis désactive
               l'ancienne (sans la supprimer). --registry <fichier> autre registre. Codes : 0 fait, 2 refus
@@ -165,7 +165,7 @@ Commandes :
   suggestions [--json] [--registry <fichier>]
               Cadences et accords d'autonomie que les manifestes suggèrent (ADR-0064), face aux tâches du
               Planificateur et à autonomie.json. Lecture seule : rien n'est planifié ni accordé. Chaque case
-              donne la commande à lancer (agenticos schedule … ou agenticos autonomie …) ; [x] cochée par
+              donne la commande à lancer (izy-os schedule … ou izy-os autonomie …) ; [x] cochée par
               défaut (cadence sans tâche), [ ] décochée (autonomie, tâche réglée autrement, tâche héritée).
               --json : forme lue par la procédure d'installation (schemaVersion 1). Code 0, 2 erreur d'usage
   sujet new --titre <texte> --parcours <id> [--notion <URL>] [--jira <CLE>]... [--document <[titre|]URL>]... [--id <slug>]
@@ -245,7 +245,7 @@ Options :
   -h, --help  Affiche cette aide`;
 
 /**
- * Registre sans `--registry` : `registry` de la configuration (ADR-0026), sinon actions.yaml à la racine d'AgenticOS,
+ * Registre sans `--registry` : `registry` de la configuration (ADR-0026), sinon actions.yaml à la racine d'iZy OS,
  * déduit de l'emplacement du code et non du dossier courant.
  */
 const defaultRegistry = (): string => currentConfig().values.registry;
@@ -293,7 +293,7 @@ class UsageError extends Error {}
 
 /**
  * `run` accepte des paramètres libres : --nom valeur ou --nom=valeur. `--replay-of <id>` (Rejouer, ADR-0012) a sa
- * branche ; `--continue-of` est réservé (la suite passe par `agenticos continue`).
+ * branche ; `--continue-of` est réservé (la suite passe par `izy-os continue`).
  */
 function parseRunArgs(args: string[]): {
   actionId: string; params: ParamValues; detached: boolean; registry?: string; replayOf?: string; subject?: string; questionsFrom?: string; expect?: string;
@@ -364,11 +364,11 @@ function parseRunArgs(args: string[]): {
       if (depot !== undefined || passage !== undefined) throw new UsageError('--depot ou --passage, une seule fois');
       if (name === 'depot') depot = value;
       else passage = value;
-    } else if (name === 'continue-of') throw new UsageError('--continue-of est réservé : agenticos continue <id>');
+    } else if (name === 'continue-of') throw new UsageError('--continue-of est réservé : izy-os continue <id>');
     else if (Object.hasOwn(params, name)) throw new UsageError(`--${name} donné deux fois`);
     else params[name] = value;
   }
-  if (actionId === undefined) throw new UsageError('action manquante : agenticos run <action>');
+  if (actionId === undefined) throw new UsageError('action manquante : izy-os run <action>');
   // Envoi des questions d'un run (ADR-0031) : rien d'autre que l'action, l'origine et l'empreinte (--detach et --registry
   // restent permis) ; --expect ne s'emploie qu'avec --questions-from.
   if (questionsFrom === undefined && expect !== undefined) throw new UsageError('--expect ne s’emploie qu’avec --questions-from (run) ou --allow (continue)');
@@ -460,7 +460,7 @@ async function commandRun(args: string[], argv: string[]): Promise<number> {
 }
 
 /**
- * `agenticos run <action> --depot | --passage` (ADR-0056) : action `cloud: true` du registre, dépôt ou passage relu depuis
+ * `izy-os run <action> --depot | --passage` (ADR-0056) : action `cloud: true` du registre, dépôt ou passage relu depuis
  * le dossier du run de rapatriement (chemin déduit des ids) et revalidé, puis, sous le verrou de la file, refus d'un dépôt
  * déjà rapatrié (code 4) et création ; la copie va dans le run avant son worker, qui ne lance aucun agent.
  */
@@ -502,7 +502,7 @@ async function commandImport(
 }
 
 /**
- * `agenticos run <cible> --questions-from <id> --expect <empreinte>` (ADR-0031) : les questions du run d'origine sont
+ * `izy-os run <cible> --questions-from <id> --expect <empreinte>` (ADR-0031) : les questions du run d'origine sont
  * composées ici, jamais passées en argument. Contrôles 1 à 5 par `prepareSend`, sujet hérité du run d'origine (ADR-0029),
  * puis, sous le verrou de la file : anti-doublon `questions:<origine>` (code 4), garde de l'envoi (code 2), création.
  * Tout refus de précondition commence par « Envoi impossible : » ; aucun run n'est créé.
@@ -533,7 +533,7 @@ async function commandSend(
 /** Valeur de --jira : répétable, chaque occurrence peut être une liste séparée par des virgules. */
 const splitJira = (values: string[] | undefined): string[] => (values ?? []).flatMap((value) => value.split(',')).map((key) => key.trim()).filter((key) => key !== '');
 
-/** `agenticos sujet new | list | marquer` (ADR-0029, ADR-0032). Le serveur ne crée jamais de sujet lui-même. */
+/** `izy-os sujet new | list | marquer` (ADR-0029, ADR-0032). Le serveur ne crée jamais de sujet lui-même. */
 async function commandSujet(args: string[]): Promise<number> {
   const [sub, ...rest] = args;
   if (sub === 'new') return commandSujetNew(rest);
@@ -547,12 +547,12 @@ async function commandSujet(args: string[]): Promise<number> {
 
 class BrokenRegistryError extends Error {}
 
-/** `agenticos sujet suivi clore [--] <sujet> <version>` (#159, ADR-0057) : pose la demande de clôture d'un suivi (seul écrivain avec le worker). */
+/** `izy-os sujet suivi clore [--] <sujet> <version>` (#159, ADR-0057) : pose la demande de clôture d'un suivi (seul écrivain avec le worker). */
 async function commandSujetSuivi(args: string[]): Promise<number> {
   const [action, ...rest] = args;
   if (action !== 'clore') throw new UsageError(action ? `sous-commande inconnue : sujet suivi ${action}` : 'sous-commande attendue : sujet suivi clore');
   const { positionals } = parseArgs({ args: rest, allowPositionals: true, strict: true, options: {} });
-  const form = 'agenticos sujet suivi clore [--] <sujet> <version>';
+  const form = 'izy-os sujet suivi clore [--] <sujet> <version>';
   if (positionals.length < 2) throw new UsageError(`argument manquant (sujet et version) : ${form}`);
   if (positionals.length > 2) throw new UsageError(`argument en trop : ${positionals[2]}`);
   const [id, version] = positionals;
@@ -568,13 +568,13 @@ async function commandSujetSuivi(args: string[]): Promise<number> {
 }
 
 /**
- * `agenticos sujet lier --notion=<url> [--] <id>` (#38, D150, ADR-0037) : seul écrivain de la ligne `notion` de sujet.yaml.
+ * `izy-os sujet lier --notion=<url> [--] <id>` (#38, D150, ADR-0037) : seul écrivain de la ligne `notion` de sujet.yaml.
  * Sortie stable : `Sujet <id> lié` (code 0) ; refus motivé `Rattachement impossible : <raison>` sur stderr (code 2) ; verrou
  * non obtenu ou écriture impossible (code 1).
  */
 async function commandSujetLier(args: string[]): Promise<number> {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, strict: true, options: { notion: { type: 'string' } } });
-  const form = 'agenticos sujet lier --notion=<url> [--] <id>';
+  const form = 'izy-os sujet lier --notion=<url> [--] <id>';
   if (values.notion === undefined) throw new UsageError(`--notion manquant : ${form}`);
   if (positionals.length < 1) throw new UsageError(`id de sujet manquant : ${form}`);
   if (positionals.length > 1) throw new UsageError(`argument en trop : ${positionals[1]}`);
@@ -588,7 +588,7 @@ async function commandSujetLier(args: string[]): Promise<number> {
 }
 
 /**
- * `agenticos sujet attach (--url=<url> [--titre=<texte>] | --fichier=<chemin> [--nom=<nom>]) [--] <id>` (#76, ADR-0044) :
+ * `izy-os sujet attach (--url=<url> [--titre=<texte>] | --fichier=<chemin> [--nom=<nom>]) [--] <id>` (#76, ADR-0044) :
  * seul écrivain de `documents` (ajout) et de `pj/`. Code 0 et `Pièce jointe ajoutée : <nom>` ; refus `Ajout impossible : <raison>`
  * sur stderr (code 2) ; verrou non obtenu ou écriture impossible (code 1).
  */
@@ -597,7 +597,7 @@ async function commandSujetAttach(args: string[]): Promise<number> {
     args, allowPositionals: true, strict: true,
     options: { url: { type: 'string' }, titre: { type: 'string' }, fichier: { type: 'string' }, nom: { type: 'string' } },
   });
-  const form = 'agenticos sujet attach (--url=<url> [--titre=<texte>] | --fichier=<chemin> [--nom=<nom>]) [--] <id>';
+  const form = 'izy-os sujet attach (--url=<url> [--titre=<texte>] | --fichier=<chemin> [--nom=<nom>]) [--] <id>';
   if ((values.url === undefined) === (values.fichier === undefined)) throw new UsageError(`exactement une des options --url et --fichier est attendue : ${form}`);
   if (values.titre !== undefined && values.url === undefined) throw new UsageError(`--titre va avec --url : ${form}`);
   if (values.nom !== undefined && values.fichier === undefined) throw new UsageError(`--nom va avec --fichier : ${form}`);
@@ -616,13 +616,13 @@ async function commandSujetAttach(args: string[]): Promise<number> {
   return 0;
 }
 
-/** `agenticos sujet marquer [--annuler] [--registry <f>] [--] <id> <etape> [fait|sans-objet]` (ADR-0032) : seul écrivain d'etapes.json. */
+/** `izy-os sujet marquer [--annuler] [--registry <f>] [--] <id> <etape> [fait|sans-objet]` (ADR-0032) : seul écrivain d'etapes.json. */
 async function commandSujetMarquer(args: string[]): Promise<number> {
   const { values, positionals } = parseArgs({
     args, allowPositionals: true, strict: true,
     options: { annuler: { type: 'boolean', default: false }, registry: { type: 'string' } },
   });
-  const form = 'agenticos sujet marquer [--annuler] <id> <etape> [fait|sans-objet]';
+  const form = 'izy-os sujet marquer [--annuler] <id> <etape> [fait|sans-objet]';
   const expected = values.annuler ? 2 : 3;
   if (positionals.length < expected) throw new UsageError(values.annuler ? `argument manquant : ${form}` : `argument manquant (id, étape et état fait ou sans-objet) : ${form}`);
   if (positionals.length > expected) throw new UsageError(`argument en trop : ${positionals[expected]}`);
@@ -642,7 +642,7 @@ async function commandSujetMarquer(args: string[]): Promise<number> {
     result = await markStep({ id, stepId, state: values.annuler ? null : (state as StepMarkState), journeyHas });
   } catch (error) {
     if (!(error instanceof BrokenRegistryError)) throw error;
-    console.error('Marquage impossible : registre inutilisable ou sans parcours (voir agenticos actions), les étapes ne peuvent pas être vérifiées');
+    console.error('Marquage impossible : registre inutilisable ou sans parcours (voir izy-os actions), les étapes ne peuvent pas être vérifiées');
     return 2;
   }
   if (!result.ok) {
@@ -662,8 +662,8 @@ function commandSujetNew(args: string[]): number {
     },
   });
   if (positionals.length > 0) throw new UsageError(`argument en trop : ${positionals[0]}`);
-  if (values.titre === undefined) throw new UsageError('--titre manquant : agenticos sujet new --titre <texte> --parcours <id>');
-  if (values.parcours === undefined) throw new UsageError('--parcours manquant : agenticos sujet new --titre <texte> --parcours <id>');
+  if (values.titre === undefined) throw new UsageError('--titre manquant : izy-os sujet new --titre <texte> --parcours <id>');
+  if (values.parcours === undefined) throw new UsageError('--parcours manquant : izy-os sujet new --titre <texte> --parcours <id>');
   const registry = loadPosteRegistry(values.registry ? path.resolve(values.registry) : defaultRegistry());
   const known = (registry.journeys ?? []).map((journey) => journey.id);
   if (!SUBJECT_ID_PATTERN.test(values.parcours) || !known.includes(values.parcours)) {
@@ -717,7 +717,7 @@ function commandSujetList(args: string[]): number {
   return problems ? 1 : 0;
 }
 
-/** Délai de lecture de la consigne sur l'entrée standard (`AGENTICOS_STDIN_TIMEOUT_MS`, défaut 10 s). */
+/** Délai de lecture de la consigne sur l'entrée standard (`IZY_OS_STDIN_TIMEOUT_MS`, défaut 10 s). */
 const DEFAULT_STDIN_TIMEOUT_MS = 10_000;
 
 /**
@@ -739,7 +739,7 @@ async function readPromptBytes(promptFile: string | undefined, limit: PromptLimi
     return { bytes: readFileSync(file) };
   }
   if (process.stdin.isTTY) return limit.optional ? { bytes: new Uint8Array() } : { error: 'consigne absente : --prompt-file <chemin>, ou consigne sur l’entrée standard' };
-  const timeoutMs = readPositiveInt('AGENTICOS_STDIN_TIMEOUT_MS', DEFAULT_STDIN_TIMEOUT_MS);
+  const timeoutMs = readPositiveInt('IZY_OS_STDIN_TIMEOUT_MS', DEFAULT_STDIN_TIMEOUT_MS);
   return new Promise((resolve) => {
     const chunks: Buffer[] = [];
     let size = 0;
@@ -767,7 +767,7 @@ async function readPromptBytes(promptFile: string | undefined, limit: PromptLimi
 }
 
 /**
- * `agenticos continue <id>` (ADR-0012) : reprend la session claude d'un run fini par `--resume --fork-session`, avec
+ * `izy-os continue <id>` (ADR-0012) : reprend la session claude d'un run fini par `--resume --fork-session`, avec
  * une consigne lue sur `--prompt-file` ou l'entrée standard. Ordre : forme de l'id, existence, markOrphan, consigne,
  * registre, préconditions, instantané, lancement par la file. Toute précondition non remplie → code 2, aucun run.
  * `--allow 1,3` (ADR-0015) : Autoriser et continuer un run A_VALIDER, consigne générée (src/runs/authorize.ts) ; tout
@@ -790,7 +790,7 @@ async function commandContinue(args: string[], argv: string[]): Promise<number> 
     },
   });
   const [id, ...extra] = positionals;
-  if (!id) throw new UsageError('id manquant : agenticos continue <id>');
+  if (!id) throw new UsageError('id manquant : izy-os continue <id>');
   if (extra.length > 0) throw new UsageError(`argument en trop : ${extra[0]}`);
   // Genre de suite (src/runs/suite.ts) : --auto (ADR-0047) passe avant --allow (ADR-0015), sinon Continuer (ADR-0012).
   const kind: SuiteKind = values.auto ? 'auto' : values.allow !== undefined ? 'autoriser' : 'continuer';
@@ -813,7 +813,7 @@ async function commandContinue(args: string[], argv: string[]): Promise<number> 
 }
 
 /**
- * `agenticos autonomie` (ADR-0047) : seul écrivain d'`autonomie.json`, sous le verrou de la file. Codes : 0 écrit ou déjà
+ * `izy-os autonomie` (ADR-0047) : seul écrivain d'`autonomie.json`, sous le verrou de la file. Codes : 0 écrit ou déjà
  * dans cet état, 2 refus « Autonomie impossible : » ou erreur d'usage, 1 verrou non obtenu ou écriture impossible.
  */
 async function commandAutonomie(args: string[]): Promise<number> {
@@ -837,7 +837,7 @@ async function commandAutonomie(args: string[]): Promise<number> {
 }
 
 /**
- * `agenticos fournisseur` (#11) : seul écrivain de `fournisseurs.json`, sous le verrou de la file. Codes : 0 écrit ou déjà
+ * `izy-os fournisseur` (#11) : seul écrivain de `fournisseurs.json`, sous le verrou de la file. Codes : 0 écrit ou déjà
  * dans cet état, 2 refus « Fournisseur impossible : » ou erreur d'usage, 1 verrou non obtenu ou écriture impossible.
  */
 async function commandFournisseur(args: string[]): Promise<number> {
@@ -851,7 +851,7 @@ async function commandFournisseur(args: string[]): Promise<number> {
 }
 
 /**
- * `agenticos diagnostic` (#223, ADR-0063) : étage Node du diagnostic du poste, en lecture seule. Le JSON sort en ASCII pur :
+ * `izy-os diagnostic` (#223, ADR-0063) : étage Node du diagnostic du poste, en lecture seule. Le JSON sort en ASCII pur :
  * Test-Station.ps1 lit la sortie dans la page de code de la console.
  */
 async function commandDiagnostic(args: string[]): Promise<number> {
@@ -861,7 +861,7 @@ async function commandDiagnostic(args: string[]): Promise<number> {
   });
   const config = currentConfig();
   const result = await diagnose({
-    root: AGENTICOS_ROOT,
+    root: IZY_OS_ROOT,
     appDesktop: values['app-desktop'],
     virtualClaude: values['copie-virtuelle-claude'],
     env: process.env,
@@ -871,7 +871,7 @@ async function commandDiagnostic(args: string[]): Promise<number> {
     dashboard: () => {
       const dist = defaultDistDir();
       if (!existsSync(path.join(dist, 'index.html'))) return 'absent';
-      return isDashboardStale(dist, path.join(AGENTICOS_ROOT, 'web')) ? 'perime' : 'ok';
+      return isDashboardStale(dist, path.join(IZY_OS_ROOT, 'web')) ? 'perime' : 'ok';
     },
     tasks: async () => parseTasks(await readWithPowerShell(validFolders(foldersFromEnv()).folders).output),
     health: async (port) => {
@@ -893,7 +893,7 @@ async function commandDiagnostic(args: string[]): Promise<number> {
 }
 
 /**
- * `agenticos schedule` (ADR-0051) : seul écrivain des tâches du Planificateur, sous le verrou nommé `schedule`. Codes : 0 fait,
+ * `izy-os schedule` (ADR-0051) : seul écrivain des tâches du Planificateur, sous le verrou nommé `schedule`. Codes : 0 fait,
  * 2 refus « Planification impossible : » ou erreur d'usage, 1 verrou non obtenu ou échec technique.
  */
 async function commandSchedule(args: string[]): Promise<number> {
@@ -920,7 +920,7 @@ async function commandSchedule(args: string[]): Promise<number> {
   try {
     return await runScheduleOp(parsed.actionId, parsed.op, {
       actions: registry.actions, scheduleFolder: config.scheduleFolder, taskFolders: folders,
-      context: { systemRoot: process.env.SystemRoot ?? process.env.windir ?? 'C:\\Windows', nodePath: process.execPath, root: AGENTICOS_ROOT },
+      context: { systemRoot: process.env.SystemRoot ?? process.env.windir ?? 'C:\\Windows', nodePath: process.execPath, root: IZY_OS_ROOT },
       read: async () => parseTasks(await readWithPowerShell(folders).output),
       write: powerShellWriter(),
       now: () => new Date(),
@@ -933,7 +933,7 @@ async function commandSchedule(args: string[]): Promise<number> {
 }
 
 /**
- * `agenticos suggestions` (#222, ADR-0064) : lecture seule du registre, du Planificateur et d'`autonomie.json`. Un
+ * `izy-os suggestions` (#222, ADR-0064) : lecture seule du registre, du Planificateur et d'`autonomie.json`. Un
  * Planificateur ou un `autonomie.json` illisibles donnent des cases d'état inconnu, jamais un échec : code 0.
  */
 async function commandSuggestions(args: string[]): Promise<number> {
@@ -961,7 +961,7 @@ async function commandSuggestions(args: string[]): Promise<number> {
     actions: registry.actions, tasks, taskError, autonomy: readAutonomy(),
     context: {
       scheduleFolder: config.scheduleFolder, systemRoot: process.env.SystemRoot ?? process.env.windir ?? 'C:\\Windows', unavailable,
-      nodePath: process.execPath, root: AGENTICOS_ROOT,
+      nodePath: process.execPath, root: IZY_OS_ROOT,
     },
     ...(registryFile !== undefined && { registryFile }),
   });
@@ -970,7 +970,7 @@ async function commandSuggestions(args: string[]): Promise<number> {
   return 0;
 }
 
-/** `agenticos prune [--dry-run]` (ADR-0028) : plan pur sur l'inventaire de runs/, puis exécution sauf essai à blanc. */
+/** `izy-os prune [--dry-run]` (ADR-0028) : plan pur sur l'inventaire de runs/, puis exécution sauf essai à blanc. */
 async function commandPrune(args: string[]): Promise<number> {
   const { values, positionals } = parseArgs({
     args, allowPositionals: true, strict: true,
@@ -981,7 +981,7 @@ async function commandPrune(args: string[]): Promise<number> {
   if (rawMax !== undefined && !/^\d{1,6}$/.test(rawMax)) throw new UsageError(`--max-deletes : entier attendu, reçu « ${rawMax} »`);
   const config = currentConfig().values;
   // La passe lancée par l'action prune-runs est elle-même un run EN_COURS : ni examinée, ni comptée parmi les écartés.
-  const self = process.env.AGENTICOS_RUN_ID;
+  const self = process.env.IZY_OS_RUN_ID;
   const plan = planRetention(scanRetention(), {
     now: Date.now(),
     policy: { compressAfterDays: config.retentionCompressAfterDays, deleteAfterDays: config.retentionDeleteAfterDays },
@@ -1008,7 +1008,7 @@ function commandMarks(args: string[]): number {
 
 function commandShow(args: string[]): number {
   const [id] = args;
-  if (!id) throw new UsageError('id manquant : agenticos show <id>');
+  if (!id) throw new UsageError('id manquant : izy-os show <id>');
   if (!existsSync(runPath(id, 'meta.json'))) {
     console.error(`Run introuvable : ${runPath(id)}`);
     return 2;
@@ -1021,12 +1021,12 @@ function commandShow(args: string[]): number {
 }
 
 /**
- * `agenticos stop <id>` : même pré-filtre d'id que le serveur, puis existence du run, markOrphan (un worker mort ne
+ * `izy-os stop <id>` : même pré-filtre d'id que le serveur, puis existence du run, markOrphan (un worker mort ne
  * reçoit pas de demande), puis requestStop. Le CLI n'écrit que stop.request ; le worker écrit ARRETE (ADR-0011).
  */
 function commandStop(args: string[]): number {
   const [id, ...extra] = args;
-  if (!id) throw new UsageError('id manquant : agenticos stop <id>');
+  if (!id) throw new UsageError('id manquant : izy-os stop <id>');
   if (extra.length > 0) throw new UsageError(`argument en trop : ${extra[0]}`);
   if (!isRunIdShape(id)) {
     console.error(`Id de run invalide : ${JSON.stringify(id.length > 80 ? `${id.slice(0, 80)}…` : id)}`);
@@ -1083,7 +1083,7 @@ async function commandServe(args: string[]): Promise<number> {
 }
 
 /**
- * `agenticos cloud` (ADR-0056) : `paquet` écrit les paquets (seul écrivain), `preparer` le corps d'une routine. Rien
+ * `izy-os cloud` (ADR-0056) : `paquet` écrit les paquets (seul écrivain), `preparer` le corps d'une routine. Rien
  * n'est envoyé à claude.ai.
  */
 function commandCloud(args: string[]): number {

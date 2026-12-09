@@ -1,5 +1,5 @@
 // Rejouer, Continuer et chaîne de runs côté serveur (03-03, ADR-0012) : routes, vue, boîte, carte d'état, garde.
-// Serveur réel sur un port libre, CLI réel, faux claude (AGENTICOS_CLAUDE), CLAUDE_CONFIG_DIR temporaire.
+// Serveur réel sur un port libre, CLI réel, faux claude (IZY_OS_CLAUDE), CLAUDE_CONFIG_DIR temporaire.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -20,7 +20,7 @@ const PARENT_SID = '0f8e2c1a-2222-4222-8333-44445555aaaa';
 
 const savedEnv: Record<string, string | undefined> = {};
 const ENV_NAMES = [
-  'AGENTICOS_RUNS_DIR', 'AGENTICOS_STATE_DIR', 'AGENTICOS_LOCK_DIR', 'AGENTICOS_CLAUDE', 'CLAUDE_CONFIG_DIR',
+  'IZY_OS_RUNS_DIR', 'IZY_OS_STATE_DIR', 'IZY_OS_LOCK_DIR', 'IZY_OS_CLAUDE', 'CLAUDE_CONFIG_DIR',
   'FAKE_CLAUDE_SESSION_ID', 'FAKE_CLAUDE_COST', 'FAKE_CLAUDE_STDIN', 'FAKE_CLAUDE_ARGS', 'FAKE_CLAUDE_SCENARIO',
 ];
 
@@ -63,7 +63,7 @@ function send(target: string, options: { method?: string; headers?: Record<strin
   });
 }
 
-const WRITE = { 'x-agenticos': '1', 'content-type': 'application/json' };
+const WRITE = { 'x-izy-os': '1', 'content-type': 'application/json' };
 const post = (target: string, body?: unknown, headers: Record<string, string> = WRITE) =>
   send(target, { method: 'POST', headers, body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body) });
 const metaOf = (id: string): RunMeta => JSON.parse(readFileSync(path.join(runsDir, id, 'meta.json'), 'utf8'));
@@ -87,7 +87,7 @@ const addSession = (sid: string) => writeFileSync(path.join(config, 'projects', 
 
 before(async () => {
   for (const name of ENV_NAMES) savedEnv[name] = process.env[name];
-  root = mkdtempSync(path.join(tmpdir(), 'agenticos-chain-'));
+  root = mkdtempSync(path.join(tmpdir(), 'izy-os-chain-'));
   runsDir = path.join(root, 'runs');
   config = path.join(root, 'config');
   const work = path.join(root, 'work');
@@ -99,7 +99,7 @@ before(async () => {
   registryFile = path.join(root, 'actions.yaml');
   const node = JSON.stringify(process.execPath);
   writeFileSync(registryFile, [
-    // Fournisseur explicite : sans lui, un registre hors de `.agenticos` est celui de l'OS, dont les runs OK sont lus d'office (ADR-0061).
+    // Fournisseur explicite : sans lui, un registre hors de `.izy-os` est celui de l'OS, dont les runs OK sont lus d'office (ADR-0061).
     'provider: Test',
     'actions:',
     '  - id: agent',
@@ -117,10 +117,10 @@ before(async () => {
     '',
   ].join('\n'));
   Object.assign(process.env, {
-    AGENTICOS_RUNS_DIR: runsDir,
-    AGENTICOS_STATE_DIR: path.join(root, 'state'),
-    AGENTICOS_LOCK_DIR: path.join(root, 'verrou'),
-    AGENTICOS_CLAUDE: fakeClaude,
+    IZY_OS_RUNS_DIR: runsDir,
+    IZY_OS_STATE_DIR: path.join(root, 'state'),
+    IZY_OS_LOCK_DIR: path.join(root, 'verrou'),
+    IZY_OS_CLAUDE: fakeClaude,
     CLAUDE_CONFIG_DIR: config,
     FAKE_CLAUDE_STDIN: path.join(root, 'stdin.txt'),
     FAKE_CLAUDE_ARGS: path.join(root, 'args.json'),
@@ -226,7 +226,7 @@ describe('POST /api/runs/:id/continue (AC-4)', () => {
     const parent = await parentRun('IDT-12');
     const target = `/api/runs/${parent.id}/continue`;
     calls.length = 0;
-    assert.equal((await post(target, { prompt: 'x' }, { 'x-agenticos': '1', 'content-type': 'text/plain' })).status, 415);
+    assert.equal((await post(target, { prompt: 'x' }, { 'x-izy-os': '1', 'content-type': 'text/plain' })).status, 415);
     for (const body of [{ prompt: 'x', extra: 1 }, { prompt: '' }, { prompt: '  \n ' }, { prompt: 'a\u0000b' }, { prompt: 3 }, []]) {
       assert.equal((await post(target, body)).status, 400, JSON.stringify(body));
     }
@@ -259,7 +259,7 @@ describe('POST /api/runs/:id/continue (AC-4)', () => {
     }
   });
 
-  it('garde : sans X-AgenticOS ou avec une Origin étrangère → 403 sur continue et replay', async () => {
+  it('garde : sans X-Izy-Os ou avec une Origin étrangère → 403 sur continue et replay', async () => {
     const parent = await parentRun('IDT-13');
     for (const route of ['continue', 'replay']) {
       const target = `/api/runs/${parent.id}/${route}`;
@@ -293,8 +293,8 @@ describe('POST /api/runs/:id/continue (AC-4)', () => {
 describe('RunIndex : liens de chaîne (AC-4)', () => {
   it('ingestion d’une suite → `updated` pour le parent, compteur et racine ; parent arrivé après sa suite compté aussi', async () => {
     const dir = mkdtempSync(path.join(root, 'index-'));
-    const saved = process.env.AGENTICOS_RUNS_DIR;
-    process.env.AGENTICOS_RUNS_DIR = dir;
+    const saved = process.env.IZY_OS_RUNS_DIR;
+    process.env.IZY_OS_RUNS_DIR = dir;
     const { RunIndex } = await import('../src/server/index.ts');
     const index = new RunIndex({ watch: false });
     try {
@@ -328,8 +328,8 @@ describe('RunIndex : liens de chaîne (AC-4)', () => {
       assert.ok(index.rootOf('20261109-100003-agent-0004'));
     } finally {
       index.stop();
-      if (saved === undefined) delete process.env.AGENTICOS_RUNS_DIR;
-      else process.env.AGENTICOS_RUNS_DIR = saved;
+      if (saved === undefined) delete process.env.IZY_OS_RUNS_DIR;
+      else process.env.IZY_OS_RUNS_DIR = saved;
     }
   });
 });

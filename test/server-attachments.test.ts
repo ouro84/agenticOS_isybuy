@@ -19,8 +19,8 @@ import { SubjectIndex } from '../src/server/subjects.ts';
 
 const MAX = 25 * 1024 * 1024;
 const HOST = { host: '127.0.0.1:1' };
-const BIN = { ...HOST, 'x-agenticos': '1', 'content-type': 'application/octet-stream' };
-const JSON_POST = { ...HOST, 'x-agenticos': '1', 'content-type': 'application/json' };
+const BIN = { ...HOST, 'x-izy-os': '1', 'content-type': 'application/octet-stream' };
+const JSON_POST = { ...HOST, 'x-izy-os': '1', 'content-type': 'application/json' };
 
 let root: string;
 let subjectsDir: string;
@@ -86,7 +86,7 @@ const postJson = (app: TestApp, target: string, body: unknown) => send(app, targ
 const leftovers = () => (existsSync(depositDir) ? readdirSync(depositDir) : []);
 
 before(() => {
-  root = mkdtempSync(path.join(tmpdir(), 'agenticos-attach-'));
+  root = mkdtempSync(path.join(tmpdir(), 'izy-os-attach-'));
   subjectsDir = path.join(root, 'sujets');
   depositDir = path.join(root, 'state', 'depots');
   mkdirSync(subjectsDir);
@@ -274,7 +274,7 @@ describe('POST /api/subjects/:id/attachments : dépôt', () => {
     assert.deepEqual(leftovers(), []);
   });
 
-  it('garde : Sec-Fetch-Site cross-site → 403, sans X-AgenticOS → 403, Origin étrangère → 403 ; rien n\'est reçu', async () => {
+  it('garde : Sec-Fetch-Site cross-site → 403, sans X-Izy-Os → 403, Origin étrangère → 403 ; rien n\'est reçu', async () => {
     const app = makeApp();
     for (const headers of [
       { ...BIN, 'sec-fetch-site': 'cross-site' },
@@ -321,7 +321,7 @@ describe('POST /api/subjects/:id/links : lien', () => {
     assert.equal((await postJson(makeApp(), '/api/subjects/refonte/links', { url: 'https://x.test', extra: 1 })).status, 400);
     assert.equal((await postJson(makeApp(), '/api/subjects/refonte/links', { titre: 'x' })).status, 400);
     assert.equal((await postJson(makeApp(), '/api/subjects/refonte/links', '{oups')).status, 400);
-    const res = await send(makeApp(), '/api/subjects/refonte/links', { method: 'POST', headers: { ...HOST, 'x-agenticos': '1', 'content-type': 'text/plain' }, body: '{}' });
+    const res = await send(makeApp(), '/api/subjects/refonte/links', { method: 'POST', headers: { ...HOST, 'x-izy-os': '1', 'content-type': 'text/plain' }, body: '{}' });
     assert.equal(res.status, 415);
     assert.equal(calls.length, 0);
   });
@@ -340,7 +340,7 @@ describe('POST /api/subjects/:id/links : lien', () => {
     assert.equal((await postJson(makeApp(), '/api/subjects/inconnu/links', { url: 'https://x.test/a' })).status, 404);
   });
 
-  it('403 sans X-AgenticOS', async () => {
+  it('403 sans X-Izy-Os', async () => {
     const { status } = await send(makeApp(), '/api/subjects/refonte/links', { method: 'POST', headers: { ...HOST, 'content-type': 'application/json' }, body: '{"url":"https://x.test"}' });
     assert.equal(status, 403);
   });
@@ -402,7 +402,7 @@ describe('pièces de pj/ : open, reveal, preview, dossier', () => {
     assert.equal((await postJson(bare, '/api/subjects/refonte/pj/open', { name: 'notes.md' })).status, 503);
   });
 
-  it('403 sans X-AgenticOS', async () => {
+  it('403 sans X-Izy-Os', async () => {
     pjFile('refonte', 'notes.md');
     const { status } = await send(makeApp(), '/api/subjects/refonte/pj/open', { method: 'POST', headers: { ...HOST, 'content-type': 'application/json' }, body: '{"name":"notes.md"}' });
     assert.equal(status, 403);
@@ -437,17 +437,17 @@ describe('pièces de pj/ : open, reveal, preview, dossier', () => {
 
   it('folder/reveal : 404 sans dossier pj/, 202 avec — le chemin vient de l\'id et de subjectsDir', async () => {
     const app = makeApp();
-    const none = await send(app, '/api/subjects/refonte/pj/folder/reveal', { method: 'POST', headers: { ...HOST, 'x-agenticos': '1' } });
+    const none = await send(app, '/api/subjects/refonte/pj/folder/reveal', { method: 'POST', headers: { ...HOST, 'x-izy-os': '1' } });
     assert.equal(none.status, 404);
     pjFile('refonte', 'a.md');
-    const ok = await send(app, '/api/subjects/refonte/pj/folder/reveal', { method: 'POST', headers: { ...HOST, 'x-agenticos': '1' } });
+    const ok = await send(app, '/api/subjects/refonte/pj/folder/reveal', { method: 'POST', headers: { ...HOST, 'x-izy-os': '1' } });
     assert.equal(ok.status, 202);
     assert.deepEqual(revealed, [path.join(subjectsDir, 'refonte', 'pj')]);
-    assert.deepEqual(revealEnv, [{ AGENTICOS_REVEAL_ROOT: subjectsDir }], 'la racine des sujets vient du serveur, jamais du client');
-    assert.equal((await send(app, '/api/subjects/inconnu/pj/folder/reveal', { method: 'POST', headers: { ...HOST, 'x-agenticos': '1' } })).status, 404);
+    assert.deepEqual(revealEnv, [{ IZY_OS_REVEAL_ROOT: subjectsDir }], 'la racine des sujets vient du serveur, jamais du client');
+    assert.equal((await send(app, '/api/subjects/inconnu/pj/folder/reveal', { method: 'POST', headers: { ...HOST, 'x-izy-os': '1' } })).status, 404);
   });
 
-  it('folder/reveal : 403 sans X-AgenticOS', async () => {
+  it('folder/reveal : 403 sans X-Izy-Os', async () => {
     pjFile('refonte', 'a.md');
     assert.equal((await send(makeApp(), '/api/subjects/refonte/pj/folder/reveal', { method: 'POST', headers: HOST })).status, 403);
     assert.deepEqual(revealed, []);

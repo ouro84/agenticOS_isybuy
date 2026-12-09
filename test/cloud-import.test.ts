@@ -1,5 +1,5 @@
-// Runs rapatriés du cloud (#7, ADR-0056, R196 à R198) : `agenticos run <action> --depot | --passage`. De bout en bout par
-// le CLI réel, dossiers de runs, d'état et de verrou temporaires, `AGENTICOS_CONFIG` temporaire, faux claude qui ne doit
+// Runs rapatriés du cloud (#7, ADR-0056, R196 à R198) : `izy-os run <action> --depot | --passage`. De bout en bout par
+// le CLI réel, dossiers de runs, d'état et de verrou temporaires, `IZY_OS_CONFIG` temporaire, faux claude qui ne doit
 // jamais être lancé (un import ne fait tourner aucun agent). Jamais les dossiers du poste.
 
 import assert from 'node:assert/strict';
@@ -38,11 +38,11 @@ function newCtx(): Ctx {
 
 function env(ctx: Ctx): NodeJS.ProcessEnv {
   const result: NodeJS.ProcessEnv = {
-    ...process.env, AGENTICOS_CONFIG: ctx.config, AGENTICOS_RUNS_DIR: ctx.runsDir, AGENTICOS_STATE_DIR: ctx.stateDir,
-    AGENTICOS_LOCK_DIR: ctx.lockDir, AGENTICOS_CLAUDE: fakeClaude, FAKE_CLAUDE_SCENARIO: 'ok',
+    ...process.env, IZY_OS_CONFIG: ctx.config, IZY_OS_RUNS_DIR: ctx.runsDir, IZY_OS_STATE_DIR: ctx.stateDir,
+    IZY_OS_LOCK_DIR: ctx.lockDir, IZY_OS_CLAUDE: fakeClaude, FAKE_CLAUDE_SCENARIO: 'ok',
     FAKE_CLAUDE_ARGS: path.join(ctx.out, 'args.json'), FAKE_CLAUDE_STDIN: path.join(ctx.out, 'stdin.txt'),
   };
-  assert.equal(result.AGENTICOS_CLAUDE, fakeClaude, 'jamais de claude réel');
+  assert.equal(result.IZY_OS_CLAUDE, fakeClaude, 'jamais de claude réel');
   return result;
 }
 
@@ -77,7 +77,7 @@ const metaOf = (ctx: Ctx, id: string) => JSON.parse(readFileSync(path.join(ctx.r
 const reportOf = (ctx: Ctx, id: string) => readFileSync(path.join(ctx.runsDir, id, 'report.md'), 'utf8');
 
 before(() => {
-  scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-cloud-import-'));
+  scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-cloud-import-'));
   registryFile = path.join(scratch, 'actions.yaml');
   writeFileSync(registryFile, [
     'actions:',

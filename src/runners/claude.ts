@@ -6,7 +6,7 @@ import { isSkillMode, PROBE_FORBIDDEN_TOOLS, questionsParamOf, SUBAGENT_TOOLS, U
 import type { ClaudeSnapshot } from '../registry/schema.ts';
 import { claudeSnapshotProblem, proposableToolsProblem, snapshotAgent } from '../registry/snapshot.ts';
 import { currentConfig } from '../config.ts';
-import { AGENTICOS_ROOT } from '../runs/store.ts';
+import { IZY_OS_ROOT } from '../runs/store.ts';
 import type { TranscriptEvent } from '../runs/store.ts';
 import type { KillResult } from './kill.ts';
 import { LaunchError, runProcess } from './process.ts';
@@ -14,12 +14,12 @@ import type { KilledBy } from './process.ts';
 
 /** Préambule de l'OS : seule définition du format attendu des agents (ADR-0005). */
 function preamblePath(env = process.env): string {
-  return env.AGENTICOS_PREAMBLE ? path.resolve(env.AGENTICOS_PREAMBLE) : path.join(AGENTICOS_ROOT, 'prompts', '_statut.md');
+  return env.IZY_OS_PREAMBLE ? path.resolve(env.IZY_OS_PREAMBLE) : path.join(IZY_OS_ROOT, 'prompts', '_statut.md');
 }
 
 /** Format du bloc `todo`, ajouté au préambule pour une action qui fournit la to-do seulement (ADR-0030). */
 function todoPreamblePath(): string {
-  return path.join(AGENTICOS_ROOT, 'prompts', '_todo.md');
+  return path.join(IZY_OS_ROOT, 'prompts', '_todo.md');
 }
 
 /**
@@ -28,21 +28,21 @@ function todoPreamblePath(): string {
  */
 export function providedPreamblePath(provides: unknown): string | null {
   if (provides === 'todo') return todoPreamblePath();
-  if (provides === 'agenda') return path.join(AGENTICOS_ROOT, 'prompts', '_agenda.md');
-  if (provides === 'attentes') return path.join(AGENTICOS_ROOT, 'prompts', '_attentes.md');
-  if (provides === 'depots') return path.join(AGENTICOS_ROOT, 'prompts', '_depots.md');
-  if (provides === 'releves') return path.join(AGENTICOS_ROOT, 'prompts', '_releves.md');
+  if (provides === 'agenda') return path.join(IZY_OS_ROOT, 'prompts', '_agenda.md');
+  if (provides === 'attentes') return path.join(IZY_OS_ROOT, 'prompts', '_attentes.md');
+  if (provides === 'depots') return path.join(IZY_OS_ROOT, 'prompts', '_depots.md');
+  if (provides === 'releves') return path.join(IZY_OS_ROOT, 'prompts', '_releves.md');
   return null;
 }
 
 /** Fragment du bloc `traitees`, ajouté au préambule pour une action à paramètre `questions` et pour ses suites (ADR-0031). */
 function treatedPreamblePath(): string {
-  return path.join(AGENTICOS_ROOT, 'prompts', '_traitees.md');
+  return path.join(IZY_OS_ROOT, 'prompts', '_traitees.md');
 }
 
 /** Consigne commune du mode skill, ajoutée au prompt système après le préambule (ADR-0014). */
 function skillPreamblePath(env = process.env): string {
-  return env.AGENTICOS_SKILL_PREAMBLE ? path.resolve(env.AGENTICOS_SKILL_PREAMBLE) : path.join(AGENTICOS_ROOT, 'prompts', '_skill.md');
+  return env.IZY_OS_SKILL_PREAMBLE ? path.resolve(env.IZY_OS_SKILL_PREAMBLE) : path.join(IZY_OS_ROOT, 'prompts', '_skill.md');
 }
 
 /**
@@ -91,7 +91,7 @@ export interface ClaudeLookup {
 }
 
 const ROUTE_LABELS: Record<ClaudeRoute, string> = {
-  env: 'variable AGENTICOS_CLAUDE',
+  env: 'variable IZY_OS_CLAUDE',
   config: 'claudePath de la configuration',
   npm: 'dossier npm global',
   natif: 'installateur natif (.local\\bin)',
@@ -104,7 +104,7 @@ export function describeRoutes(tried: ClaudeRoute[]): string {
 }
 
 /**
- * Cherche claude.exe, dans l'ordre : AGENTICOS_CLAUDE (surcharge des tests : définie et introuvable, on ne cherche pas
+ * Cherche claude.exe, dans l'ordre : IZY_OS_CLAUDE (surcharge des tests : définie et introuvable, on ne cherche pas
  * ailleurs), `claudePath` de la configuration (ADR-0026 ; absent du disque, on continue), dossier npm global,
  * installateur natif (`%USERPROFILE%\.local\bin\claude.exe`, page « Advanced setup » de
  * code.claude.com/docs/en/setup), puis chaque dossier de PATH. Jamais claude.cmd ni claude.ps1 : un batch demande un
@@ -118,9 +118,9 @@ export function findClaude(
 ): ClaudeLookup {
   const tried: ClaudeRoute[] = [];
   const found = (file: string, via: ClaudeRoute): ClaudeLookup => ({ path: file, via, tried });
-  if (env.AGENTICOS_CLAUDE) {
+  if (env.IZY_OS_CLAUDE) {
     tried.push('env');
-    return exists(env.AGENTICOS_CLAUDE) ? found(env.AGENTICOS_CLAUDE, 'env') : { path: null, via: null, tried };
+    return exists(env.IZY_OS_CLAUDE) ? found(env.IZY_OS_CLAUDE, 'env') : { path: null, via: null, tried };
   }
   if (configured !== null) {
     tried.push('config');
@@ -152,7 +152,7 @@ export function findClaude(
 export function claudeCommand(env: NodeJS.ProcessEnv = process.env, exists: (file: string) => boolean = existsSync): { command: string; prefix: string[] } {
   const lookup = findClaude(env, exists);
   if (lookup.path === null) {
-    if (env.AGENTICOS_CLAUDE) throw new LaunchError(`claude introuvable : ${env.AGENTICOS_CLAUDE}`);
+    if (env.IZY_OS_CLAUDE) throw new LaunchError(`claude introuvable : ${env.IZY_OS_CLAUDE}`);
     throw new LaunchError(`claude introuvable, cherché dans : ${describeRoutes(lookup.tried)}`);
   }
   if (/\.(m?js)$/i.test(lookup.path)) return { command: process.execPath, prefix: [lookup.path] };

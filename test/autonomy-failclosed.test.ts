@@ -27,7 +27,7 @@ function runDir(dir: string, id: string, m: unknown, marks?: string): void {
 const rejet = (at: string) => JSON.stringify({ qualite: { verdict: 'rejete', geste: 'refuser', at } });
 
 before(() => {
-  root = mkdtempSync(path.join(tmpdir(), 'agenticos-auto-closed-'));
+  root = mkdtempSync(path.join(tmpdir(), 'izy-os-auto-closed-'));
 });
 after(() => rmSync(root, { recursive: true, force: true }));
 

@@ -11,7 +11,7 @@ import { snapshotAction } from '../src/runs/params.ts';
 import type { RunMeta } from '../src/runs/store.ts';
 
 const load = (lines: string[]) => {
-  const dir = mkdtempSync(path.join(tmpdir(), 'agenticos-corrections-registry-'));
+  const dir = mkdtempSync(path.join(tmpdir(), 'izy-os-corrections-registry-'));
   const file = path.join(dir, 'actions.yaml');
   writeFileSync(file, lines.join('\n') + '\n', 'utf8');
   return loadRegistry(file);

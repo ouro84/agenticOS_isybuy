@@ -14,7 +14,7 @@ import { runsDir } from './store.ts';
 
 /** Attente maximale du verrou par le CLI ; sous le délai de 30 s du serveur (ADR-0011). */
 export const LOCK_WAIT_MS = 20_000;
-export const PIPE_PREFIX = 'agenticos-queue-';
+export const PIPE_PREFIX = 'izy-os-queue-';
 /** Verrous nommés : la file (ADR-0011) et la passe de rétention (ADR-0028) ; même empreinte de dossier, noms distincts. */
 export type LockName = 'queue' | 'prune' | 'subjects' | 'schedule';
 const LOCK_LABELS: Record<LockName, string> = {
@@ -37,22 +37,22 @@ export function lockFingerprint(dir: string): string {
 }
 
 /**
- * Adresse du verrou. L'empreinte vient de `dir` (option des tests), sinon de AGENTICOS_LOCK_DIR (tests), sinon du
+ * Adresse du verrou. L'empreinte vient de `dir` (option des tests), sinon de IZY_OS_LOCK_DIR (tests), sinon du
  * dossier runs/. Exception, le verrou `subjects` : `dir` sinon le dossier des sujets (`subjectsDir()`), jamais
- * AGENTICOS_LOCK_DIR, et hors Windows sa socket n'est jamais posée dans le dossier des sujets. Windows : `\\.\pipe\agenticos-<nom>-<empreinte>` (`agenticos-queue-…` pour la file), rien n'est écrit
+ * IZY_OS_LOCK_DIR, et hors Windows sa socket n'est jamais posée dans le dossier des sujets. Windows : `\\.\pipe\izy-os-<nom>-<empreinte>` (`izy-os-queue-…` pour la file), rien n'est écrit
  * sur disque hors du dossier empreinté. Ailleurs : socket `<nom>.sock` dans ce dossier de test, ou dans
- * `$LOCALAPPDATA|tmpdir/AgenticOS/locks/<empreinte>`.
+ * `$LOCALAPPDATA|tmpdir/izy-os/locks/<empreinte>`.
  */
 export function queueLockPath(env: NodeJS.ProcessEnv = process.env, dir?: string, name: LockName = 'queue'): string {
   // Le nom entre tel quel dans l'adresse du pipe : seuls les verrous connus passent.
   if (name !== 'queue' && name !== 'prune' && name !== 'subjects' && name !== 'schedule') throw new Error(`nom de verrou inconnu : ${JSON.stringify(name)}`);
-  // Le verrou des sujets porte l'empreinte du dossier des sujets (jamais celle de AGENTICOS_LOCK_DIR, qui nomme la file) ;
+  // Le verrou des sujets porte l'empreinte du dossier des sujets (jamais celle de IZY_OS_LOCK_DIR, qui nomme la file) ;
   // hors Windows, sa socket n'est jamais posée dans le dossier des sujets lui-même.
-  const explicit = name === 'subjects' ? dir : dir ?? (env.AGENTICOS_LOCK_DIR ? path.resolve(env.AGENTICOS_LOCK_DIR) : undefined);
+  const explicit = name === 'subjects' ? dir : dir ?? (env.IZY_OS_LOCK_DIR ? path.resolve(env.IZY_OS_LOCK_DIR) : undefined);
   const fingerprint = lockFingerprint(explicit ?? (name === 'subjects' ? subjectsDir() : runsDir()));
-  const prefix = name === 'queue' ? PIPE_PREFIX : `agenticos-${name}-`;
+  const prefix = name === 'queue' ? PIPE_PREFIX : `izy-os-${name}-`;
   if (process.platform === 'win32') return `\\\\.\\pipe\\${prefix}${fingerprint}`;
-  const socketDir = name !== 'subjects' && explicit ? explicit : path.join(env.LOCALAPPDATA || tmpdir(), 'AgenticOS', 'locks', fingerprint);
+  const socketDir = name !== 'subjects' && explicit ? explicit : path.join(env.LOCALAPPDATA || tmpdir(), 'izy-os', 'locks', fingerprint);
   mkdirSync(socketDir, { recursive: true });
   return path.join(socketDir, `${name}.sock`);
 }
@@ -60,7 +60,7 @@ export function queueLockPath(env: NodeJS.ProcessEnv = process.env, dir?: string
 export interface LockOptions {
   /** Attente maximale avant LockTimeoutError (défaut 20 s). */
   waitMs?: number;
-  /** Dossier dont l'empreinte nomme le verrou (tests) ; défaut AGENTICOS_LOCK_DIR, sinon runs/. */
+  /** Dossier dont l'empreinte nomme le verrou (tests) ; défaut IZY_OS_LOCK_DIR, sinon runs/. */
   lockDir?: string;
   /** Verrou visé : la file (défaut), la passe de rétention ou les sujets (`lockDir` nomme alors le dossier des sujets). */
   name?: LockName;

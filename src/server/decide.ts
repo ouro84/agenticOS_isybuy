@@ -11,7 +11,7 @@ const providesOf = (run: Pick<IndexedRun, 'meta'>): unknown => (run.meta.action 
 
 /**
  * Ce run est-il une recette (D183, D217) ? Son instantané porte `provides: 'recette'`, ou, pour une suite
- * (`agenticos continue` n'écrit jamais `provides`), la racine de sa chaîne le porte et a la même action.
+ * (`izy-os continue` n'écrit jamais `provides`), la racine de sa chaîne le porte et a la même action.
  */
 export function isRecetteRun(entry: IndexedRun, index: Pick<RunIndex, 'get'> & Partial<Pick<RunIndex, 'rootOf'>>): boolean {
   return providesRole(entry, index, 'recette');

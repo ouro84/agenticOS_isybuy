@@ -1,5 +1,5 @@
 // Découverte des fournisseurs (#11, D388) : sous chaque racine de `providerRoots`, l'OS ne lit que
-// `<racine>/<enfant>/.agenticos/actions.yaml`, un seul niveau, nom de fichier fixe. Seuls des noms et des stat sont lus ;
+// `<racine>/<enfant>/.izy-os/actions.yaml`, un seul niveau, nom de fichier fixe. Seuls des noms et des stat sont lus ;
 // aucun lien ni jonction n'est suivi ; 200 enfants au plus par racine. Ne lève jamais.
 
 import { readdirSync, statSync } from 'node:fs';
@@ -8,7 +8,7 @@ import { dirMtime } from '../registry/drift.ts';
 
 export const MAX_DISCOVERED_DIRS = 200;
 /** Chemin du manifeste sous un dossier de fournisseur. */
-export const PROVIDER_MANIFEST = path.join('.agenticos', 'actions.yaml');
+export const PROVIDER_MANIFEST = path.join('.izy-os', 'actions.yaml');
 
 /** Entrée de dossier, telle que `readdirSync(…, { withFileTypes: true })` la rend. */
 export interface DiscoverEntry {
@@ -39,10 +39,10 @@ export function pathIdentity(file: string, platform: NodeJS.Platform = process.p
   return platform === 'win32' ? resolved.toLowerCase() : resolved;
 }
 
-/** Dossier d'un fournisseur : celui qui porte `.agenticos`, sinon le dossier du manifeste. */
+/** Dossier d'un fournisseur : celui qui porte `.izy-os`, sinon le dossier du manifeste. */
 export function providerDir(manifest: string): string {
   const parent = path.dirname(manifest);
-  return path.basename(parent) === '.agenticos' ? path.dirname(parent) : parent;
+  return path.basename(parent) === '.izy-os' ? path.dirname(parent) : parent;
 }
 
 /** Tri des noms d'enfants : sans tenir compte de la casse, puis ordre binaire pour départager. */
@@ -90,7 +90,7 @@ export function discoverDirs(roots: readonly string[], fs: DiscoverFs = realFs):
   return result;
 }
 
-/** Manifestes présents sous les racines ; `dir` est l'enfant qui porte `.agenticos`. */
+/** Manifestes présents sous les racines ; `dir` est l'enfant qui porte `.izy-os`. */
 export function discoverManifests(roots: readonly string[], fs: DiscoverFs = realFs): { manifest: string; dir: string }[] {
   return discoverDirs(roots, fs).dirs.filter((found) => fs.isFile(found.manifest));
 }

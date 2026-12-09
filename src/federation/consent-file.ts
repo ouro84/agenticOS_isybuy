@@ -1,4 +1,4 @@
-// Fichier d'accords des fournisseurs (#11) : `<stateDir>/fournisseurs.json`, seul écrivain `agenticos fournisseur`.
+// Fichier d'accords des fournisseurs (#11) : `<stateDir>/fournisseurs.json`, seul écrivain `izy-os fournisseur`.
 // Il consigne la décision d'Arnaud (accepte / refuse) pour chaque fournisseur découvert, par couple (nom, dossier).
 // Lecture défensive, sur le modèle de `src/autonomy/file.ts` : le fichier est synchronisé par OneDrive, donc modifiable.
 // Un fichier illisible ou mal formé est `invalid` (le chargeur du registre échoue fermé) ; une entrée mal formée est
@@ -45,7 +45,7 @@ const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?(Z|[+-]\d{2
 const emptyConsent = (): ConsentFile => ({ schemaVersion: 1, providers: [] });
 const invalid = (error: string): ConsentRead => ({ state: 'invalid', file: emptyConsent(), warnings: [], error });
 
-/** Chemin du fichier : toujours déduit de `stateDir` (configuration, `AGENTICOS_STATE_DIR` en test), jamais d'une donnée relue. */
+/** Chemin du fichier : toujours déduit de `stateDir` (configuration, `IZY_OS_STATE_DIR` en test), jamais d'une donnée relue. */
 export const consentPath = (): string => path.join(stateDir(), CONSENT_FILE);
 
 const own = (record: Record<string, unknown>, key: string): unknown => (Object.hasOwn(record, key) ? record[key] : undefined);
@@ -106,7 +106,7 @@ export function readConsent(file: string = consentPath()): ConsentRead {
   return parseConsent(text);
 }
 
-/** Écriture atomique ; réservée à `agenticos fournisseur` (seul écrivain). */
+/** Écriture atomique ; réservée à `izy-os fournisseur` (seul écrivain). */
 export function writeConsent(file: ConsentFile, target: string = consentPath()): void {
   writeJsonAtomic(target, file);
 }

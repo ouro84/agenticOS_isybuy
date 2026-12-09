@@ -414,7 +414,7 @@ export function formatVars(signal: Signal): Record<string, string | null> {
 // ---------------------------------------------------------------------------------------------------------------
 // Branchement
 
-export const DAY_KEY = 'agenticos:izy:jour';
+export const DAY_KEY = 'izy-os:izy:jour';
 const SEED_LIMIT = 200;
 const IDLE_EVERY_S = 60;
 const FORGOTTEN_EVERY_S = 3600;

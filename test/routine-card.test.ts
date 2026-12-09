@@ -66,7 +66,7 @@ describe('RoutineCard', () => {
 });
 
 describe('runningNow (revue finale #101, point 2)', () => {
-  it('une tâche du Planificateur en cours sans run AgenticOS compte comme en cours', () => {
+  it('une tâche du Planificateur en cours sans run iZy OS compte comme en cours', () => {
     assert.equal(runningNow(false, 'Running'), true);
   });
   it('un run en cours compte, quel que soit l’état planifié', () => {

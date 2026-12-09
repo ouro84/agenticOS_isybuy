@@ -28,7 +28,7 @@
 - Étape : un maillon du parcours ; elle lance une action ou, sans action, sert de jalon.
 - Jalon : une étape sans action, que je franchis moi-même (Ready, Livré) ; une étape dont l'action est introuvable le devient aussi, avec un avertissement.
 - État d'une étape : à faire, en cours, fait, à reprendre ou sans objet, calculé par le serveur depuis le dernier run de l'étape et sa marque.
-- Marque d'étape : « fait » ou « sans objet » posée à la main sur une étape, écrite par `agenticos sujet marquer` dans `etapes.json`. Entre une marque et un run, le plus récent l'emporte.
+- Marque d'étape : « fait » ou « sans objet » posée à la main sur une étape, écrite par `izy-os sujet marquer` dans `etapes.json`. Entre une marque et un run, le plus récent l'emporte.
 - Repère : l'étape « fait » dont l'événement est le plus récent ; l'étape suivante se cherche à partir d'elle.
 - Rattachement : le lien entre un run et un sujet. Explicite (`--sujet`, champ du lancement), hérité (Rejouer, Continuer) ou déduit (clé Jira d'un paramètre, jamais écrit).
 - Pièce proposée : un lien que l'agent de collecte propose de joindre à un sujet. Elle reste à trancher jusqu'à mon geste : jointe, écartée ou refusée (et alors toujours à trancher). Les décisions vivent dans le `pieces.json` du run.

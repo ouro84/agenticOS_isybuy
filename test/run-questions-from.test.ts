@@ -1,5 +1,5 @@
-// Envoi des questions d'un run à une autre action (#30, ADR-0031, lot B) : `agenticos run <cible> --questions-from <id>
-// --expect <empreinte>`, lien `questionsFrom`, garde de l'envoi. De bout en bout par le faux claude (AGENTICOS_CLAUDE) :
+// Envoi des questions d'un run à une autre action (#30, ADR-0031, lot B) : `izy-os run <cible> --questions-from <id>
+// --expect <empreinte>`, lien `questionsFrom`, garde de l'envoi. De bout en bout par le faux claude (IZY_OS_CLAUDE) :
 // jamais de claude réel.
 
 import assert from 'node:assert/strict';
@@ -29,7 +29,7 @@ let subjectsDir: string;
 const launched = new Set<string>();
 
 before(() => {
-  scratch = mkdtempSync(path.join(tmpdir(), 'agenticos-qfrom-'));
+  scratch = mkdtempSync(path.join(tmpdir(), 'izy-os-qfrom-'));
   runsDir = path.join(scratch, 'runs');
   lockDir = path.join(scratch, 'lock');
   claudeConfig = path.join(scratch, 'claude');
@@ -66,10 +66,10 @@ after(() => {
 
 function cliRun(args: string[], extraEnv: NodeJS.ProcessEnv = {}) {
   const env: NodeJS.ProcessEnv = {
-    ...process.env, AGENTICOS_CONFIG: config, AGENTICOS_RUNS_DIR: runsDir, AGENTICOS_LOCK_DIR: lockDir, AGENTICOS_CLAUDE: fakeClaude,
-    AGENTICOS_SUBJECTS_DIR: subjectsDir, CLAUDE_CONFIG_DIR: claudeConfig, ...extraEnv,
+    ...process.env, IZY_OS_CONFIG: config, IZY_OS_RUNS_DIR: runsDir, IZY_OS_LOCK_DIR: lockDir, IZY_OS_CLAUDE: fakeClaude,
+    IZY_OS_SUBJECTS_DIR: subjectsDir, CLAUDE_CONFIG_DIR: claudeConfig, ...extraEnv,
   };
-  assert.equal(env.AGENTICOS_CLAUDE, fakeClaude, 'jamais de claude réel');
+  assert.equal(env.IZY_OS_CLAUDE, fakeClaude, 'jamais de claude réel');
   const result = spawnSync(process.execPath, [cli, ...args], { cwd: tmpdir(), encoding: 'utf8', env, timeout: 90_000 });
   const id = /^Run (\S+)/m.exec(result.stdout)?.[1];
   if (id) launched.add(id);
@@ -269,8 +269,8 @@ describe('garde de l’envoi, sous le verrou de la file', () => {
         const proc = spawn(process.execPath, [cli, 'run', target, `--questions-from=${originId}`, `--expect=${expect}`, '--detach', '--registry', registryFile], {
           cwd: tmpdir(), stdio: ['ignore', 'pipe', 'pipe'],
           env: {
-            ...process.env, AGENTICOS_CONFIG: config, AGENTICOS_RUNS_DIR: runsDir, AGENTICOS_LOCK_DIR: lockDir, AGENTICOS_CLAUDE: fakeClaude,
-            AGENTICOS_SUBJECTS_DIR: subjectsDir, CLAUDE_CONFIG_DIR: claudeConfig, FAKE_CLAUDE_SCENARIO: 'bloque',
+            ...process.env, IZY_OS_CONFIG: config, IZY_OS_RUNS_DIR: runsDir, IZY_OS_LOCK_DIR: lockDir, IZY_OS_CLAUDE: fakeClaude,
+            IZY_OS_SUBJECTS_DIR: subjectsDir, CLAUDE_CONFIG_DIR: claudeConfig, FAKE_CLAUDE_SCENARIO: 'bloque',
           },
         });
         let stdout = '';
@@ -429,7 +429,7 @@ describe('prepareSend : reponses.json illisible (M8) et délimiteur (M10)', () =
   let dir: string;
   const target = { id: 'revision', label: 'Révision', runner: 'claude', provider: 'P', cwd: '.', timeoutMs: 1, allowedTools: [], outputs: [], prompt: 'x', params: [{ name: 'questions', type: 'questions', required: true }] } as never;
   const questions = storedQuestions(parseQuestionsBlock('```questions\n[{"id":"q1","question":"Un ?","type":"libre"}]\n```\n').questions) as Question[];
-  const prior = process.env.AGENTICOS_RUNS_DIR;
+  const prior = process.env.IZY_OS_RUNS_DIR;
 
   before(() => {
     dir = path.join(scratch, 'prepare-runs');
@@ -438,11 +438,11 @@ describe('prepareSend : reponses.json illisible (M8) et délimiteur (M10)', () =
       schemaVersion: 1, id: ORIGIN, actionId: 'source', status: 'A_REPONDRE', createdAt: '2026-11-20T10:00:00.000Z', endedAt: '2026-11-20T10:05:00.000Z',
       action: { id: 'source', label: 'Source', runner: 'claude', provider: 'P', cwd: '.', timeoutMs: 1, allowedTools: [], outputs: [], params: [] }, params: {}, questions,
     }));
-    process.env.AGENTICOS_RUNS_DIR = dir;
+    process.env.IZY_OS_RUNS_DIR = dir;
   });
   after(() => {
-    if (prior === undefined) delete process.env.AGENTICOS_RUNS_DIR;
-    else process.env.AGENTICOS_RUNS_DIR = prior;
+    if (prior === undefined) delete process.env.IZY_OS_RUNS_DIR;
+    else process.env.IZY_OS_RUNS_DIR = prior;
   });
 
   const prepare = (fence?: () => string) => prepareSend(

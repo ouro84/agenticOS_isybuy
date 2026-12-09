@@ -83,7 +83,7 @@ Planifiée le 24 novembre 2026, après validation du POC. But : iZy OS fait l'es
 
 ### M6 — Robustesse
 
-- Renommage de l'interface en iZy OS (identifiants techniques inchangés jusqu'à M10).
+- Renommage de l'interface en iZy OS. Identifiants techniques renommés en `izy-os` par #51 (M10).
 - CI GitHub Actions et tests dont les délais ne dépendent plus de la charge de la machine.
 - Rétention des `runs/`, santé étendue (login, connecteurs) et reprise sur panne.
 - Garde-fou : configuration par utilisateur, aucun chemin ni identité en dur.
@@ -96,8 +96,8 @@ Critère de sortie : la suite de tests passe en CI sur chaque pull request, et u
 
 - Notion de sujet (PRD, ADR) : un item de la roadmap Notion, ou un sujet créé localement et poussé dans Notion par proposition validée. Les parcours sont déclarés dans le manifeste du fournisseur.
 - To-do Notion lue par un run Haiku, mise en cache, rafraîchie au démarrage et par bouton.
-- Timeline d'un sujet et vue par sujet : étapes, documents produits, prochaines étapes, jalons. #39 livrée (ADR-0032) : frise de la page du sujet, cinq états d'étape calculés par le serveur, marques d'étape (`agenticos sujet marquer`), repère et étape suivante, lancement direct confirmé, « Ensuite » de l'accueil. #40 livrée (ADR-0033) : panneau Documents de la page du sujet (fichiers produits par étape, aperçu Markdown, texte et JSON, ouverture et affichage dans l'explorateur), recherche et filtres de la liste, « à reprendre ».
-- Pièces jointes d'un sujet (liens et fichiers déposés dans `sujets/<id>/pj/`) pour une vue 360°, transmises comme contexte aux runs des actions qui le demandent (#76). #76 livrée (ADR-0044) : dépôt de fichiers et ajout de liens depuis la fiche, écrivain `agenticos sujet attach`, clé `contexte_sujet` dans les manifestes. #133 livrée (ADR-0045) : pièces cochées au lancement, `contexte_sujet` permis avec `skill`, clé déclarée par 19 actions d'AgentPO, d'AgentQA et de specs-reader.
+- Timeline d'un sujet et vue par sujet : étapes, documents produits, prochaines étapes, jalons. #39 livrée (ADR-0032) : frise de la page du sujet, cinq états d'étape calculés par le serveur, marques d'étape (`izy-os sujet marquer`), repère et étape suivante, lancement direct confirmé, « Ensuite » de l'accueil. #40 livrée (ADR-0033) : panneau Documents de la page du sujet (fichiers produits par étape, aperçu Markdown, texte et JSON, ouverture et affichage dans l'explorateur), recherche et filtres de la liste, « à reprendre ».
+- Pièces jointes d'un sujet (liens et fichiers déposés dans `sujets/<id>/pj/`) pour une vue 360°, transmises comme contexte aux runs des actions qui le demandent (#76). #76 livrée (ADR-0044) : dépôt de fichiers et ajout de liens depuis la fiche, écrivain `izy-os sujet attach`, clé `contexte_sujet` dans les manifestes. #133 livrée (ADR-0045) : pièces cochées au lancement, `contexte_sujet` permis avec `skill`, clé déclarée par 19 actions d'AgentPO, d'AgentQA et de specs-reader.
 - Confort d'usage : squelettes de chargement sur tous les écrans (#78), refonte des écrans Actions et Historique après une critique impeccable (#79) : #79 livrée (ADR-0034) : Actions par étape de parcours (blocs « À regarder », « Planifiées » en cartes, filtres, description d'une phrase par action du manifeste) ; Historique à cinq groupes de statut, fenêtre de 14 jours, vue par action, filtre Sujet, paramètre principal et sujet sur chaque ligne, raccourcis dans la palette.
 - Modèle par défaut selon l'action (#81) : clé `defaultModel` (Sonnet), Haiku pour la lecture, Opus réservé au raisonnement lourd, choix du modèle au lancement. Grille déjà posée dans les manifestes d'AgentPO et d'AgentQA le 25 novembre 2026.
 - iZy en tenue de Noël (#82), avant le 15 décembre : #82 livrée (ADR-0035) : bonnet et répliques de saison du 1er au 31 décembre, guirlande sous la barre haute, courte neige à l'inbox zero, interrupteur dans le menu d'iZy et commande de la palette.
@@ -122,7 +122,7 @@ Critère de sortie : une action promue passe en automatique après 5 validations
 - Sonde d'événements Jira (Haiku, toutes les heures en heures ouvrées), garde-fous : 10 runs automatiques par jour, anti-doublon, interrupteur « pause autonome ». #7 y est rattachée.
 - Rituels préparés depuis l'agenda Outlook : point release et suivi QA, planning ou revue de sprint, points parties prenantes.
 - Écran « Aujourd'hui ».
-- Planifier une action ou changer sa fréquence depuis l'IHM (#75, remplace #10) : le Planificateur Windows reste la vérité, modèles de fréquence, tâches `\AgenticOS\` seules, actions sans paramètre ou à date (vide = prochaine séance, résolue par le fournisseur).
+- Planifier une action ou changer sa fréquence depuis l'IHM (#75, remplace #10) : le Planificateur Windows reste la vérité, modèles de fréquence, tâches `\izy-os\` seules, actions sans paramètre ou à date (vide = prochaine séance, résolue par le fournisseur).
 - Collecte automatique du contexte d'un sujet (SharePoint, mail, Notion, Teams) par une action du fournisseur, à la demande ou planifiée, liens proposés puis validés avant d'entrer dans le sujet (#77).
 
 Critère de sortie : un ticket entrant ou une réunion à venir produit un brouillon dans la boîte « À décider » sans que personne lance rien.
@@ -132,7 +132,7 @@ Critère de sortie : un ticket entrant ou une réunion à venir produit un broui
 ### M10 — Partage
 
 - Prompt d'installation et prompt de mise à jour dans le README, pour Claude Code ou Cowork. Pas d'installeur script.
-- `runs/` par poste et renommage complet des identifiants techniques, avec migration des tâches planifiées.
+- `runs/` par poste et renommage complet des identifiants techniques, avec migration des tâches planifiées. En cours (#51, ADR-0066).
 - Fédération générale des manifestes : chaque fournisseur déclare ses actions, pas seulement AgentPO (#11, ADR-0062). Livrée le 9 décembre 2026 (PR #219, ouro84/agentpo#236), bascule et preuve réelle faites en production le même jour.
 - Avatars d'iZy au choix (#83) : 5 avatars SVG (robot, renard, ours, Claude, axolotl), même grammaire de mines, choix gardé dans les préférences du navigateur. Livrée le 2 décembre 2026 (PR #147, ADR-0049).
 

@@ -57,14 +57,14 @@ describe('createdPageUrls', () => {
 
 describe('createdPagesOfRun', () => {
   let root: string;
-  const saved = process.env.AGENTICOS_RUNS_DIR;
+  const saved = process.env.IZY_OS_RUNS_DIR;
   before(() => {
-    root = mkdtempSync(path.join(tmpdir(), 'agenticos-notion-created-'));
-    process.env.AGENTICOS_RUNS_DIR = root;
+    root = mkdtempSync(path.join(tmpdir(), 'izy-os-notion-created-'));
+    process.env.IZY_OS_RUNS_DIR = root;
   });
   after(() => {
-    if (saved === undefined) delete process.env.AGENTICOS_RUNS_DIR;
-    else process.env.AGENTICOS_RUNS_DIR = saved;
+    if (saved === undefined) delete process.env.IZY_OS_RUNS_DIR;
+    else process.env.IZY_OS_RUNS_DIR = saved;
     rmSync(root, { recursive: true, force: true });
   });
   it('lit transcript.jsonl du run ; run sans transcript : vide', () => {

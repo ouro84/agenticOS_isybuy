@@ -1,11 +1,11 @@
-# Registre des actions d'AgenticOS (PRD, section 6.1).
+# Registre des actions d'iZy OS (PRD, section 6.1).
 # Les fournisseurs externes ne sont plus listés ici (ADR-0062) : ils se déclarent dans `providers:` de la config du
 # poste ou se découvrent sous `providerRoots`, puis s'acceptent. Ce registre ne garde que la plomberie de l'OS : la
 # proposition d'un sujet dans Notion (`proposer-sujet-notion`, rôle `fournit: proposition-notion`) vit chez AgentPO
 # depuis le 9 décembre 2026 (#224, D427), parce que sa consigne nomme une base Notion d'iSYBUY (ADR-0001).
 # Les chemins d'un manifeste se résolvent par rapport au fichier qui les déclare.
 # `suggestion: cadence` (#222, ADR-0064) : cadence que la procédure d'installation propose, cochée par défaut, et que
-# `agenticos suggestions` compare au Planificateur ; rien n'est planifié sans `agenticos schedule`. `si: cloud` : sans
+# `izy-os suggestions` compare au Planificateur ; rien n'est planifié sans `izy-os schedule`. `si: cloud` : sans
 # objet tant qu'aucune action `cloud: true` n'est au registre. Heures reprises du poste d'Arnaud (D455).
 
 # Actions de plomberie de l'OS (#34, D12) : sonde quotidienne des connecteurs claude.ai (lecture seule, Haiku).
@@ -29,7 +29,7 @@ actions:
     suggestion:
       cadence: { modele: quotidien, heure: "07:30" }
 
-  # Rétention des runs (#33, ADR-0028) : agenticos prune par le chemin unique des runs (ADR-0002), un run par jour
+  # Rétention des runs (#33, ADR-0028) : izy-os prune par le chemin unique des runs (ADR-0002), un run par jour
   # dont le CR dit les octets gagnés. Seuils dans la configuration (retentionCompressAfterDays, retentionDeleteAfterDays).
   # Tâche planifiée : scripts/Install-RoutineTask.ps1 -TaskName prune -Action prune-runs -At 03:00.
   - id: prune-runs
@@ -40,7 +40,7 @@ actions:
     suggestion:
       cadence: { modele: quotidien, heure: "03:00" }
 
-  # Paquets cloud (#7, ADR-0056) : agenticos cloud paquet écrit <état>/cloud/<action>.json pour chaque action cloud: true
+  # Paquets cloud (#7, ADR-0056) : izy-os cloud paquet écrit <état>/cloud/<action>.json pour chaque action cloud: true
   # (consigne lue sur la branche principale du fournisseur), que la routine claude.ai télécharge par OneDrive.
   # Tâche planifiée : scripts/Install-RoutineTask.ps1 -TaskName cloud-paquet -Action cloud-paquet -At 16:00.
   - id: cloud-paquet
@@ -52,7 +52,7 @@ actions:
       cadence: { modele: quotidien, heure: "16:00", si: cloud }
 
   # Rapatriement des runs cloud (#7, ADR-0056) : relit les dépôts des routines claude.ai « iZy OS · <action> » dans la
-  # page de dépôt (cloudDropPage), lance un run par dépôt nouveau (agenticos run <action> --depot) et un run PANNE par
+  # page de dépôt (cloudDropPage), lance un run par dépôt nouveau (izy-os run <action> --depot) et un run PANNE par
   # passage sans dépôt. Écriture ouverte au seul dossier depots/ du run, par le worker. Silencieux quand tout va bien.
   # Tâche planifiée : scripts/Install-RoutineTask.ps1 -TaskName cloud-rapatrier -Action cloud-rapatrier -At 07:45 -Weekdays -AtLogOn.
   - id: cloud-rapatrier

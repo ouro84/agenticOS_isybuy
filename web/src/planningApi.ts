@@ -1,5 +1,5 @@
 // Planification d'une action (#75, ADR-0051) : forme du champ `planning` de /api/actions et réglages par
-// `POST /api/schedule/:actionId`. Le serveur n'écrit rien lui-même : il lance `agenticos schedule`, seul écrivain du
+// `POST /api/schedule/:actionId`. Le serveur n'écrit rien lui-même : il lance `izy-os schedule`, seul écrivain du
 // Planificateur, relit le Planificateur et rend la planification de l'action.
 
 import { ApiError, createTransport, messageOnlyReader } from './transport.ts';
@@ -8,7 +8,7 @@ import type { Frequency } from '../../src/schedule/models.ts';
 export type ReadOnlyReason = 'non-planifiable' | 'heritee' | 'hors-modeles' | 'commande' | 'autre-nom';
 
 export interface PlanningTask {
-  /** Chemin de la tâche, ex. `\AgenticOS\audit-hygiene`. */
+  /** Chemin de la tâche, ex. `\izy-os\audit-hygiene`. */
   path: string;
   state: string;
   enabled: boolean;

@@ -11,7 +11,7 @@ import { MAX_JIRA_KEYS } from '../src/subjects/store.ts';
 let dir: string;
 
 before(() => {
-  dir = mkdtempSync(path.join(tmpdir(), 'agenticos-active-subjects-'));
+  dir = mkdtempSync(path.join(tmpdir(), 'izy-os-active-subjects-'));
 });
 after(() => rmSync(dir, { recursive: true, force: true }));
 beforeEach(() => {

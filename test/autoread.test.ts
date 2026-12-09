@@ -15,8 +15,8 @@ describe('autoReadReason (#217, ADR-0061)', () => {
       assert.equal(autoReadReason(input('PARTIEL', { provides })), 'lecture', provides);
       assert.equal(autoReadReason(input('PANNE', { provides })), null, provides);
     }
-    assert.equal(autoReadReason(input('OK', { provides: 'depots' }, 'AgenticOS')), 'lecture');
-    assert.equal(autoReadReason(input('PARTIEL', { provides: 'depots' }, 'AgenticOS')), null, 'un dépôt manquant reste visible');
+    assert.equal(autoReadReason(input('OK', { provides: 'depots' }, 'izy-os')), 'lecture');
+    assert.equal(autoReadReason(input('PARTIEL', { provides: 'depots' }, 'izy-os')), null, 'un dépôt manquant reste visible');
   });
 
   it('sonde en OK : lue d’office sans départ, avec des départs lancés ou en doublon', () => {
@@ -35,10 +35,10 @@ describe('autoReadReason (#217, ADR-0061)', () => {
   it('sonde, maintenance et relevé : OK seulement', () => {
     for (const status of ['PARTIEL', 'PANNE', 'ECHEC', 'TIMEOUT', 'INCONNU', 'ARRETE', 'A_VALIDER', 'A_REPONDRE', 'EN_COURS']) {
       assert.equal(autoReadReason(input(status, SONDE)), null, `sonde ${status}`);
-      assert.equal(autoReadReason(input(status, {}, 'AgenticOS')), null, `maintenance ${status}`);
+      assert.equal(autoReadReason(input(status, {}, 'izy-os')), null, `maintenance ${status}`);
       assert.equal(autoReadReason(input(status, { provides: 'releves' })), null, `relevé ${status}`);
     }
-    assert.equal(autoReadReason(input('OK', {}, 'AgenticOS')), 'maintenance');
+    assert.equal(autoReadReason(input('OK', {}, 'izy-os')), 'maintenance');
     assert.equal(autoReadReason(input('OK', { provides: 'releves' })), 'releve');
   });
 
@@ -46,7 +46,7 @@ describe('autoReadReason (#217, ADR-0061)', () => {
     assert.equal(autoReadReason(input('OK', {})), null);
     assert.equal(autoReadReason(input('OK', { declenche: [] })), null);
     assert.equal(autoReadReason(input('OK', { provides: 'brouillon' })), null);
-    for (const action of [null, 'x', 42]) assert.equal(autoReadReason({ action, provider: 'AgenticOS', status: 'OK' }), null);
+    for (const action of [null, 'x', 42]) assert.equal(autoReadReason({ action, provider: 'izy-os', status: 'OK' }), null);
   });
 });
 
@@ -67,10 +67,10 @@ describe('runSummary et boîte CR : lu d’office', () => {
   });
 
   it('la marque d’Arnaud l’emporte : lu par lui, `autoRead` absent ; remis non lu, il revient dans la boîte', () => {
-    const read = summaryOf('OK', {}, 'AgenticOS', { readAt: '2026-12-08T16:00:00.000Z' });
+    const read = summaryOf('OK', {}, 'izy-os', { readAt: '2026-12-08T16:00:00.000Z' });
     assert.equal(read.readAt, '2026-12-08T16:00:00.000Z');
     assert.equal('autoRead' in read, false);
-    const unread = summaryOf('OK', {}, 'AgenticOS', { readAt: null, unreadAt: '2026-12-08T16:05:00.000Z' });
+    const unread = summaryOf('OK', {}, 'izy-os', { readAt: null, unreadAt: '2026-12-08T16:05:00.000Z' });
     assert.equal(unread.readAt, null);
     assert.equal('autoRead' in unread, false);
     assert.equal(buildInbox([unread]).total, 1);
@@ -83,7 +83,7 @@ describe('runSummary et boîte CR : lu d’office', () => {
     assert.equal(run.readAt, null);
     assert.equal('autoRead' in run, false);
     assert.equal(buildInbox([run]).total, 1);
-    const failed = summaryOf('PANNE', {}, 'AgenticOS');
+    const failed = summaryOf('PANNE', {}, 'izy-os');
     assert.equal(failed.readAt, null);
     assert.equal(buildInbox([failed]).total, 1, 'une maintenance en panne reste à relire');
   });

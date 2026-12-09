@@ -1,4 +1,4 @@
-# Registre de test du mode skill (03-05, faux claude via AGENTICOS_CLAUDE).
+# Registre de test du mode skill (03-05, faux claude via IZY_OS_CLAUDE).
 actions:
   - id: skill-nomme
     label: Skill nommé

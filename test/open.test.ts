@@ -30,7 +30,7 @@ const touch = (file: string) => {
 
 describe('resolveOpenable', () => {
   before(() => {
-    root = mkdtempSync(path.join(tmpdir(), 'agenticos-open-'));
+    root = mkdtempSync(path.join(tmpdir(), 'izy-os-open-'));
     cwd = path.join(root, 'cwd');
     outside = path.join(root, 'dehors');
     mkdirSync(cwd, { recursive: true });
@@ -153,7 +153,7 @@ describe('résolution des fichiers produits (#40, ADR-0033)', () => {
   const meta = (...outputs: unknown[]) => ({ actionId: 'agent', outputs: outputs as string[] });
 
   before(() => {
-    dir = mkdtempSync(path.join(tmpdir(), 'agenticos-prod-'));
+    dir = mkdtempSync(path.join(tmpdir(), 'izy-os-prod-'));
     work = path.join(dir, 'work');
     elsewhere = path.join(dir, 'ailleurs');
     for (const name of ['a#b.md', 'rapport.md', 'RAPPORT.MD', path.join('sorties', 'spec.md'), 'tableau.docx', 'image.png', 'photo.jpeg', 'photo.JPG', 'classeur.xlsx', 'deck.pptx',
@@ -407,7 +407,7 @@ describe('résolution des fichiers produits (#40, ADR-0033)', () => {
 
     it('Show-InExplorer.ps1 : chemin par l’environnement, jamais en argument ; fins de motif en \\z', () => {
       const text = read('Show-InExplorer.ps1').toString('latin1');
-      assert.match(text, /\$env:AGENTICOS_REVEAL_PATH/);
+      assert.match(text, /\$env:IZY_OS_REVEAL_PATH/);
       assert.doesNotMatch(text, /\$args\b/);
       assert.match(text, /explorer\.exe/);
       assert.match(text, /\/select,/);
@@ -417,7 +417,7 @@ describe('résolution des fichiers produits (#40, ADR-0033)', () => {
 });
 
 describe('POST /api/runs/:id/questions/:qid/open', () => {
-  const ENV_NAMES = ['AGENTICOS_RUNS_DIR', 'AGENTICOS_STATE_DIR', 'AGENTICOS_LOCK_DIR'];
+  const ENV_NAMES = ['IZY_OS_RUNS_DIR', 'IZY_OS_STATE_DIR', 'IZY_OS_LOCK_DIR'];
   const savedEnv: Record<string, string | undefined> = {};
   let runsDir: string;
   let work: string;
@@ -426,7 +426,7 @@ describe('POST /api/runs/:id/questions/:qid/open', () => {
   let counter = 0;
   const opened: string[] = [];
 
-  const send = (target: string, method = 'POST', headers: Record<string, string> = { 'x-agenticos': '1' }): Promise<{ status: number; json: any }> =>
+  const send = (target: string, method = 'POST', headers: Record<string, string> = { 'x-izy-os': '1' }): Promise<{ status: number; json: any }> =>
     new Promise((resolve, reject) => {
       const req = request({
         host: '127.0.0.1', port: server.port, path: target, method, headers: { host: `127.0.0.1:${server.port}`, ...headers }, setHost: false,
@@ -472,7 +472,7 @@ describe('POST /api/runs/:id/questions/:qid/open', () => {
 
   before(async () => {
     for (const name of ENV_NAMES) savedEnv[name] = process.env[name];
-    root = mkdtempSync(path.join(tmpdir(), 'agenticos-open-srv-'));
+    root = mkdtempSync(path.join(tmpdir(), 'izy-os-open-srv-'));
     runsDir = path.join(root, 'runs');
     work = path.join(root, 'work');
     extra = path.join(root, 'extra');
@@ -489,7 +489,7 @@ describe('POST /api/runs/:id/questions/:qid/open', () => {
       '    prompt: "Analyse."', '    allowedTools: [Read]', `    add_dirs: [${JSON.stringify(extra)}, "{{dossier}}"]`, "    params: [{ name: dossier, type: path }]", '',
     ].join('\n'));
     Object.assign(process.env, {
-      AGENTICOS_RUNS_DIR: runsDir, AGENTICOS_STATE_DIR: path.join(root, 'state'), AGENTICOS_LOCK_DIR: path.join(root, 'verrou'),
+      IZY_OS_RUNS_DIR: runsDir, IZY_OS_STATE_DIR: path.join(root, 'state'), IZY_OS_LOCK_DIR: path.join(root, 'verrou'),
     });
     server = await startServer({
       port: 0, distDir: site, webDir: path.join(root, 'pas-de-web'), registryFile,
@@ -557,11 +557,11 @@ describe('POST /api/runs/:id/questions/:qid/open', () => {
     assert.equal(opened.length, before);
   });
 
-  it('garde : sans X-AgenticOS ou avec un Origin étranger, 403 et rien d’ouvert', async () => {
+  it('garde : sans X-Izy-Os ou avec un Origin étranger, 403 et rien d’ouvert', async () => {
     const id = await writeRun([q(1, 'doc.md')]);
     const before = opened.length;
     assert.equal((await send(`/api/runs/${id}/questions/q1/open`, 'POST', {})).status, 403);
-    assert.equal((await send(`/api/runs/${id}/questions/q1/open`, 'POST', { 'x-agenticos': '1', origin: 'http://evil.example' })).status, 403);
+    assert.equal((await send(`/api/runs/${id}/questions/q1/open`, 'POST', { 'x-izy-os': '1', origin: 'http://evil.example' })).status, 403);
     assert.equal(opened.length, before);
   });
 });
@@ -625,7 +625,7 @@ describe('liens symboliques vers un partage réseau (#98)', () => {
   });
 
   it('avec le vrai système de fichiers : un fichier ordinaire passe, un composant absent laisse missing', () => {
-    const base = mkdtempSync(path.join(tmpdir(), 'agenticos-liens-'));
+    const base = mkdtempSync(path.join(tmpdir(), 'izy-os-liens-'));
     try {
       const present = touch(path.join(base, 'reel', 'ok.md'));
       assert.equal(resolveUnderRoots(present, [base]).ok, true);
