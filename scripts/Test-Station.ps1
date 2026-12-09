@@ -71,10 +71,12 @@ function Add-Control {
     [void]$controls.Add($entry)
 }
 
-# Chaine PowerShell entre apostrophes : rien n'y est developpe.
+# Chaine PowerShell entre apostrophes : rien n'y est developpe. PowerShell lit aussi U+2018 a U+201B comme des
+# apostrophes : elles sont doublees comme l'apostrophe ASCII, sinon un nom de dossier fermerait la chaine.
+$QUOTES = "['" + [char]0x2018 + [char]0x2019 + [char]0x201A + [char]0x201B + "]"
 function Format-PsQuote {
     param([string]$Text)
-    return "'" + ($Text -replace "'", "''") + "'"
+    return "'" + ($Text -replace $QUOTES, '$0$0') + "'"
 }
 
 # JSON en ASCII pur : tout caractere hors ASCII devient \uXXXX.
@@ -105,6 +107,21 @@ function Format-Arg {
     return $Text
 }
 
+$taskkill = Join-Path $env:SystemRoot 'System32\taskkill.exe'
+function Stop-Tree {
+    param($Process)
+    try {
+        $kill = New-Object System.Diagnostics.ProcessStartInfo
+        $kill.FileName = $taskkill
+        $kill.Arguments = '/T /F /PID ' + $Process.Id
+        $kill.UseShellExecute = $false
+        $kill.CreateNoWindow = $true
+        $killer = [System.Diagnostics.Process]::Start($kill)
+        [void]$killer.WaitForExit(15000)
+    } catch { }
+    try { if (-not $Process.HasExited) { $Process.Kill() } } catch { }
+}
+
 # Lance un programme, capture ses sorties, le tue au-dela du delai. Ne leve jamais.
 function Invoke-Captured {
     param([string]$File, [string[]]$Arguments, [int]$TimeoutSeconds = 60, [string]$WorkingDirectory)
@@ -124,12 +141,19 @@ function Invoke-Captured {
         $outTask = $process.StandardOutput.ReadToEndAsync()
         $errTask = $process.StandardError.ReadToEndAsync()
         if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
-            try { $process.Kill() } catch { }
+            # Toute l'arborescence : un petit-enfant (python, claude) survivrait sinon au delai.
+            Stop-Tree $process
             $result.timedOut = $true
             return $result
         }
         $process.WaitForExit()
         $result.code = $process.ExitCode
+        # Un petit-enfant qui garde la sortie ouverte ne bloque pas le diagnostic : lecture bornee a 10 s.
+        if (-not $outTask.Wait(10000) -or -not $errTask.Wait(10000)) {
+            Stop-Tree $process
+            $result.timedOut = $true
+            return $result
+        }
         $result.out = $outTask.Result
         $result.err = $errTask.Result
     } catch {
@@ -184,6 +208,13 @@ try {
 }
 $context.racine = $Root
 
+# Toute erreur imprevue : JSON avec ce qui a ete controle, code 2 (jamais 1, qui veut dire ecart bloquant).
+trap {
+    $partial = [ordered]@{ format = $FORMAT; outil = 'agenticos'; erreur = (Limit-Text ('diagnostic interrompu : ' + $_.Exception.Message)); contexte = $context; controles = $controls }
+    [Console]::Out.WriteLine((ConvertTo-AsciiJson $partial))
+    exit 2
+}
+
 # --- app-desktop : lance depuis l'onglet Code de l'app (paquet MSIX, ADR-0020, D463) -----------------------
 
 function Get-AppPackage {
@@ -196,7 +227,7 @@ function Get-AppPackage {
     # GetCurrentPackageFullName rend "pas de paquet" dans ce shell : seule la chaine des parents dit la verite.
     $id = $PID
     for ($i = 0; $i -lt 16; $i++) {
-        $process = Get-CimInstance Win32_Process -Filter "ProcessId=$id" -ErrorAction SilentlyContinue
+        $process = Get-CimInstance Win32_Process -Filter "ProcessId=$id" -Property ExecutablePath, ParentProcessId -ErrorAction SilentlyContinue
         if ($null -eq $process) { break }
         $exe = "$($process.ExecutablePath)"
         if ($exe -match '\\WindowsApps\\(Claude_[^\\]+__[a-z0-9]+)\\') { return $Matches[1] }
@@ -308,7 +339,7 @@ if (-not $isClone -or -not $hasPackage) {
     $head = Invoke-Captured $git @('-C', $Root, 'rev-parse', 'HEAD') 30
     $sha = Get-FirstLine $head.out
     if ($sha -match '^[0-9a-f]{40}$') { $context.commit = $sha }
-    $status = Invoke-Captured $git @('-C', $Root, 'status', '--porcelain') 60
+    $status = Invoke-Captured $git @('--no-optional-locks', '-C', $Root, 'status', '--porcelain') 60
     if ($status.code -ne 0) {
         Add-Control 'clone' 'avertissement' 'facultatif' ('git status en echec : ' + (Get-FirstLine $status.err)) 'relancer-diagnostic' 'info'
     } else {
@@ -360,6 +391,23 @@ if ($null -eq $node) {
     }
 }
 
+# --- tache-serveur : Install-StartupTask.ps1 -Verify ----------------------------------------------------
+
+$installer = Join-Path $Root 'scripts\Install-StartupTask.ps1'
+$powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+if ($null -eq $node -or -not (Test-Path -LiteralPath $installer -PathType Leaf)) {
+    Add-Control 'tache-serveur' 'ignore' 'bloquant' 'node ou scripts\Install-StartupTask.ps1 manquant'
+} else {
+    $verify = Invoke-Captured $powershell @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $installer, '-Verify') 120 $Root
+    $install = 'powershell -NoProfile -ExecutionPolicy Bypass -File ' + (Format-PsQuote $installer)
+    if ($verify.code -eq 0) {
+        Add-Control 'tache-serveur' 'ok' 'bloquant' (Get-LastLine $verify.out)
+    } else {
+        $why = if ($verify.timedOut) { 'pas de reponse en 120 s' } else { Get-LastLine ($verify.out + "`n" + $verify.err) }
+        Add-Control 'tache-serveur' 'ecart' 'bloquant' "tache serveur absente ou non conforme : $why" 'installer-tache-serveur' 'commande' $install $Root
+    }
+}
+
 # --- etage Node : node src\cli.ts diagnostic --json ----------------------------------------------------
 
 $providers = @()
@@ -392,23 +440,6 @@ if ($null -eq $node -or -not $modulesReady -or -not (Test-Path -LiteralPath $cli
     }
 }
 
-# --- tache-serveur : Install-StartupTask.ps1 -Verify ----------------------------------------------------
-
-$installer = Join-Path $Root 'scripts\Install-StartupTask.ps1'
-$powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-if ($null -eq $node -or -not (Test-Path -LiteralPath $installer -PathType Leaf)) {
-    Add-Control 'tache-serveur' 'ignore' 'bloquant' 'node ou scripts\Install-StartupTask.ps1 manquant'
-} else {
-    $verify = Invoke-Captured $powershell @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $installer, '-Verify') 120 $Root
-    $install = 'powershell -NoProfile -ExecutionPolicy Bypass -File ' + (Format-PsQuote $installer)
-    if ($verify.code -eq 0) {
-        Add-Control 'tache-serveur' 'ok' 'bloquant' (Get-LastLine $verify.out)
-    } else {
-        $why = if ($verify.timedOut) { 'pas de reponse en 120 s' } else { Get-LastLine ($verify.out + "`n" + $verify.err) }
-        Add-Control 'tache-serveur' 'ecart' 'bloquant' "tache serveur absente ou non conforme : $why" 'installer-tache-serveur' 'commande' $install $Root
-    }
-}
-
 # --- fournisseurs : <dossier>\.agenticos\Test-Station.ps1 (D464) ----------------------------------------
 
 $ID_PATTERN = '^[A-Za-z0-9][A-Za-z0-9:._#-]{0,63}$'
@@ -420,7 +451,11 @@ $MODES = @('commande', 'terminal', 'info')
 foreach ($provider in $providers) {
     $name = "$(Get-Prop $provider 'nom')"
     $dir = "$(Get-Prop $provider 'dossier')"
-    if ($name -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$' -or -not (Test-Path -LiteralPath $dir -PathType Container)) { continue }
+    if ($name -cnotmatch '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$' -or -not (Test-Path -LiteralPath $dir -PathType Container)) {
+        # Un nom hors de cette forme ne peut pas prefixer des ids : ses controles ne sont pas lances, et le diagnostic le dit.
+        Add-Control 'fournisseur-non-diagnostique' 'avertissement' 'facultatif' "fournisseur non diagnostique (nom hors forme ou dossier introuvable) : $name" 'procedure-fournisseur-absente' 'info'
+        continue
+    }
     $diagScript = Join-Path $dir '.agenticos\Test-Station.ps1'
     $procedure = Join-Path $dir '.agenticos\INSTALL.md'
     if (-not (Test-Path -LiteralPath $diagScript -PathType Leaf)) {
@@ -450,8 +485,8 @@ foreach ($provider in $providers) {
         $id = "$(Get-Prop $entry 'id')"; $etat = "$(Get-Prop $entry 'etat')"; $gravite = "$(Get-Prop $entry 'gravite')"
         $fix = Get-Prop $entry 'correction'
         $code = "$(Get-Prop $fix 'code')"; $mode = "$(Get-Prop $fix 'mode')"
-        $valid = ($id -match $ID_PATTERN) -and ($STATES -contains $etat) -and ($GRAVITIES -contains $gravite) -and
-            ($null -eq $fix -or (($code -match $CODE_PATTERN) -and ($MODES -contains $mode)))
+        $valid = ($id -cmatch $ID_PATTERN) -and ($STATES -ccontains $etat) -and ($GRAVITIES -ccontains $gravite) -and
+            ($null -eq $fix -or (($code -cmatch $CODE_PATTERN) -and ($MODES -ccontains $mode)))
         if (-not $valid) { $rejected++; continue }
         $commande = "$(Get-Prop $fix 'commande')"; $dossier = "$(Get-Prop $fix 'dossier')"
         if ($commande.Length -gt 2000 -or $dossier.Length -gt 1024) { $rejected++; continue }
@@ -462,7 +497,24 @@ foreach ($provider in $providers) {
     }
 }
 
+# --- jeton-oauth : variable utilisateur CLAUDE_CODE_OAUTH_TOKEN, vue par son seul nom (ADR-0020, D470) ---------
+
+$userVariables = @()
+try { $userVariables = @((Get-Item -LiteralPath 'HKCU:\Environment').GetValueNames()) } catch { $userVariables = @() }
+if ($userVariables -contains 'CLAUDE_CODE_OAUTH_TOKEN') {
+    Add-Control 'jeton-oauth' 'avertissement' 'facultatif' 'la variable utilisateur CLAUDE_CODE_OAUTH_TOKEN est posee : elle ne porte ni connecteurs ni plugins' 'retirer-jeton-oauth' 'info'
+} else {
+    Add-Control 'jeton-oauth' 'ok' 'facultatif' 'variable utilisateur CLAUDE_CODE_OAUTH_TOKEN absente'
+}
+
 # --- resultat ------------------------------------------------------------------------------------------
+
+# Ids uniques dans la liste fusionnee : un id deja vu recoit #2, #3...
+$seen = @{}
+foreach ($entry in $controls) {
+    $key = $entry.id
+    if ($seen.ContainsKey($key)) { $seen[$key]++; $entry.id = $key + '#' + $seen[$key] } else { $seen[$key] = 1 }
+}
 
 $summary = [ordered]@{ ok = 0; ecart = 0; avertissement = 0; ignore = 0; bloquants = 0 }
 foreach ($entry in $controls) {

@@ -30,13 +30,15 @@ Deux rounds de questions interactives, réponses d'Arnaud. Numéros réservés :
 
 ### Tirées des réponses, à confirmer à la relecture de la PR
 
-- **D468** — **Liste des contrôles** (celle de l'issue, rangée par étage) : étage PowerShell : `app-desktop` (contexte), `node`, `npm`, `git`, `dossier` (hors OneDrive), `clone`, `node-modules`, `build`, `npm-link`, `tache-serveur`, `serveur` ; étage Node : `config`, `fournisseurs`, `valeurs-poste`, `registre`, `taches`, `claude`, `login` ; puis les contrôles de chaque fournisseur chargé. Une installation existante dans OneDrive avec `node_modules` en jonction (poste d'Arnaud) donne un avertissement, pas un écart bloquant.
+- **D468** — **Liste des contrôles** (celle de l'issue, rangée par étage, dans l'ordre où la session corrige) : étage PowerShell : `app-desktop` (contexte), `node`, `npm`, `git`, `dossier` (hors OneDrive), `clone`, `node-modules`, `npm-link`, `tache-serveur` ; étage Node : `config`, `build`, `fournisseurs`, `valeurs-poste`, `registre`, `taches`, `serveur`, `claude`, `login` ; puis les contrôles de chaque fournisseur chargé, et `jeton-oauth`. Une installation existante dans OneDrive avec `node_modules` en jonction (poste d'Arnaud) donne un avertissement, pas un écart bloquant.
 - **D469** — **Python passe au diagnostic d'AgentPO.** AgenticOS n'exécute aucun Python ; D416 le citait parce qu'AgentPO en dépend. Par D432 et D464, son contrôle et sa correction (`winget`) vont dans `.agenticos/Test-Station.ps1` d'AgentPO (ouro84/agentpo#239).
-- **D470** — **Aucun secret lu.** Le diagnostic ne lit ni n'écrit aucun secret : il ne lit ni `.credentials.json`, ni les jetons DPAPI, ni les variables qui en portent ; de la sonde de login, il ne garde que « connecté » et l'expiration (ni email, ni organisation). Il signale `CLAUDE_CODE_OAUTH_TOKEN` posée par sa seule présence, sans lire sa valeur.
+- **D470** — **Aucun secret lu.** Le diagnostic ne lit ni n'écrit aucun secret : il ne lit ni `.credentials.json`, ni les jetons DPAPI, ni les variables qui en portent ; du login, il ne garde que le verdict de `/api/health` (ni email, ni organisation). Des processus parents, il ne lit que l'exécutable, jamais la ligne de commande.
+- **D471** — **Pas de sonde du login par le diagnostic** (précise D466, après la revue du 9 décembre 2026). Toute instance de `claude`, `claude auth status` compris, réécrit `~\.claude.json` (`docs/pieges.md`) : la lancer contredirait D462. Le login se lit donc seulement dans `/api/health`. Sans serveur, il est « à vérifier » : par `claude auth status`, que la session lance après accord, hors de l'app ; dans un terminal depuis l'app. Un serveur démarré depuis moins de deux minutes, sans alerte, donne un avertissement : sa sonde n'a peut-être pas encore répondu.
+- **D472** — **`CLAUDE_CODE_OAUTH_TOKEN` lue comme variable utilisateur.** Le contrôle `jeton-oauth` regarde le nom de la variable dans `HKCU\Environment`, jamais sa valeur ni l'environnement hérité de la session, qui peut différer.
 
 ## Conséquences pour la suite
 
-- ADR-0063 « Installation et mise à jour par procédure versionnée » porte D412, D413, D415, D420, D421, D432 et D460 à D470.
+- ADR-0063 « Installation et mise à jour par procédure versionnée » porte D412, D413, D415, D420, D421, D432 et D460 à D472.
 - PRD : section #223 de `docs/prd/06-27-installation-et-mise-a-jour-m10.md`, exigences R240 à R249.
 - #49 écrit `INSTALL.md` sur ce diagnostic ; ouro84/agentpo#239 écrit `.agenticos/INSTALL.md` et `.agenticos/Test-Station.ps1` d'AgentPO selon D464.
 - À prouver dans Windows Sandbox (#227) : un `winget` lancé depuis l'app installe-t-il hors du dossier virtuel (MSI de Node et de Git en portée machine) ?

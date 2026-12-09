@@ -17,9 +17,9 @@ iZy OS n'installe que sa coquille. Ce qu'un fournisseur demande en plus (Python,
 - Windows PowerShell 5.1, fichier en ASCII, lecture seule, aucun secret lu ;
 - paramètres : `-AgenticOS <racine d'iZy OS>`, et `-AppDesktop` quand le diagnostic est lancé depuis l'app desktop ;
 - sortie : un objet JSON `{ "format": 1, "controles": [ … ] }`, chaque contrôle avec `id`, `etat`, `gravite`, `constat` et `correction` éventuelle (`code`, `mode`, `commande`, `dossier`), comme décrit dans [Le diagnostic du poste](01-le-diagnostic-du-poste.md) ;
-- code de sortie 0 ou 1 (écart bloquant) ; tout autre code, une sortie illisible ou plus de 5 minutes donnent l'écart `diagnostic-fournisseur-illisible`.
+- code de sortie 0 ou 1 (écart bloquant) ; tout autre code, une sortie illisible ou plus de 5 minutes donnent l'écart `diagnostic-fournisseur-illisible`. Au-delà du délai, le script et tous ses descendants sont tués.
 
-Un `id` fait au plus 64 caractères (lettres, chiffres, `:`, `.`, `_`, `#`, `-`) ; un `code`, des minuscules, chiffres et tirets. Un contrôle hors format est écarté et compté.
+Un `id` fait au plus 64 caractères (lettres, chiffres, `:`, `.`, `_`, `#`, `-`) ; `etat`, `gravite` et `mode` s'écrivent en minuscules, comme listés ; un `code`, en minuscules, chiffres et tirets. La casse compte. Un contrôle hors format est écarté et compté. Le nom du fournisseur doit avoir la forme d'un id (lettres, chiffres, `.`, `_`, `-`, 64 caractères au plus) : sinon son diagnostic n'est pas lancé, et `fournisseur-non-diagnostique` le dit.
 
 ## Ce que fait iZy OS
 

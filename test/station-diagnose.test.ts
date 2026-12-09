@@ -9,7 +9,7 @@ import type { ConsentRead } from '../src/federation/consent-file.ts';
 import type { Registry } from '../src/registry/schema.ts';
 import type { ScheduledTask } from '../src/server/schedule.ts';
 import {
-  buildControl, claudeControl, configControl, diagnose, diagnosticLines, hasBlocking, loginControl, oauthTokenControl,
+  buildControl, claudeControl, configControl, diagnose, diagnosticLines, hasBlocking, loginControl,
   parseHealth, providerControls, psQuote, registryControl, serverControl, stationValuesControl, tasksControl, uniqueIds,
   type DiagnoseDeps, type HealthReading,
 } from '../src/station/diagnose.ts';
@@ -40,6 +40,11 @@ const runArgs = (id: string, node = 'C:\\Program Files\\nodejs\\node.exe', cli =
 describe('psQuote', () => {
   it('entoure d’apostrophes et double les apostrophes : rien n’est développé', () => {
     assert.equal(psQuote('C:\\a b\\l\'x$y'), '\'C:\\a b\\l\'\'x$y\'');
+  });
+
+  it('double aussi les apostrophes typographiques, que PowerShell lit comme des apostrophes', () => {
+    assert.equal(psQuote('C:\\d\u2019x'), '\'C:\\d\u2019\u2019x\'');
+    assert.equal(psQuote('x\u2018; calc; \u201B'), '\'x\u2018\u2018; calc; \u201B\u201B\'');
   });
 });
 
@@ -166,38 +171,28 @@ describe('claudeControl', () => {
 });
 
 describe('loginControl', () => {
-  const never = () => { throw new Error('sonde lancée'); };
+  const NOW = Date.parse('2026-12-09T10:00:00.000Z');
 
-  it('serveur : erreur login en écart, avertissement en avertissement, rien en ok', async () => {
-    const error = await loginControl({ health: { ...HEALTH_OK, errors: [{ id: 'login', message: 'expiré' }] }, appDesktop: false, claudeFound: true, probe: never, now: 0 });
+  it('serveur : erreur login en écart, avertissement en avertissement, rien en ok', () => {
+    const error = loginControl({ health: { ...HEALTH_OK, errors: [{ id: 'login', message: 'expiré' }] }, appDesktop: false, claudeFound: true, now: NOW });
     assert.deepEqual([error.etat, error.correction], ['ecart', { code: 'login-claude', mode: 'terminal', commande: 'claude auth login' }]);
-    const warning = await loginControl({ health: { ...HEALTH_OK, errors: [{ id: 'login', message: 'expire bientôt', level: 'warning' }] }, appDesktop: false, claudeFound: true, probe: never, now: 0 });
+    const warning = loginControl({ health: { ...HEALTH_OK, errors: [{ id: 'login', message: 'expire bientôt', level: 'warning' }] }, appDesktop: false, claudeFound: true, now: NOW });
     assert.equal(warning.etat, 'avertissement');
-    assert.equal((await loginControl({ health: HEALTH_OK, appDesktop: true, claudeFound: true, probe: never, now: 0 })).etat, 'ok');
+    assert.equal(loginControl({ health: HEALTH_OK, appDesktop: true, claudeFound: true, now: NOW }).etat, 'ok');
   });
 
-  it('depuis l’app sans serveur : jamais de sonde, à vérifier dans un terminal', async () => {
-    const control = await loginControl({ health: null, appDesktop: true, claudeFound: true, probe: never, now: 0 });
-    assert.deepEqual([control.etat, control.correction?.code, control.correction?.mode], ['avertissement', 'verifier-login-hors-app', 'terminal']);
+  it('serveur démarré il y a moins de deux minutes, sans alerte : rien n’est prouvé, relancer', () => {
+    const fresh = loginControl({ health: HEALTH_OK, appDesktop: false, claudeFound: true, now: Date.parse(HEALTH_OK.startedAt!) + 30_000 });
+    assert.deepEqual([fresh.etat, fresh.correction?.code], ['avertissement', 'relancer-diagnostic']);
+    assert.equal(loginControl({ health: { ...HEALTH_OK, startedAt: null }, appDesktop: false, claudeFound: true, now: NOW }).etat, 'avertissement');
   });
 
-  it('hors de l’app sans serveur : la sonde décide ; claude introuvable : ignoré', async () => {
-    const out = await loginControl({ health: null, appDesktop: false, claudeFound: true, now: 0,
-      probe: async () => ({ kind: 'status', status: { loggedIn: false, authMethod: null, loginExpiresAt: null } }) });
-    assert.deepEqual([out.etat, out.correction?.code], ['ecart', 'login-claude']);
-    const fine = await loginControl({ health: null, appDesktop: false, claudeFound: true, now: 0,
-      probe: async () => ({ kind: 'status', status: { loggedIn: true, authMethod: 'claude.ai', loginExpiresAt: null } }) });
-    assert.equal(fine.etat, 'ok');
-    assert.equal((await loginControl({ health: null, appDesktop: false, claudeFound: false, probe: never, now: 0 })).etat, 'ignore');
-  });
-});
-
-describe('oauthTokenControl', () => {
-  it('signale la présence sans jamais recopier la valeur', () => {
-    assert.equal(oauthTokenControl({}).etat, 'ok');
-    const control = oauthTokenControl({ CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat01-secret' });
-    assert.equal(control.etat, 'avertissement');
-    assert.doesNotMatch(JSON.stringify(control), /secret/);
+  it('sans serveur : jamais claude lancé par le diagnostic, login à vérifier', () => {
+    const app = loginControl({ health: null, appDesktop: true, claudeFound: true, now: NOW });
+    assert.deepEqual([app.etat, app.correction?.code, app.correction?.mode], ['avertissement', 'verifier-login-hors-app', 'terminal']);
+    const outside = loginControl({ health: null, appDesktop: false, claudeFound: true, now: NOW });
+    assert.deepEqual([outside.etat, outside.correction?.code, outside.correction?.mode], ['avertissement', 'verifier-login', 'commande']);
+    assert.equal(loginControl({ health: null, appDesktop: false, claudeFound: false, now: NOW }).etat, 'ignore');
   });
 });
 
@@ -234,8 +229,7 @@ describe('diagnose', () => {
       tasks: async () => { throw new Error('Planificateur indisponible'); },
       health: async () => HEALTH_OK,
       claude: () => { throw new Error('recherche locale inutile'); },
-      probe: async () => { throw new Error('sonde inutile'); },
-      exists: () => true, now: () => 0,
+      exists: () => true, now: () => Date.parse('2026-12-09T10:00:00.000Z'),
       ...overrides,
     };
   }
@@ -246,7 +240,7 @@ describe('diagnose', () => {
     assert.deepEqual(result.contexte, { port: 4680, scheduleFolder: '\\AgenticOS\\', fournisseurs: [{ nom: 'AgentPO', dossier: 'C:\\izy\\AgentPO' }] });
     assert.deepEqual(result.controles.map((control) => control.id), [
       'config', 'build', 'fournisseurs', 'fournisseur:AgentPO', 'fournisseur:Autre', 'valeurs-poste', 'registre', 'taches',
-      'serveur', 'claude', 'login', 'jeton-oauth',
+      'serveur', 'claude', 'login',
     ]);
     assert.equal(result.controles.find((control) => control.id === 'taches')!.etat, 'avertissement');
     assert.equal(result.controles.find((control) => control.id === 'valeurs-poste')!.etat, 'ecart');
@@ -255,15 +249,14 @@ describe('diagnose', () => {
     assert.ok(diagnosticLines(result).every((line) => !line.includes('tres-secret')));
   });
 
-  it('serveur muet hors de l’app : recherche du runner et sonde du login', async () => {
+  it('serveur muet hors de l’app : recherche du runner, login à vérifier', async () => {
     const result = await diagnose(deps({
       health: async () => null,
       claude: () => ({ path: 'C:\\u\\.local\\bin\\claude.exe', via: 'natif', tried: ['npm', 'natif'] }),
-      probe: async () => ({ kind: 'status', status: { loggedIn: true, authMethod: 'claude.ai', loginExpiresAt: null } }),
     }));
     const byId = new Map(result.controles.map((control) => [control.id, control]));
     assert.equal(byId.get('serveur')!.correction?.code, 'demarrer-serveur');
     assert.equal(byId.get('claude')!.etat, 'ok');
-    assert.equal(byId.get('login')!.etat, 'ok');
+    assert.equal(byId.get('login')!.correction?.code, 'verifier-login');
   });
 });

@@ -29,7 +29,6 @@ import { parseScheduleArgs, runScheduleOp, SCHEDULE_PREFIX } from './schedule/cl
 import { asciiJson, powerShellWriter } from './schedule/writer.ts';
 import { foldersFromEnv, readWithPowerShell, parseTasks, validFolders } from './server/schedule.ts';
 import { defaultDistDir, isDashboardStale, ServeError, startServer, untilSignal } from './server/serve.ts';
-import { runAuthStatus } from './server/login.ts';
 import { findClaude } from './runners/claude.ts';
 import { readConsent } from './federation/consent-file.ts';
 import { diagnose, diagnosticLines, hasBlocking, parseHealth } from './station/diagnose.ts';
@@ -143,11 +142,13 @@ Commandes :
               non écarté) ; un fichier illisible n'est jamais écrasé. Codes : 0 écrit ou déjà dans cet
               état, 2 refus « Fournisseur impossible : <raison> » ou erreur d'usage, 1 verrou non obtenu
               ou écriture impossible
-  diagnostic [--json] [--app-desktop]
+  diagnostic [--json] [--app-desktop] [--copie-virtuelle-claude]
               Diagnostic du poste, étage Node (#223, ADR-0063) : configuration, build, fournisseurs, valeurs de
               poste, registre, tâches cassées, serveur, claude.exe et login. Lecture seule. Appelé par
               scripts/Test-Station.ps1, qui fait l'étage PowerShell et fusionne. --json : JSON en ASCII pur
-              (format 1) ; --app-desktop : lancé depuis l'app desktop (MSIX), posé par Test-Station.ps1.
+              (format 1). Posés par Test-Station.ps1 : --app-desktop (lancé depuis l'app desktop, MSIX),
+              --copie-virtuelle-claude (claude.exe présent dans le dossier virtuel de l'app). claude n'est
+              jamais lancé : le login se lit dans /api/health.
               Codes : 0 sans écart bloquant, 1 avec un écart bloquant, 2 erreur d'usage
   schedule set <action> --modele quotidien|jours-ouvres|hebdomadaire|toutes-les-n-heures [--heure HH:MM]
            [--jours lun,mer | tous|ouvres] [--semaines 1-4] [--heures 1-23 --debut HH:MM --fin HH:MM] [--param nom=valeur]...
@@ -873,7 +874,6 @@ async function commandDiagnostic(args: string[]): Promise<number> {
       }
     },
     claude: () => findClaude(),
-    probe: () => runAuthStatus(),
     exists: existsSync,
     now: Date.now,
   });

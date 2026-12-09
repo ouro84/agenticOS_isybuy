@@ -67,7 +67,7 @@ describe('Test-Station.ps1 : fichier', () => {
     assert.ok(readFileSync(SCRIPT).every((byte) => byte < 0x80));
   });
 
-  it('lecture seule : aucune commande qui écrit, installe ou télécharge', () => {
+  it('aucun verbe d’écriture, d’installation ni de téléchargement dans le script lui-même', () => {
     const code = readFileSync(SCRIPT, 'utf8').replace(/<#[\s\S]*?#>/, '').split('\n').filter((line) => !line.trim().startsWith('#')).join('\n');
     for (const verb of ['Set-Content', 'Add-Content', 'Out-File', 'New-Item', 'Remove-Item', 'Copy-Item', 'Move-Item', 'Set-ItemProperty',
       'Register-ScheduledTask', 'Unregister-ScheduledTask', 'Start-ScheduledTask', 'Invoke-WebRequest', 'Invoke-RestMethod', 'Invoke-Expression', 'Start-Process']) {
@@ -75,6 +75,9 @@ describe('Test-Station.ps1 : fichier', () => {
     }
     // Les commandes de correction ne sont que des textes : winget, npm et Install-StartupTask ne sont jamais lancés.
     assert.doesNotMatch(code, /Invoke-Captured\s+\S*(winget|npm)/i);
+    assert.doesNotMatch(code, /\[(System\.)?IO\.File\]::(Write|Append|Create|Delete|Move|Copy)/i);
+    // git status sans verrou : il réécrirait sinon .git\index.
+    assert.match(code, /'--no-optional-locks', '-C', \$Root, 'status'/);
     const installerCalls = code.split('\n').filter((line) => line.includes('Invoke-Captured') && line.includes('$installer'));
     assert.equal(installerCalls.length, 1);
     assert.match(installerCalls[0]!, /'-Verify'/, 'Install-StartupTask.ps1 n’est lancé qu’en contrôle');
@@ -106,6 +109,18 @@ describe('Test-Station.ps1 : racine vide', () => {
     const child = spawnSync(POWERSHELL, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', SCRIPT, '-Root', path.join(base, 'absente')], { encoding: 'utf8', timeout: 60_000 });
     assert.equal(child.status, 2);
     assert.match(JSON.parse(child.stdout).erreur, /racine introuvable/);
+  });
+});
+
+describe('Test-Station.ps1 : erreur imprévue', () => {
+  it('JSON partiel avec l’erreur et code 2, jamais 1', windows, () => {
+    const child = spawnSync(POWERSHELL, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', SCRIPT, '-Root', fresh('trap')], {
+      encoding: 'utf8', timeout: 60_000, env: { ...process.env, AGENTICOS_DIAG_APP: 'Claude_1.0.0.0_x64__abc123', LOCALAPPDATA: '' },
+    });
+    assert.equal(child.status, 2);
+    const partial = JSON.parse(child.stdout);
+    assert.match(partial.erreur, /^diagnostic interrompu : /);
+    assert.equal(partial.contexte.racine !== undefined, true);
   });
 });
 
@@ -163,14 +178,16 @@ describe('Test-Station.ps1 : étage Node et fournisseurs', () => {
       '$controles = @(',
       "  [ordered]@{ id = 'python'; etat = 'ecart'; gravite = 'bloquant'; constat = ('racine ' + $AgenticOS); correction = [ordered]@{ code = 'installer-python'; mode = 'commande'; commande = 'winget install --id Python.Python.3.12 -e' } },",
       "  [ordered]@{ id = 'mauvais id !'; etat = 'ok'; gravite = 'bloquant'; constat = 'x' },",
-      "  [ordered]@{ id = 'jeton'; etat = 'peut-etre'; gravite = 'bloquant'; constat = 'x' }",
+      "  [ordered]@{ id = 'jeton'; etat = 'peut-etre'; gravite = 'bloquant'; constat = 'x' },",
+      "  [ordered]@{ id = 'casse'; etat = 'ECART'; gravite = 'bloquant'; constat = 'x' },",
+      "  [ordered]@{ id = 'procedure'; etat = 'ok'; gravite = 'facultatif'; constat = 'id deja pris' }",
       ')',
       "[Console]::Out.WriteLine((ConvertTo-Json -InputObject ([ordered]@{ format = 1; controles = $controles }) -Depth 5 -Compress))",
       'exit 1',
     ].join('\r\n'));
     const silent = fresh('Muet');
     const root = nodeReadyRoot(fakeStage(
-      { port: 4999, scheduleFolder: '\\iZy\\', fournisseurs: [{ nom: 'Fourni', dossier: providerDir }, { nom: 'Muet', dossier: silent }] },
+      { port: 4999, scheduleFolder: '\\iZy\\', fournisseurs: [{ nom: 'Fourni', dossier: providerDir }, { nom: 'Muet', dossier: silent }, { nom: 'Mon Fourni', dossier: silent }] },
       [{ id: 'serveur', etat: 'ecart', gravite: 'bloquant', constat: 'muet', correction: { code: 'demarrer-serveur', mode: 'commande', commande: 'Start-ScheduledTask' } }],
     ));
     const { status, result } = run(root);
@@ -184,10 +201,14 @@ describe('Test-Station.ps1 : étage Node et fournisseurs', () => {
     assert.equal(controls.get('Fourni:procedure')!.etat, 'ok');
     const python = controls.get('Fourni:python')!;
     assert.deepEqual([python.etat, python.correction?.code, python.constat], ['ecart', 'installer-python', `racine ${root}`]);
-    assert.match(controls.get('Fourni:diagnostic')!.constat, /2 controle\(s\) de Fourni hors format/);
+    assert.match(controls.get('Fourni:diagnostic')!.constat, /3 controle\(s\) de Fourni hors format/);
+    assert.equal(controls.get('Fourni:procedure#2')!.constat, 'id deja pris');
+    assert.match(controls.get('fournisseur-non-diagnostique')!.constat, /Mon Fourni/);
     assert.equal(controls.get('Muet:procedure')!.correction?.code, 'procedure-fournisseur-absente');
     const ids = result.controles.map((control) => control.id);
-    assert.ok(ids.indexOf('serveur') < ids.indexOf('tache-serveur') && ids.indexOf('tache-serveur') < ids.indexOf('Fourni:python'));
+    // La tâche serveur se corrige avant de démarrer le serveur : elle précède l'étage Node.
+    assert.ok(ids.indexOf('tache-serveur') < ids.indexOf('serveur') && ids.indexOf('serveur') < ids.indexOf('Fourni:python'));
+    assert.equal(new Set(ids).size, ids.length, 'ids uniques');
   });
 
   it('étage Node ou fournisseur illisible : écart bloquant qui le dit', windows, () => {

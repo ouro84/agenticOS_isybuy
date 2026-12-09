@@ -8,7 +8,7 @@ Le script tourne sous Windows PowerShell 5.1, avant même que Node soit install�
 
 - 0 : aucun écart bloquant ;
 - 1 : au moins un écart bloquant ;
-- 2 : le diagnostic n'a pas pu se faire (racine introuvable).
+- 2 : le diagnostic n'a pas pu se faire (racine introuvable, erreur imprévue) ; le JSON porte alors `erreur` et ce qui a déjà été contrôlé.
 
 `-Root <dossier>` vise un autre clone que celui du script.
 
@@ -32,6 +32,7 @@ Dans l'ordre de la sortie :
 | `clone` | `.git` et `package.json` présents ; fichiers modifiés localement |
 | `node-modules` | `npm ci` fait après le dernier `package-lock.json` |
 | `npm-link` | Commande `agenticos` liée à ce clone (facultatif) |
+| `tache-serveur` | `scripts\Install-StartupTask.ps1 -Verify` passe |
 | `etage-node` | N'apparaît que si l'étage Node n'a pas pu tourner |
 | `config` | `config.yaml` lisible, sans clé refusée |
 | `build` | `dist\index.html` présent et plus récent que `web\` |
@@ -41,14 +42,15 @@ Dans l'ordre de la sortie :
 | `taches` | Tâches planifiées qui lancent une action inconnue, ou dont `node.exe` ou `cli.ts` a disparu |
 | `serveur` | Le serveur répond sur `http://127.0.0.1:<port>/api/health` |
 | `claude` | `claude.exe` trouvé par le serveur, sinon par la recherche du runner |
-| `login` | Login claude.ai valide pour les runs |
-| `jeton-oauth` | `CLAUDE_CODE_OAUTH_TOKEN` posée (vue par sa seule présence) |
-| `tache-serveur` | `scripts\Install-StartupTask.ps1 -Verify` passe |
-| `<fournisseur>:…` | Contrôles du diagnostic du fournisseur |
+| `login` | Login claude.ai valide pour les runs, d'après le serveur |
+| `<fournisseur>:…` | Contrôles du diagnostic du fournisseur ; `fournisseur-non-diagnostique` pour un fournisseur dont le nom ne peut pas préfixer des ids |
+| `jeton-oauth` | Variable utilisateur `CLAUDE_CODE_OAUTH_TOKEN` posée (vue par son seul nom) |
 
-Quand le serveur répond, `claude` et `login` prennent sa réponse : il tourne hors de l'app desktop, comme les runs. Sans serveur, depuis l'app, le login n'est pas vérifiable d'ici et le diagnostic le dit.
+Un id déjà vu reçoit un suffixe (`#2`, `#3`…) : les ids de la sortie sont uniques.
 
-Le diagnostic ne lit aucun secret. De `claude auth status`, il ne garde que « connecté », la méthode et l'expiration ; il ne sort ni email ni organisation.
+Quand le serveur répond, `claude` et `login` prennent sa réponse : il tourne hors de l'app desktop, comme les runs. Le diagnostic ne lance jamais `claude` : toute instance réécrit `~\.claude.json`. Sans serveur, le login est donc « à vérifier » par `claude auth status`. Juste après le démarrage du serveur, sa sonde du login n'a peut-être pas encore répondu : le diagnostic le dit, il suffit de le relancer une ou deux minutes plus tard.
+
+Le diagnostic ne lit aucun secret : ni le login (seulement le verdict du serveur), ni la ligne de commande des processus, ni la valeur d'une variable.
 
 ## Le format
 
@@ -69,14 +71,14 @@ Le diagnostic ne lit aucun secret. De `claude auth status`, il ne garde que « c
 - `etat` : `ok`, `ecart`, `avertissement` (rien d'obligatoire à faire), `ignore` (un préalable manque, le contrôle n'a pas pu se faire).
 - `gravite` : `bloquant` ou `facultatif`. Seul un écart bloquant fait sortir en 1.
 - `correction.mode` : `commande` (la session la lance après accord, dans `dossier` s'il est donné), `terminal` (geste humain dans un terminal Windows ouvert depuis le menu Démarrer, hors de l'app), `info` (rien à lancer : la session explique).
-- `commande` est une commande PowerShell. Les chemins y sont entre apostrophes.
+- `commande` est une commande PowerShell. Les chemins y sont entre apostrophes ; une apostrophe d'un chemin, droite ou typographique (U+2018 à U+201B, que PowerShell lit aussi comme apostrophe), y est doublée.
 
 ## Les codes de correction
 
 | Code | Mode | Ce que fait la session |
 |---|---|---|
 | `app-desktop` | info | Rappelle que les gestes sous AppData se font dans un terminal |
-| `installer-node` | commande | `winget install --id OpenJS.NodeJS.LTS -e …` ; sans winget, explique comment l'obtenir (App Installer) |
+| `installer-node` | commande ou info | `winget install --id OpenJS.NodeJS.LTS -e …` ; sans winget, explique comment l'obtenir (App Installer) |
 | `mettre-a-jour-node` | commande | `winget upgrade --id OpenJS.NodeJS.LTS -e …` |
 | `reinstaller-node` | info | Réinstaller Node : npm manque à côté de `node.exe` |
 | `relancer-session` | info | L'outil vient d'être installé mais le `PATH` de la session est ancien : relancer la session |
@@ -101,9 +103,10 @@ Le diagnostic ne lit aucun secret. De `claude auth status`, il ne garde que « c
 | `installer-claude` | commande | `irm https://claude.ai/install.ps1 \| iex` (installeur natif, hors AppData) |
 | `verifier-claude-hors-app` | terminal | Vérifier dans un terminal que `claude.exe` existe vraiment (la copie vue depuis l'app peut être virtuelle) |
 | `login-claude` | terminal | `claude auth login` dans un terminal Windows hors de l'app |
+| `verifier-login` | commande | `claude auth status`, après accord : le serveur ne répond pas |
 | `verifier-login-hors-app` | terminal | `claude auth status` dans un terminal Windows hors de l'app |
 | `retirer-jeton-oauth` | info | `CLAUDE_CODE_OAUTH_TOKEN` ne porte ni connecteurs ni plugins : la retirer des variables utilisateur |
-| `procedure-fournisseur-absente` | info | Le fournisseur ne livre pas encore `INSTALL.md` ou son diagnostic |
+| `procedure-fournisseur-absente` | info | Le fournisseur ne livre pas encore `INSTALL.md` ou son diagnostic, ou son nom ne peut pas préfixer des ids |
 | `diagnostic-fournisseur-illisible` | info | Le diagnostic du fournisseur n'a pas rendu un JSON au format 1 : le signaler à son fournisseur |
 
 Un fournisseur ajoute ses propres codes, préfixés dans la sortie par son nom (`AgentPO:python` avec le code `installer-python`, par exemple) : sa procédure les explique.

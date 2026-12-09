@@ -4,8 +4,7 @@
 //
 // Lecture seule (D462) : rien n'est écrit, ni fichier, ni tâche, ni configuration. Chaque écart porte un code de
 // correction stable et, s'il y a lieu, la commande PowerShell exacte, que la session lance après accord. Aucun secret
-// (D470) : de la sonde du login, seuls « connecté », la méthode et l'expiration servent ; `CLAUDE_CODE_OAUTH_TOKEN` n'est
-// vu que par sa présence. Toutes les entrées sont injectables : les tests ne touchent ni au Planificateur ni à claude.
+// (D470) : le login se lit dans /api/health, qui n'en sort ni email ni organisation ; claude n'est jamais lancé. Toutes les entrées sont injectables : les tests ne touchent ni au Planificateur ni à claude.
 
 import path from 'node:path';
 import type { ConsentRead } from '../federation/consent-file.ts';
@@ -14,7 +13,6 @@ import type { ProviderStatus } from '../contract/providers.ts';
 import type { Registry, RegistryIssue } from '../registry/schema.ts';
 import type { ClaudeLookup } from '../runners/claude.ts';
 import { describeRoutes } from '../runners/claude.ts';
-import { loginHealthErrors, type LoginOutcome } from '../server/login.ts';
 import { commandLocations } from '../schedule/command.ts';
 import { unknownActionTasks, type ScheduledTask } from '../server/schedule.ts';
 
@@ -68,7 +66,8 @@ const MESSAGES_MAX = 10;
 
 /** Chaîne PowerShell entre apostrophes : rien n'y est développé (`$`, accent grave). */
 export function psQuote(text: string): string {
-  return `'${text.replace(/'/g, "''")}'`;
+  // PowerShell lit aussi U+2018 à U+201B comme des apostrophes : doublées comme l'apostrophe ASCII.
+  return `'${text.replace(/['‘-‛]/g, '$&$&')}'`;
 }
 
 function cap(text: string): string {
@@ -266,26 +265,43 @@ export interface LoginInput {
   health: HealthReading | null;
   appDesktop: boolean;
   claudeFound: boolean;
-  probe: () => Promise<LoginOutcome>;
   now: number;
 }
+
+/** Après son démarrage, le serveur met jusqu'à une minute à sonder le login : avant, l'absence d'alerte ne prouve rien. */
+export const LOGIN_PROBE_GRACE_MS = 2 * 60_000;
 
 const LOGIN_FIX: Fix = { code: 'login-claude', mode: 'terminal', commande: 'claude auth login' };
 
 /** Erreurs de santé du login (ids `login` et `claude-lent` de login.ts) en un contrôle. */
-function loginFromErrors(errors: readonly { id: string; message: string; level?: string }[], source: string): Control {
+function loginFromErrors(errors: readonly { id: string; message: string; level?: string }[]): Control | null {
   const login = errors.find((error) => error.id === 'login');
   if (login) {
     return { id: 'login', etat: login.level === 'warning' ? 'avertissement' : 'ecart', gravite: 'bloquant', constat: cap(login.message), correction: LOGIN_FIX };
   }
   const slow = errors.find((error) => error.id === 'claude-lent');
   if (slow) return { id: 'login', etat: 'avertissement', gravite: 'facultatif', constat: cap(slow.message) };
-  return ok('login', `login claude.ai valide (${source})`);
+  return null;
 }
 
-/** Login claude.ai dans le monde du serveur (D466) : /api/health, sinon la sonde, jamais depuis l'app desktop. */
-export async function loginControl(input: LoginInput): Promise<Control> {
-  if (input.health !== null && input.health.claude.found) return loginFromErrors(input.health.errors, 'aucune alerte du serveur');
+/**
+ * Login claude.ai dans le monde du serveur (D466, précisé par D471) : seule la réponse de /api/health fait foi. Le
+ * diagnostic ne lance jamais `claude auth status` lui-même : toute instance de claude réécrit `~\.claude.json` (lecture
+ * seule, D462). Sans serveur, le login est à vérifier, par la session hors de l'app, dans un terminal depuis l'app.
+ */
+export function loginControl(input: LoginInput): Control {
+  if (input.health !== null && input.health.claude.found) {
+    const fromErrors = loginFromErrors(input.health.errors);
+    if (fromErrors !== null) return fromErrors;
+    const started = input.health.startedAt === null ? Number.NaN : Date.parse(input.health.startedAt);
+    if (Number.isNaN(started) || input.now - started < LOGIN_PROBE_GRACE_MS) {
+      return {
+        id: 'login', etat: 'avertissement', gravite: 'bloquant', correction: { code: 'relancer-diagnostic', mode: 'info' },
+        constat: 'serveur démarré il y a moins de deux minutes : sa sonde du login n\'a peut-être pas encore répondu, relancer le diagnostic',
+      };
+    }
+    return ok('login', 'login claude.ai valide (aucune alerte du serveur)');
+  }
   if (!input.claudeFound) return { id: 'login', etat: 'ignore', gravite: 'bloquant', constat: 'claude.exe introuvable : login non vérifié' };
   if (input.appDesktop) {
     return {
@@ -294,17 +310,10 @@ export async function loginControl(input: LoginInput): Promise<Control> {
       correction: { code: 'verifier-login-hors-app', mode: 'terminal', commande: 'claude auth status' },
     };
   }
-  const outcome = await input.probe();
-  if (outcome.kind === 'missing') return { id: 'login', etat: 'ignore', gravite: 'bloquant', constat: 'claude.exe introuvable : login non vérifié' };
-  return loginFromErrors(loginHealthErrors(outcome, input.now, input.now, 1), 'claude auth status');
-}
-
-/** `CLAUDE_CODE_OAUTH_TOKEN` coupe connecteurs et plugins (ADR-0020) : vu par sa seule présence, jamais lu. */
-export function oauthTokenControl(env: NodeJS.ProcessEnv): Control {
-  if (env.CLAUDE_CODE_OAUTH_TOKEN === undefined) return ok('jeton-oauth', 'CLAUDE_CODE_OAUTH_TOKEN absent', 'facultatif');
   return {
-    id: 'jeton-oauth', etat: 'avertissement', gravite: 'facultatif', correction: { code: 'retirer-jeton-oauth', mode: 'info' },
-    constat: 'CLAUDE_CODE_OAUTH_TOKEN est posée : elle ne porte ni connecteurs ni plugins ; les runs à connecteurs la retirent, mais elle ne sert à rien d\'autre',
+    id: 'login', etat: 'avertissement', gravite: 'bloquant',
+    constat: 'serveur muet : login non vérifié par le diagnostic, à lire par claude auth status (ou relancer le diagnostic une fois le serveur démarré)',
+    correction: { code: 'verifier-login', mode: 'commande', commande: 'claude auth status' },
   };
 }
 
@@ -341,7 +350,6 @@ export interface DiagnoseDeps {
   tasks: () => Promise<ScheduledTask[]>;
   health: (port: number) => Promise<HealthReading | null>;
   claude: () => ClaudeLookup;
-  probe: () => Promise<LoginOutcome>;
   exists: (file: string) => boolean;
   now: () => number;
 }
@@ -373,8 +381,7 @@ export async function diagnose(deps: DiagnoseDeps): Promise<NodeDiagnostic> {
     tasksControl(tasks, registry.actions, providers, systemRoot, deps.exists),
     serverControl(health, port, scheduleFolder),
     claude,
-    await loginControl({ health, appDesktop: deps.appDesktop, claudeFound: claude.etat !== 'ecart', probe: deps.probe, now: deps.now() }),
-    oauthTokenControl(deps.env),
+    loginControl({ health, appDesktop: deps.appDesktop, claudeFound: claude.etat !== 'ecart', now: deps.now() }),
   ];
   return {
     format: DIAGNOSTIC_FORMAT,
