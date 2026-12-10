@@ -16,7 +16,7 @@ Le PRD est découpé en un fichier par section sous `docs/prd/`. Le sommaire don
 - [6.5 Validation et relance](prd/06-05-validation-et-relance.md) (R18 à R22)
 - [6.6 Planification](prd/06-06-planification.md) (R23 à R24, R150 à R156)
 - [6.7 Alertes](prd/06-07-alertes.md) (R25)
-- [6.8 Expérience](prd/06-08-experience.md) (R26 à R31, R81, R141)
+- [6.8 Expérience](prd/06-08-experience.md) (R26 à R31, R81, R141, R270)
 - [6.9 Sujets](prd/06-09-sujets.md) (R32 à R35)
 - [6.10 To-do Notion](prd/06-10-to-do-notion.md) (R36 à R55)
 - [6.11 Envoi de questions entre actions](prd/06-11-envoi-de-questions-entre-actions.md) (R56 à R64)

@@ -455,7 +455,7 @@ export function ActionsScreen({ selectedId, renderOrder }: ScreenProps) {
       ) : null}
 
       <div className="actions-grid" data-selected={selectedId === null ? undefined : ''}>
-        <Panel className="cmdpanel" aria-labelledby={panelTitleId}>
+        <Panel className="cmdpanel" data-tour="lancer" aria-labelledby={panelTitleId}>
           <ZoneHeader title="Que voulez-vous faire ?" id={panelTitleId} unit="par étape du sujet, puis à la demande" />
           {unloadable ? <ProviderUnload provider={unloadable} count={unloadable.actions.length} onChanged={reload} /> : null}
           <SkeletonZone waiting={waiting} label="des actions" skeleton={<ActionsSkeleton />}>

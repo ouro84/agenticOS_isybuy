@@ -128,7 +128,7 @@ export function HomeInbox({ items, failed = false, overdue, oubliJours, arrivals
   };
 
   return (
-    <Panel tick={overdue > 0 ? 'TIMEOUT' : 'accent'} className="home-inbox" aria-labelledby="home-inbox-title">
+    <Panel tick={overdue > 0 ? 'TIMEOUT' : 'accent'} className="home-inbox" data-tour="relire" aria-labelledby="home-inbox-title">
       <ZoneHeader title="À relire" id="home-inbox-title" count={items === null ? '—' : unread.length} unit={unread.length > 1 ? 'CR non lus' : 'CR non lu'} />
 
       <SkeletonZone waiting={waiting} label="des CR à relire" skeleton={<InboxBodySkeleton />}>

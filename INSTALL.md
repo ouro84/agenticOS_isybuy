@@ -118,7 +118,7 @@ Dans cet ordre. Relancer le diagnostic après chaque geste.
     1. L'utilisateur crée sur claude.ai une page privée pour les dépôts et donne son adresse ; l'environnement cloud des routines (`env_…`) ; l'uuid et l'adresse de chaque connecteur de l'action. Les écrire par `config ajouter` : `cloudDropPage`, `cloudEnvironmentId`, et `cloudConnectors` par `--fichier` (la table JSON écrite d'abord dans un fichier temporaire, supprimé ensuite). Redémarrer le serveur (étape 7).
     2. Pour chaque action cloud, demander l'horaire, puis `node '<racine>\src\cli.ts' cloud preparer <action> --horaire '<cron>'`. Créer la routine sur claude.ai depuis le fichier `state\cloud\<action>.routine.json` qu'elle écrit, la relire avec l'utilisateur ; il l'approuve.
     3. Relancer `suggestions --json` : les routines `cloud-paquet` et `cloud-rapatrier` y apparaissent ; les poser comme à l'étape 9.
-12. **Fin.** Ouvrir le dashboard (`Start-Process 'http://127.0.0.1:<port>/'`). Résumer : commit installé (`contexte.commit`), fournisseurs acceptés, routines posées, accords donnés, écarts facultatifs laissés et ce qu'ils coûtent.
+12. **Fin.** Ouvrir le dashboard (`Start-Process 'http://127.0.0.1:<port>/'`). Résumer : commit installé (`contexte.commit`), fournisseurs acceptés, routines posées, accords donnés, écarts facultatifs laissés et ce qu'ils coûtent. Dire qu'iZy propose dans sa bulle un tour guidé des écrans, à faire ou à remettre (D433, #226).
 
 ## Porte « mise à jour »
 
@@ -160,4 +160,4 @@ Elle met à jour iZy OS, puis chaque fournisseur chargé (ADR-0068). Elle ne tou
 
 - Elle n'écrit rien dans Jira, Notion ni SharePoint, et ne donne aucun accord d'autonomie que l'utilisateur n'a pas coché.
 - Elle ne lance aucun run depuis la session.
-- Elle ne fait pas le tour des écrans : le dashboard s'ouvre à la fin, et le [guide](docs/guide-utilisateur.md) le décrit.
+- Elle ne fait pas le tour des écrans : le dashboard s'ouvre à la fin et propose lui-même [le tour guidé](docs/guide/03-le-tour-des-ecrans/11-le-tour-guide.md) (#226) ; le [guide](docs/guide-utilisateur.md) décrit le reste.

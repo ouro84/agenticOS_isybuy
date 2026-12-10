@@ -45,7 +45,7 @@ export function Header() {
             iZy <b>OS</b>
           </span>
         </Link>
-        <nav className="nav" aria-label="Écrans">
+        <nav className="nav" aria-label="Écrans" data-tour="onglets">
           <Link to={homePath()} className="nav__link" title="Accueil" current={route.name === 'home'}>
             <HomeIcon />
             <span className="nav__text">Accueil</span>
@@ -81,7 +81,7 @@ export function Header() {
         </nav>
         <div className="topbar__slot" />
         {/* iZy avant « Commandes » : sa bulle en bandeau s'ouvre à sa gauche, dans la place réservée, sans couvrir le bouton. */}
-        <div className="topbar__tools">
+        <div className="topbar__tools" data-tour="commandes">
           <Izy />
           <button type="button" className="btn btn--sm topbar__cmd" onClick={openPalette} aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K">
             <CommandIcon />
