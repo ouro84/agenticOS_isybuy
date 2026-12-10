@@ -27,5 +27,7 @@ Un `id` fait au plus 64 caractères (lettres, chiffres, `:`, `.`, `_`, `#`, `-`)
 - Il préfixe chaque `id` par le nom du fournisseur (`AgentPO:python`) et garde codes et commandes tels quels.
 - Il ajoute `<nom>:procedure`, qui dit si `INSTALL.md` et `Test-Station.ps1` sont présents.
 - La session suit ensuite l'`INSTALL.md` du fournisseur, jusqu'à ce que ses contrôles soient verts. La mise à jour suit le même enchaînement.
+- Les valeurs de poste du fournisseur s'écrivent par `izy-os config ajouter poste.<fournisseur>.<valeur> <chemin>` ([Les commandes de la procédure](03-les-commandes-de-la-procedure.md)), jamais par une édition de `config.yaml` par la session.
+- La procédure du fournisseur nomme, en rendant la main, l'action légère que la fin d'installation fait lancer depuis le dashboard ; elle laisse à iZy OS les routines, les accords et les vrais runs.
 
 AgentPO écrit les siens dans ouro84/agentpo#239.

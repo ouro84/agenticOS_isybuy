@@ -1,16 +1,45 @@
 # Installer et mettre à jour
 
-iZy OS s'installe et se met à jour par une seule procédure, versionnée dans le dépôt (ADR-0063). On la suit depuis une session Claude Code, dans l'onglet Code de l'app desktop ou dans le CLI. La session relit d'abord l'état réel du poste avec le diagnostic : sur un poste vierge, elle installe ; sur un poste déjà installé, elle met à jour et répare les écarts.
+iZy OS s'installe et se met à jour par une seule procédure, versionnée dans le dépôt : [`INSTALL.md`](../../../INSTALL.md) (ADR-0063, ADR-0067). On la suit depuis une session Claude Code, dans l'onglet Code de l'app desktop ou dans le CLI. La session relit d'abord l'état réel du poste avec le diagnostic : sur un poste vierge, elle installe ; sur un poste déjà installé, elle répare ce qui manque. La porte « mise à jour » complète (pull des dépôts, journal des versions) arrive avec #50.
 
-La procédure elle-même (`INSTALL.md` et le prompt du README) arrive avec #49, la porte « mise à jour » et le journal des versions avec #50. Ce chapitre décrit déjà ce sur quoi elles reposent :
+## Installer
+
+Avant : un compte claude.ai de l'organisation, et l'accès en lecture aux dépôts privés d'iZy OS et du fournisseur (AgentPO) sur GitHub.
+
+1. Ouvrir une session Claude Code dans son dossier personnel.
+2. Coller le prompt du [README](../../../README.md). Il vérifie Git, demande le dossier d'installation (`%USERPROFILE%\izy` par défaut, jamais dans OneDrive), clone iZy OS, puis fait suivre `INSTALL.md`.
+3. Répondre aux questions. Les choix se font en cases à cocher : fournisseurs, routines, accords d'autonomie. Rien n'est accordé sans case cochée.
+4. Faire les gestes demandés dans un terminal Windows ouvert depuis le menu Démarrer (connexion claude, jetons), puis dire « fait ».
+5. À la fin, cliquer « Lancer » sur l'action légère que la session ouvre dans le dashboard, et sur `sante-connecteurs` si aucune routine ne la porte. La session lance une fois chaque routine posée par le Planificateur, puis vérifie que tout a tourné.
+
+Comptez environ une heure. Une installation interrompue se reprend avec la phrase de reprise du README : la procédure ne refait que ce qui manque.
+
+## Ce qu'elle fait, dans l'ordre
+
+1. Runs cloud, oui ou non : si oui, le dossier d'état ira dans OneDrive, réglé avant le premier démarrage du serveur (le reste du cloud vient à la fin).
+2. Outils et coquille : Node, Git, dépendances, dashboard, tâche `serveur` lancée à chaque ouverture de session, Claude Code et son login.
+3. Mon prénom, pour iZy et pour signer mes réponses aux agents.
+4. Les fournisseurs : clonés à côté d'iZy OS, acceptés après lecture de leur seul manifeste.
+5. Les connecteurs claude.ai (Notion, Atlassian, Microsoft 365, plus ceux du fournisseur), branchés par moi sur claude.ai.
+6. La procédure de chaque fournisseur ([La procédure d'un fournisseur](02-la-procedure-d-un-fournisseur.md)).
+7. Le redémarrage du serveur, qui prend la configuration écrite, quand aucun run ne tourne.
+8. La commande courte `izy-os`, facultative.
+9. Les routines et les accords d'autonomie que les manifestes suggèrent ([Suggérer une cadence et des accords](../14-declarer-une-action/07-suggerer-une-cadence-et-des-accords.md)).
+10. De vrais runs : l'action légère depuis le dashboard, `sante-connecteurs` et chaque routine posée, vérifiés par [`installation verifier`](03-les-commandes-de-la-procedure.md).
+11. Le cloud, facultatif.
+12. L'ouverture du dashboard et un résumé.
+
+## Le détail
 
 - [Le diagnostic du poste](01-le-diagnostic-du-poste.md) : ce qu'il contrôle, ce qu'il rend, la table des codes de correction.
 - [La procédure d'un fournisseur](02-la-procedure-d-un-fournisseur.md) : ce qu'un fournisseur (AgentPO) livre pour que la procédure d'iZy OS l'enchaîne.
+- [Les commandes de la procédure](03-les-commandes-de-la-procedure.md) : `config ajouter` et `installation verifier`.
 
-## Trois règles
+## Quatre règles
 
-- **Le diagnostic ne change rien.** Il lit le poste et dit ce qui manque. Chaque écart porte la commande qui le corrige ; c'est la session qui la lance, après mon accord, puis elle relance le diagnostic.
+- **Le diagnostic ne change rien.** Il lit le poste et dit ce qui manque. Chaque écart porte la commande qui le corrige ; c'est la session qui la lance, après mon accord, puis elle relance le diagnostic. Si le même écart revient deux fois, elle s'arrête sur ce point et me dit quoi faire.
 - **Aucun secret ne passe par la session.** Un login ou un jeton se tape dans un terminal à part ; la session attend « fait », puis vérifie.
+- **Aucun run ne part de la session.** Elle tourne dans l'app desktop, qui ne voit pas le même `claude.exe` ni le même login que le serveur. Les runs partent du dashboard ou du Planificateur.
 - **Une reprise repart du début.** Une installation interrompue se relance telle quelle : le diagnostic voit ce qui est déjà fait.
 
 ## Pourquoi un terminal à part
