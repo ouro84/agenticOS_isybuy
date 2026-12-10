@@ -383,6 +383,12 @@ const CHECKS: Record<ConfigKey, Check> = {
   poste: (value) => parseStationConfig(value),
 };
 
+/** Valide la valeur d'une clé par la règle du chargement (`izy-os config ajouter`, #49). Pure. */
+export function checkConfigValue(key: ConfigKey, value: unknown, platform: NodeJS.Platform = process.platform): { ok: true; value: unknown } | { ok: false; reason: string } {
+  const checked = CHECKS[key](value, platform);
+  return checked.ok ? { ok: true, value: checked.value } : { ok: false, reason: checked.reason };
+}
+
 /** Clé inconnue telle qu'un message peut la citer : nom simple et court, sinon rien. */
 const shownKey = (key: string) => (/^[A-Za-z0-9_.-]{1,40}$/.test(key) ? key : null);
 

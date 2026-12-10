@@ -2,7 +2,7 @@
 
 Ce qui dépend du poste ou de la personne se règle dans un fichier à soi, `%USERPROFILE%\.izy-os\config.yaml` (ADR-0026), jamais dans le code. Sans ce fichier, tout reste à sa place : runs dans `runs/`, état dans `state/`, registre `actions.yaml`, répliques `persona.yaml`, port 4680, recherche habituelle de claude. Trois réglages ont un défaut neutre : le Planificateur ne lit que `\izy-os\`, les consignes envoyées à claude parlent de « l'utilisateur », et une action claude sans modèle déclaré ni fiche d'agent part en Sonnet (`defaultModel`).
 
-Pour l'écrire, copier `config.example.yaml` du dépôt à cet emplacement et décommenter les seules clés à changer. Par exemple, pour Camille, dont un fournisseur range aussi des tâches sous `\Fournisseur\` :
+La procédure d'installation l'écrit par `izy-os config ajouter <clé> <valeur>`, qui ajoute une clé absente sans jamais changer une clé réglée ni les commentaires ([Les commandes de la procédure](21-installer-et-mettre-a-jour/03-les-commandes-de-la-procedure.md)). À la main, copier `config.example.yaml` du dépôt à cet emplacement et décommenter les seules clés à changer. Par exemple, pour Camille, dont un fournisseur range aussi des tâches sous `\Fournisseur\` :
 
 ```yaml
 operatorName: Camille

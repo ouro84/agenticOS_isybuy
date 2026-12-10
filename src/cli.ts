@@ -34,6 +34,8 @@ import type { ScheduledTask } from './server/schedule.ts';
 import { defaultDistDir, isDashboardStale, ServeError, startServer, untilSignal } from './server/serve.ts';
 import { findClaude } from './runners/claude.ts';
 import { readConsent } from './federation/consent-file.ts';
+import { runConfigAdd } from './config-add.ts';
+import { routinesFromTasks, runInstallCheck, runsSince } from './station/install-check.ts';
 import { diagnose, diagnosticLines, hasBlocking, parseHealth } from './station/diagnose.ts';
 import type { StepMarkState } from './subjects/marks.ts';
 import { linkNotion } from './subjects/link-notion.ts';
@@ -153,6 +155,21 @@ Commandes :
               --copie-virtuelle-claude (claude.exe présent dans le dossier virtuel de l'app). claude n'est
               jamais lancé : le login se lit dans /api/health.
               Codes : 0 sans écart bloquant, 1 avec un écart bloquant, 2 erreur d'usage
+  config ajouter <clé> <valeur> [--json] | config ajouter <clé> --fichier <valeur.json>
+              Configuration du poste (#49, D495) : seul écrivain programmatique de config.yaml (IZY_OS_CONFIG ou
+              %USERPROFILE%\\.izy-os\\config.yaml). Ajoute une clé absente, ne change jamais une clé réglée, garde les
+              commentaires. <clé> : une clé de config.example.yaml, ou poste.<fournisseur>.<valeur> (chemin qui existe).
+              La valeur passe la règle du chargement ; --json pour un entier, un booléen, une liste ou une table.
+              Codes : 0 écrite ou déjà à cette valeur, 3 déjà réglée à une autre valeur (rien écrit), 2 refus
+              « Configuration impossible : <raison> » ou erreur d'usage (un fichier illisible n'est jamais écrasé),
+              1 écriture impossible. Le serveur prend la clé à son redémarrage.
+  installation verifier --depuis <horodatage> --action <action> [--attendre <minutes>] [--json] [--registry <fichier>]
+              Preuve de fin d'installation (#49, D497, D500), en lecture seule : depuis --depuis (ISO 8601), un run de
+              sante-connecteurs fini sur OK, un run de --action (action légère lancée depuis le dashboard) fini sur OK, et
+              pour chaque tâche active de scheduleFolder qui lance une action, un run fini sur OK, PARTIEL, A_VALIDER ou
+              A_REPONDRE. Chaque run manquant ou raté porte son geste (Start-ScheduledTask pour une routine, adresse du
+              dashboard sinon). --attendre relit toutes les 15 s tant qu'un run tourne, jusqu'au délai (120 au plus).
+              --json : format 1, en ASCII. Codes : 0 vérifiée, 1 pas encore, 2 erreur d'usage
   schedule set <action> --modele quotidien|jours-ouvres|hebdomadaire|toutes-les-n-heures [--heure HH:MM]
            [--jours lun,mer | tous|ouvres] [--semaines 1-4] [--heures 1-23 --debut HH:MM --fin HH:MM] [--param nom=valeur]...
   schedule enable|disable|delete|reprendre <action>
@@ -893,6 +910,72 @@ async function commandDiagnostic(args: string[]): Promise<number> {
 }
 
 /**
+ * `izy-os config ajouter` (#49, D495) : seul écrivain programmatique de config.yaml ; ajoute une clé absente, ne change
+ * jamais une clé réglée. Codes : 0 écrit ou déjà à cette valeur, 3 déjà réglée autrement, 2 refus ou usage, 1 écriture.
+ */
+async function commandConfig(args: string[]): Promise<number> {
+  const { values, positionals } = parseArgs({
+    args, allowPositionals: true, strict: true,
+    options: { json: { type: 'boolean', default: false }, fichier: { type: 'string' } },
+  });
+  const [verb, key, value, ...extra] = positionals;
+  if (verb !== 'ajouter') throw new UsageError(verb ? `sous-commande inconnue : config ${verb.slice(0, 40)}` : 'sous-commande attendue : config ajouter <clé> <valeur>');
+  const usage = 'izy-os config ajouter <clé> <valeur> [--json] | izy-os config ajouter <clé> --fichier <valeur.json>';
+  if (key === undefined) throw new UsageError(usage);
+  if (values.fichier !== undefined) {
+    if (value !== undefined || values.json) throw new UsageError(`--fichier porte la valeur : ni valeur ni --json en plus (${usage})`);
+    return await runConfigAdd(key, null, { valueFile: path.resolve(values.fichier) });
+  }
+  if (value === undefined) throw new UsageError(usage);
+  if (extra.length > 0) throw new UsageError(`argument en trop : ${extra[0]!.slice(0, 40)}`);
+  return await runConfigAdd(key, value, { json: values.json });
+}
+
+/**
+ * `izy-os installation verifier` (#49, D497) : preuve de fin d'installation, en lecture seule. Codes : 0 validée, 1 pas
+ * encore (run absent, en cours, raté, Planificateur illisible), 2 erreur d'usage.
+ */
+async function commandInstallation(args: string[]): Promise<number> {
+  const { values, positionals } = parseArgs({
+    args, allowPositionals: true, strict: true,
+    options: { depuis: { type: 'string' }, action: { type: 'string' }, attendre: { type: 'string' }, json: { type: 'boolean', default: false }, registry: { type: 'string' } },
+  });
+  const [verb, ...extra] = positionals;
+  if (verb !== 'verifier') throw new UsageError(verb ? `sous-commande inconnue : installation ${verb.slice(0, 40)}` : 'sous-commande attendue : installation verifier');
+  if (extra.length > 0) throw new UsageError(`argument en trop : ${extra[0]!.slice(0, 40)}`);
+  const since = values.depuis === undefined ? Number.NaN : Date.parse(values.depuis);
+  if (!/^\d{4}-\d{2}-\d{2}T/.test(values.depuis ?? '') || Number.isNaN(since)) throw new UsageError('--depuis <horodatage ISO 8601> attendu (Get-Date -Format o)');
+  if (since > Date.now() + 60_000) throw new UsageError('--depuis : horodatage dans le futur');
+  if (values.action === undefined) throw new UsageError('--action <action légère lancée depuis le dashboard> attendue');
+  const minutes = values.attendre === undefined ? 0 : Number(values.attendre);
+  if (!Number.isInteger(minutes) || minutes < 0 || minutes > 120) throw new UsageError('--attendre : nombre entier de minutes de 0 à 120');
+  const registry = loadPosteRegistry(values.registry ? path.resolve(values.registry) : defaultRegistry());
+  const actions = registry.actions.map((action) => action.id);
+  if (!actions.includes(values.action)) throw new UsageError(`--action : ${values.action.slice(0, 64)} n'est pas une action du registre du poste`);
+  const config = currentConfig().values;
+  const systemRoot = process.env.SystemRoot ?? process.env.windir ?? 'C:\\Windows';
+  return await runInstallCheck({
+    since, light: values.action, port: config.port, actions, attendreMs: minutes * 60_000,
+    readRoutines: async () => {
+      // Un dossier de planification hors des dossiers lus donnerait une liste vide, donc une validation sans routine.
+      const folders = foldersFromEnv();
+      const unavailable = scheduleFolderProblem(config.scheduleFolder, folders);
+      if (unavailable !== null) throw new Error(unavailable);
+      let output: string;
+      try {
+        output = await readWithPowerShell(validFolders(folders).folders).output;
+      } catch (error) {
+        throw new Error(`Planificateur illisible (${error instanceof Error ? error.message.slice(0, 200) : 'erreur'})`);
+      }
+      return routinesFromTasks(parseTasks(output), config.scheduleFolder, systemRoot);
+    },
+    readRuns: () => runsSince(runsDir(), since),
+    now: Date.now, sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    json: values.json, log: (line) => console.log(line),
+  });
+}
+
+/**
  * `izy-os schedule` (ADR-0051) : seul écrivain des tâches du Planificateur, sous le verrou nommé `schedule`. Codes : 0 fait,
  * 2 refus « Planification impossible : » ou erreur d'usage, 1 verrou non obtenu ou échec technique.
  */
@@ -1162,6 +1245,10 @@ async function main(argv: string[]): Promise<number> {
         return await commandSchedule(rest);
       case 'diagnostic':
         return await commandDiagnostic(rest);
+      case 'config':
+        return await commandConfig(rest);
+      case 'installation':
+        return await commandInstallation(rest);
       case 'show':
         return commandShow(rest);
       case 'stop':

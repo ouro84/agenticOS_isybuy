@@ -179,7 +179,8 @@ describe('Install-RoutineTask.ps1', () => {
     const r = powershell('Install-RoutineTask.ps1', essaiConfig, '-TaskName', 'sante-connecteurs', '-Action', 'sante-connecteurs', '-At', '07:30', '-WhatIf');
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.match(r.stdout, /\\Essai iZy\\sante-connecteurs/);
-    assert.doesNotMatch(r.stdout, /\\izy-os\\/);
+    // Seule la ligne de la tâche compte : le dossier du clone peut contenir \izy-os\ (checkout D:\a\izy-os\izy-os en CI).
+    assert.doesNotMatch(r.stdout, /^Tache\s*:\s*\\izy-os\\/m);
   });
 
   it('refuse un nom, une action ou une heure invalides', () => {

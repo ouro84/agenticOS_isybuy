@@ -1,5 +1,7 @@
 # Démarrer
 
+Sur un poste neuf, le plus simple est la procédure guidée : coller le prompt du [README](../../README.md) dans Claude Code, qui suit [`INSTALL.md`](../../INSTALL.md) de bout en bout ([Installer et mettre à jour](21-installer-et-mettre-a-jour/00-installer-et-mettre-a-jour.md)). Ce qui suit décrit les mêmes gestes à la main.
+
 Prérequis : Windows 11, PowerShell 5.1, Node 24 ou plus, Git, Claude Code installé par `npm install -g` ou par son installeur natif (le runner cherche `claude.exe` dans `%APPDATA%\npm`, puis dans `%USERPROFILE%\.local\bin`).
 
 Installation, depuis le dossier du projet cloné :
