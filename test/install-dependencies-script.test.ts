@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
@@ -12,7 +12,8 @@ const SCRIPT = path.resolve(import.meta.dirname, '..', 'scripts', 'Install-Depen
 const POWERSHELL = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 const windows = { skip: process.platform !== 'win32', timeout: 60_000 };
 
-const base = mkdtempSync(path.join(tmpdir(), 'izy-os-deps-'));
+// Nom long : sur un runner, TEMP est un nom court 8.3 (RUNNER~1) que cmd.exe rend en nom long (%CD%).
+const base = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'izy-os-deps-')));
 after(() => rmSync(base, { recursive: true, force: true }));
 
 let counter = 0;
