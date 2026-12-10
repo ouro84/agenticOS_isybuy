@@ -1,0 +1,31 @@
+# Journal des versions d'iZy OS
+
+Ce que change chaque mise à jour pour un poste déjà installé. La porte « mise à jour » d'`INSTALL.md` le lit par `izy-os mise-a-jour verifier`. Celle-ci rend les entrées publiées depuis le commit installé, et chaque rubrique « Migration » à part, avec les entrées du journal de chaque fournisseur. La session les résume, puis annonce chaque geste de migration et ne le fait qu'après l'accord de l'utilisateur (ADR-0068).
+
+Une entrée par livraison (PR fusionnée qui change le comportement), la plus récente en haut, titrée `## AAAA-MM-JJ (#n)`. Trois rubriques sont possibles, dans cet ordre :
+
+- « Ajouts » : ce qui apparaît ;
+- « Changements » : ce qui se comporte autrement ;
+- « Migration » : les gestes à faire sur un poste existant, numérotés. Ils ne citent que des commandes qui existent (`izy-os config ajouter`, une sous-commande ou un script livré avec la PR). Un état à réécrire passe par son seul écrivain. Les dossiers `runs\`, `sujets\` et `state\` ne se touchent que par une migration annoncée et acceptée.
+
+Le journal commence avec la porte « mise à jour » (#50).
+
+## 2026-12-10 (#50)
+
+Mise à jour par la même procédure que l'installation, avec un journal des versions.
+
+### Ajouts
+
+- `CHANGELOG.md` : ce journal.
+- `izy-os mise-a-jour verifier` : l'avis commun, en lecture seule. Il donne les commits installé, servi et distant, les entrées publiées depuis le commit installé et leurs migrations, pour iZy OS et pour chaque fournisseur chargé. Il dit aussi les modifications locales, une mise à jour tirée pas encore servie et la fenêtre (runs en cours, prochain départ planifié).
+- `izy-os mise-a-jour appliquer` : dès qu'iZy OS ou un fournisseur a une mise à jour, dans une fenêtre libre (aucun run en cours, aucune tâche qui tourne ni ne part dans les 30 minutes), elle arrête le serveur, fait l'avance rapide sur l'amont, lance `npm ci` si le lock a changé, puis le build. Elle refuse s'il y a des modifications locales, une branche divergente ou une branche sans amont.
+- `izy-os mise-a-jour redemarrer` : elle relance la tâche `serveur` et attend qu'il serve le commit du clone ; la fenêtre n'est gardée que si le serveur répond.
+- `/api/health` rend `commit`, le commit que le serveur sert, lu à son démarrage, et `empreinte`, celle de sa racine.
+- Diagnostic : l'écart `redemarrer-serveur` apparaît quand le serveur sert un autre commit que le clone (mise à jour pas encore redémarrée).
+- `scripts/Install-Dependencies.ps1` : `npm ci` qui garde intacte une jonction `node_modules`.
+
+### Changements
+
+- `INSTALL.md` : la porte « mise à jour » est complète. Elle enchaîne l'avis, l'accord, `appliquer`, la relecture de la procédure, les migrations, la procédure de chaque fournisseur, le redémarrage, le diagnostic et les routines nouvelles. À l'étape 7 de l'installation, le serveur redémarre par `mise-a-jour redemarrer`.
+- Diagnostic : la correction `lancer-npm-ci` passe par `scripts/Install-Dependencies.ps1`.
+- Une installation d'avant cette version n'a pas `mise-a-jour` : elle se met à jour une fois par `git pull --ff-only`. La procédure qu'elle relit ensuite a la porte complète.

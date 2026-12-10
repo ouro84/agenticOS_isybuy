@@ -15,6 +15,7 @@ import type { ClaudeLookup } from '../runners/claude.ts';
 import { describeRoutes } from '../runners/claude.ts';
 import { commandLocations } from '../schedule/command.ts';
 import { unknownActionTasks, type ScheduledTask } from '../server/schedule.ts';
+import { servesRoot } from './update-git.ts';
 
 /** Version du format de sortie, partagée avec `Test-Station.ps1` et le diagnostic d'un fournisseur. */
 export const DIAGNOSTIC_FORMAT = 1;
@@ -57,6 +58,10 @@ export interface HealthReading {
   claude: { found: boolean; via: string | null };
   errors: { id: string; message: string; level?: string; fix?: string }[];
   startedAt: string | null;
+  /** Commit servi, lu par le serveur à son démarrage (#50, D507) ; null pour un serveur d'avant #50. */
+  commit: string | null;
+  /** Empreinte de la racine servie (rootFingerprint) ; null pour un serveur d'avant #50. */
+  empreinte: string | null;
 }
 
 /** Un constat ne dépasse pas cette longueur ; une liste de messages est coupée avant. */
@@ -223,9 +228,26 @@ export function tasksControl(
   };
 }
 
-/** Serveur qui répond sur 127.0.0.1 ; sinon, la tâche serveur se démarre (elle doit exister : contrôle `tache-serveur`). */
-export function serverControl(health: HealthReading | null, port: number, scheduleFolder: string): Control {
-  if (health !== null) return ok('serveur', `serveur à l'écoute sur 127.0.0.1:${port}${health.startedAt ? `, démarré le ${health.startedAt}` : ''}`);
+/**
+ * Serveur qui répond sur 127.0.0.1 et sert le commit du clone ; muet, la tâche serveur se démarre (elle doit exister :
+ * contrôle `tache-serveur`). Un commit servi différent de HEAD, ou inconnu (serveur d'avant #50), dit une mise à jour pas
+ * encore redémarrée (D507) : le redémarrage passe par la commande gardée, qui attend la fin des runs et des créneaux.
+ * Un serveur qui sert un autre clone (diagnostic lancé d'un worktree de dev) n'est pas comparé.
+ */
+export function serverControl(health: HealthReading | null, port: number, scheduleFolder: string, head: string | null, nodeCli: string, root: string): Control {
+  if (health !== null) {
+    if (!servesRoot(health.empreinte, root)) {
+      return ok('serveur', `serveur à l'écoute sur 127.0.0.1:${port}, sur un autre clone que ${root} : commit servi non comparé`);
+    }
+    if (head !== null && health.commit !== head) {
+      return {
+        id: 'serveur', etat: 'ecart', gravite: 'bloquant',
+        constat: `le serveur sert ${health.commit === null ? 'un commit inconnu (version d\'avant la mise à jour)' : `le commit ${health.commit.slice(0, 12)}`}, le clone est à ${head.slice(0, 12)} : redémarrer le serveur`,
+        correction: { code: 'redemarrer-serveur', mode: 'commande', commande: `node ${psQuote(nodeCli)} mise-a-jour redemarrer --attendre 30` },
+      };
+    }
+    return ok('serveur', `serveur à l'écoute sur 127.0.0.1:${port}${health.startedAt ? `, démarré le ${health.startedAt}` : ''}${health.commit ? `, commit ${health.commit.slice(0, 12)}` : ''}`);
+  }
   return {
     id: 'serveur', etat: 'ecart', gravite: 'bloquant',
     constat: `aucun serveur ne répond sur http://127.0.0.1:${port}/api/health`,
@@ -341,6 +363,8 @@ export function parseHealth(value: unknown): HealthReading | null {
     claude: { found: claude.found, via: typeof claude.via === 'string' ? claude.via : null },
     errors,
     startedAt: typeof raw.startedAt === 'string' ? raw.startedAt : null,
+    commit: typeof raw.commit === 'string' && /^[0-9a-f]{40}$/.test(raw.commit) ? raw.commit : null,
+    empreinte: typeof raw.empreinte === 'string' && /^[0-9a-f]{16}$/.test(raw.empreinte) ? raw.empreinte : null,
   };
 }
 
@@ -356,6 +380,8 @@ export interface DiagnoseDeps {
   /** Tâches des dossiers lus du Planificateur. */
   tasks: () => Promise<ScheduledTask[]>;
   health: (port: number) => Promise<HealthReading | null>;
+  /** HEAD du clone de la racine (#50, D507), comparé au commit servi ; null s'il ne se lit pas. */
+  head: () => Promise<string | null>;
   claude: () => ClaudeLookup;
   exists: (file: string) => boolean;
   now: () => number;
@@ -386,7 +412,7 @@ export async function diagnose(deps: DiagnoseDeps): Promise<NodeDiagnostic> {
     stationValuesControl(registry.errors, registry.actions),
     registryControl(registry),
     tasksControl(tasks, registry.actions, providers, systemRoot, deps.exists),
-    serverControl(health, port, scheduleFolder),
+    serverControl(health, port, scheduleFolder, health === null ? null : await deps.head(), nodeCli, deps.root),
     claude,
     loginControl({ health, appDesktop: deps.appDesktop, claudeFound: claude.etat !== 'ecart', now: deps.now() }),
   ];

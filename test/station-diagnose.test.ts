@@ -8,6 +8,7 @@ import type { ProviderStatus } from '../src/contract/providers.ts';
 import type { ConsentRead } from '../src/federation/consent-file.ts';
 import type { Registry } from '../src/registry/schema.ts';
 import type { ScheduledTask } from '../src/server/schedule.ts';
+import { rootFingerprint } from '../src/station/update-git.ts';
 import {
   buildControl, claudeControl, configControl, diagnose, diagnosticLines, hasBlocking, loginControl,
   parseHealth, providerControls, psQuote, registryControl, serverControl, stationValuesControl, tasksControl, uniqueIds,
@@ -25,7 +26,10 @@ function config(issues: LoadedConfig['issues'] = []): LoadedConfig {
   return { ...currentConfig(), issues };
 }
 
-const HEALTH_OK: HealthReading = { claude: { found: true, via: 'natif' }, errors: [], startedAt: '2026-12-09T08:00:00.000Z' };
+const HEAD = 'c'.repeat(40);
+const ROOT = 'C:\\izy\\izy-os';
+const HEALTH_OK: HealthReading = { claude: { found: true, via: 'natif' }, errors: [], startedAt: '2026-12-09T08:00:00.000Z', commit: HEAD, empreinte: rootFingerprint(ROOT) };
+const CLI = 'C:\\izy\\izy-os\\src\\cli.ts';
 
 function task(name: string, args: string, folder = '\\izy-os\\'): ScheduledTask {
   return {
@@ -141,11 +145,29 @@ describe('tasksControl', () => {
 
 describe('serverControl', () => {
   it('serveur muet : démarrer la tâche du dossier configuré', () => {
-    assert.equal(serverControl(HEALTH_OK, 4680, '\\izy-os\\').etat, 'ok');
-    const control = serverControl(null, 4700, '\\iZy\\');
+    assert.equal(serverControl(HEALTH_OK, 4680, '\\izy-os\\', HEAD, CLI, ROOT).etat, 'ok');
+    const control = serverControl(null, 4700, '\\iZy\\', HEAD, CLI, ROOT);
     assert.equal(control.etat, 'ecart');
     assert.equal(control.correction?.commande, 'Start-ScheduledTask -TaskPath \'\\iZy\\\' -TaskName \'serveur\'');
     assert.match(control.constat, /127\.0\.0\.1:4700/);
+  });
+
+  it('commit servi différent du clone, ou inconnu (serveur d’avant #50) : redémarrage par la commande gardée (D507)', () => {
+    const control = serverControl({ ...HEALTH_OK, commit: 'd'.repeat(40) }, 4680, '\\izy-os\\', HEAD, CLI, ROOT);
+    assert.equal(control.etat, 'ecart');
+    assert.equal(control.gravite, 'bloquant');
+    assert.deepEqual(control.correction, { code: 'redemarrer-serveur', mode: 'commande', commande: `node '${CLI}' mise-a-jour redemarrer --attendre 30` });
+    assert.match(control.constat, /dddddddddddd/);
+    assert.equal(serverControl({ ...HEALTH_OK, commit: null }, 4680, '\\izy-os\\', HEAD, CLI, ROOT).correction?.code, 'redemarrer-serveur');
+    assert.equal(serverControl({ ...HEALTH_OK, commit: null }, 4680, '\\izy-os\\', null, CLI, ROOT).etat, 'ok', 'clone illisible : rien à comparer');
+  });
+
+  it('serveur d’un autre clone (diagnostic lancé d’un worktree de dev) : commit non comparé, dit ; racine à la casse près', () => {
+    const other = serverControl({ ...HEALTH_OK, commit: 'd'.repeat(40), empreinte: 'f'.repeat(16) }, 4680, '\\izy-os\\', HEAD, CLI, ROOT);
+    assert.equal(other.etat, 'ok');
+    assert.match(other.constat, /autre clone/);
+    const sameCase = serverControl({ ...HEALTH_OK, commit: 'd'.repeat(40), empreinte: rootFingerprint('c:\\IZY\\izy-os\\') }, 4680, '\\izy-os\\', HEAD, CLI, ROOT);
+    assert.equal(sameCase.correction?.code, 'redemarrer-serveur');
   });
 });
 
@@ -202,7 +224,12 @@ describe('parseHealth', () => {
     assert.equal(parseHealth({ claude: { found: 'oui' }, errors: [] }), null);
     assert.equal(parseHealth({ claude: { found: true }, errors: {} }), null);
     const health = parseHealth({ claude: { found: true, via: 'npm', path: 'C:\\x' }, errors: [{ id: 'login', message: 'm', level: 'warning' }, 3], startedAt: 'hier' });
-    assert.deepEqual(health, { claude: { found: true, via: 'npm' }, errors: [{ id: 'login', message: 'm', level: 'warning' }], startedAt: 'hier' });
+    assert.deepEqual(health, { claude: { found: true, via: 'npm' }, errors: [{ id: 'login', message: 'm', level: 'warning' }], startedAt: 'hier', commit: null, empreinte: null });
+    assert.equal(parseHealth({ claude: { found: true }, errors: [], commit: 'e'.repeat(40) })?.commit, 'e'.repeat(40));
+    assert.equal(parseHealth({ claude: { found: true }, errors: [], commit: 'pas un commit' })?.commit, null);
+    assert.equal(parseHealth({ claude: { found: true }, errors: [], empreinte: '0123456789abcdef' })?.empreinte, '0123456789abcdef');
+    assert.equal(parseHealth({ claude: { found: true }, errors: [], empreinte: 3 })?.empreinte, null);
+    assert.equal(parseHealth({ claude: { found: true }, errors: [], empreinte: 'C:\\izy' })?.empreinte, null);
   });
 });
 
@@ -227,7 +254,7 @@ describe('diagnose', () => {
       env: { CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat01-tres-secret' }, config: config(),
       registry: () => registry, consent: () => CONSENT_OK, dashboard: () => 'ok',
       tasks: async () => { throw new Error('Planificateur indisponible'); },
-      health: async () => HEALTH_OK,
+      health: async () => ({ ...HEALTH_OK, empreinte: rootFingerprint('C:\\izy\\iZy OS') }), head: async () => HEAD,
       claude: () => { throw new Error('recherche locale inutile'); },
       exists: () => true, now: () => Date.parse('2026-12-09T10:00:00.000Z'),
       ...overrides,
@@ -258,5 +285,12 @@ describe('diagnose', () => {
     assert.equal(byId.get('serveur')!.correction?.code, 'demarrer-serveur');
     assert.equal(byId.get('claude')!.etat, 'ok');
     assert.equal(byId.get('login')!.correction?.code, 'verifier-login');
+  });
+
+  it('serveur qui sert un autre commit que le clone : redemarrer-serveur, commande sur le CLI de la racine', async () => {
+    const result = await diagnose(deps({ head: async () => 'f'.repeat(40) }));
+    const server = result.controles.find((control) => control.id === 'serveur')!;
+    assert.equal(server.correction?.code, 'redemarrer-serveur');
+    assert.equal(server.correction?.commande, `node 'C:\\izy\\iZy OS\\src\\cli.ts' mise-a-jour redemarrer --attendre 30`);
   });
 });

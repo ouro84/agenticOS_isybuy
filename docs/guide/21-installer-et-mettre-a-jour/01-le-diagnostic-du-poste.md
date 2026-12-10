@@ -30,7 +30,7 @@ Dans l'ordre de la sortie :
 | `git` | `git` dans le `PATH` |
 | `dossier` | Installation hors OneDrive (`%OneDrive%`, `%OneDriveCommercial%`, `%OneDriveConsumer%`) |
 | `clone` | `.git` et `package.json` présents ; fichiers modifiés localement |
-| `node-modules` | `npm ci` fait après le dernier `package-lock.json` |
+| `node-modules` | `npm ci` fait après le dernier `package-lock.json` (à travers une jonction s'il y en a une) |
 | `npm-link` | Commande `izy-os` liée à ce clone (facultatif) |
 | `tache-serveur` | `scripts\Install-StartupTask.ps1 -Verify` passe |
 | `etage-node` | N'apparaît que si l'étage Node n'a pas pu tourner |
@@ -40,7 +40,7 @@ Dans l'ordre de la sortie :
 | `valeurs-poste` | Valeurs de poste réglées et valides (ADR-0065) ; une facultative non réglée est citée, sans écart (#231) |
 | `registre` | Autres erreurs de manifeste |
 | `taches` | Tâches planifiées qui lancent une action inconnue, ou dont `node.exe` ou `cli.ts` a disparu |
-| `serveur` | Le serveur répond sur `http://127.0.0.1:<port>/api/health` |
+| `serveur` | Le serveur répond sur `http://127.0.0.1:<port>/api/health` et sert le commit du clone (#50) |
 | `claude` | `claude.exe` trouvé par le serveur, sinon par la recherche du runner |
 | `login` | Login claude.ai valide pour les runs, d'après le serveur |
 | `<fournisseur>:…` | Contrôles du diagnostic du fournisseur ; `fournisseur-non-diagnostique` pour un fournisseur dont le nom ne peut pas préfixer des ids |
@@ -62,7 +62,7 @@ Le diagnostic ne lit aucun secret : ni le login (seulement le verdict du serveur
   "controles": [
     { "id": "node", "etat": "ok", "gravite": "bloquant", "constat": "node v24.19.0 (C:\\Program Files\\nodejs\\node.exe)" },
     { "id": "node-modules", "etat": "ecart", "gravite": "bloquant", "constat": "dependances non installees",
-      "correction": { "code": "lancer-npm-ci", "mode": "commande", "commande": "npm.cmd ci", "dossier": "C:\\Users\\l\\izy\\izy-os" } }
+      "correction": { "code": "lancer-npm-ci", "mode": "commande", "commande": "powershell -NoProfile -ExecutionPolicy Bypass -File 'C:\\Users\\l\\izy\\izy-os\\scripts\\Install-Dependencies.ps1'", "dossier": "C:\\Users\\l\\izy\\izy-os" } }
   ],
   "resume": { "ok": 17, "ecart": 1, "avertissement": 3, "ignore": 0, "bloquants": 1 }
 }
@@ -87,7 +87,7 @@ Le diagnostic ne lit aucun secret : ni le login (seulement le verdict du serveur
 | `cloner-izy-os` | info | La racine n'est pas un clone : reprendre le prompt d'installation |
 | `modifications-locales` | info | Fichiers modifiés : demander quoi en faire avant un `git pull` |
 | `relancer-diagnostic` | info | Panne passagère (git, Planificateur, étage Node) : relancer |
-| `lancer-npm-ci` | commande | `npm.cmd ci` dans la racine |
+| `lancer-npm-ci` | commande | `scripts\Install-Dependencies.ps1` : `npm ci` dans la racine, ou à côté de la cible si `node_modules` est une jonction, qui reste intacte (#50) |
 | `lancer-npm-link` | commande ou terminal | `npm.cmd link` dans la racine ; dans un terminal depuis l'app |
 | `corriger-config` | info | Lire le constat, corriger `config.yaml` (`%USERPROFILE%\.izy-os\config.yaml`) |
 | `lancer-build` | commande | `npm.cmd run build` dans la racine |
@@ -99,6 +99,7 @@ Le diagnostic ne lit aucun secret : ni le login (seulement le verdict du serveur
 | `regler-valeur-poste` | info | Écrire la valeur nommée dans `config.yaml`, sous `poste:` (ADR-0065) |
 | `reparer-tache` | info | Réécrire la planification de l'action (écran Lancer, ou `izy-os schedule`) |
 | `demarrer-serveur` | commande | `Start-ScheduledTask -TaskPath '<dossier>' -TaskName 'serveur'` |
+| `redemarrer-serveur` | commande | Le serveur sert un autre commit que le clone (mise à jour pas encore redémarrée) : `node '<racine>\src\cli.ts' mise-a-jour redemarrer --attendre 30`, qui attend qu'aucun run ne tourne et qu'aucune tâche ne parte dans les 30 minutes (#50) |
 | `installer-tache-serveur` | commande | `powershell -NoProfile -ExecutionPolicy Bypass -File '<racine>\scripts\Install-StartupTask.ps1'` |
 | `installer-claude` | commande | `irm https://claude.ai/install.ps1 \| iex` (installeur natif, hors AppData) |
 | `verifier-claude-hors-app` | terminal | Vérifier dans un terminal que `claude.exe` existe vraiment (la copie vue depuis l'app peut être virtuelle) |

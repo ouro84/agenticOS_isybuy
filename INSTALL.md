@@ -79,13 +79,13 @@ Dans cet ordre. Relancer le diagnostic après chaque geste.
    ```
 
    Il rend ensuite la main ici, en disant quelle action légère lancer à l'étape 10.
-7. **Redémarrer le serveur.** Il ne relit `config.yaml` qu'à son démarrage. D'abord, vérifier dans le dashboard qu'aucun run n'est en cours (en mise à jour, des routines peuvent tourner) ; s'il y en a un, attendre sa fin. Puis, avec le `scheduleFolder` du `contexte` du diagnostic,
+7. **Redémarrer le serveur.** Il ne relit `config.yaml` qu'à son démarrage. La commande attend elle-même qu'aucun run ne tourne et qu'aucune tâche planifiée ne parte dans les 30 minutes, puis relance la tâche `serveur` et attend qu'il réponde :
 
    ```powershell
-   Stop-ScheduledTask -TaskPath '<scheduleFolder>' -TaskName 'serveur'; Start-ScheduledTask -TaskPath '<scheduleFolder>' -TaskName 'serveur'
+   node '<racine>\src\cli.ts' mise-a-jour redemarrer --attendre 30
    ```
 
-   Attendre une minute, puis relancer le diagnostic : il ne doit plus rester d'écart bloquant.
+   Elle n'attend la fenêtre libre que si le serveur répond : un serveur arrêté démarre tout de suite. Code 0 : c'est fait. Code 1 : la fenêtre est restée occupée (la sortie dit par quoi) ; le dire à l'utilisateur et relancer plus tard. Code 2 : relancer le diagnostic, qui dit la cause (si le serveur de ce poste sert un autre clone, la commande n'a rien touché : le dire). Puis relancer le diagnostic : il ne doit plus rester d'écart bloquant.
 8. **Commande courte (facultatif).** Proposer `npm link` (`lancer-npm-link`), qui donne la commande `izy-os` dans un terminal. Depuis l'app desktop, c'est un geste dans un terminal.
 9. **Routines et accords.** Lire ce que les manifestes suggèrent :
 
@@ -122,11 +122,39 @@ Dans cet ordre. Relancer le diagnostic après chaque geste.
 
 ## Porte « mise à jour »
 
-La mise à jour complète (pull des dépôts, journal des versions, migrations annoncées) arrive avec #50. D'ici là :
+Elle met à jour iZy OS, puis chaque fournisseur chargé (ADR-0068). Elle ne touche jamais aux données : `runs\`, `sujets\`, `state\` et `config.yaml` restent tels quels, sauf pour un geste de migration annoncé et accepté. Elle se reprend comme l'installation : chaque commande relit l'état réel, une relance ne refait que ce qui reste.
 
-1. Noter le commit installé (`contexte.commit` du diagnostic).
-2. Si le contrôle `clone` signale des modifications locales (`modifications-locales`), s'arrêter : demander à l'utilisateur quoi en faire, ne jamais les écraser.
-3. Rejouer la porte « installation » de l'étape 2 à l'étape 10 : chaque étape ne refait que ce que le diagnostic signale. `config.yaml` ne change pas : `config ajouter` n'ajoute que les clés absentes.
+1. **L'avis.** Lancer :
+
+   ```powershell
+   node '<racine>\src\cli.ts' mise-a-jour verifier
+   ```
+
+   Si la sous-commande est inconnue, l'installation date d'avant la porte « mise à jour ». La mettre à jour une fois par `git -C '<racine>' pull --ff-only` (s'il y a des modifications locales, voir l'étape 2), puis relire `INSTALL.md` en entier et reprendre à l'étape 1.
+
+   Résumer l'avis à l'utilisateur, dépôt par dépôt (iZy OS, puis chaque fournisseur) : commit installé et commit distant, ce qu'apporte chaque entrée du journal des versions, chaque rubrique « Migration » annoncée. Code 1 : une mise à jour est à tirer, ou déjà tirée mais pas encore servie (l'avis dit « Mise à jour en cours » et redonne ses entrées et ses migrations) ; continuer à l'étape 2. Code 0 : tout est à jour ; passer à l'étape 8 si le serveur attend un redémarrage, sinon à l'étape 9. Code 3 : la mise à jour est bloquée (commits locaux absents de l'amont alors que l'amont a avancé, ou branche sans amont) ; le montrer à l'utilisateur, ne rien forcer et s'arrêter. Code 2 : dire la cause (réseau, accès au dépôt, dépôt illisible) et s'arrêter.
+2. **Modifications locales.** Si l'avis en signale pour iZy OS, s'arrêter et les montrer. Demander à l'utilisateur ce qu'il veut en faire : les ranger lui-même, ou ne pas mettre à jour maintenant. Ne jamais les écraser, ni par `git stash` ni par `git checkout`. Une rubrique « Migration » peut dire quoi faire d'un fichier précis : la proposer alors. Les modifications d'un fournisseur se traitent dans sa procédure (étape 7).
+3. **L'accord.** Demander un seul accord pour mettre à jour maintenant, ou plus tard. Dire que le dashboard ne répond plus pendant la mise à jour et que les routines restent planifiées. Dire aussi ce que montre la fenêtre de l'avis : runs en cours, prochain départ planifié.
+4. **iZy OS.** Dès qu'iZy OS ou un fournisseur a une mise à jour, la commande attend une fenêtre libre (aucun run en cours, aucune tâche qui tourne ni ne part dans les 30 minutes) et arrête le serveur. Si iZy OS a une mise à jour, elle tire l'amont en avance rapide, réinstalle les dépendances si le lock a changé et reconstruit le dashboard :
+
+   ```powershell
+   node '<racine>\src\cli.ts' mise-a-jour appliquer --attendre 30
+   ```
+
+   Code 0 : c'est fait, et le serveur reste arrêté (si la sortie dit « rien à faire, serveur laissé tel quel », passer à l'étape 9). Code 1 : la fenêtre est restée occupée ; dire par quoi, puis proposer d'attendre encore (même commande) ou de reprendre plus tard avec la phrase de reprise du README. Code 3 : refus (modifications locales, branche divergente, branche sans amont) ; lire la raison et revenir à l'étape 2. Code 2 : une étape a échoué, le serveur est arrêté. Si c'est le pull, le clone peut être à moitié mis à jour : montrer `git -C '<racine>' status` à l'utilisateur, ne rien écraser et ne pas relancer ; décider avec lui. Sinon (dépendances, build), lire la sortie, corriger et relancer une fois, puis appliquer la règle « pas de boucle ». Dans tous les cas, le serveur se relance par l'étape 8.
+5. **Relire la procédure.** Le pull a pu changer ce fichier. Relire `<racine>\INSTALL.md` en entier, puis reprendre à l'étape 6 de cette porte.
+6. **Migrations d'iZy OS.** Prendre les rubriques « Migration » de l'avis pour iZy OS, de la plus ancienne entrée à la plus récente. Annoncer chaque geste et demander l'accord, puis le faire tel qu'il est écrit. Un geste refusé reste à faire : le dire dans le résumé de fin.
+7. **Fournisseurs.** Pour chaque fournisseur de l'avis, lire `<parent>\<nom>\.izy-os\INSTALL.md` en entier. Suivre sa porte « mise à jour » (son pull, ses migrations, ses réglages) jusqu'à ce que ses contrôles (`<nom>:…` dans le diagnostic) n'aient plus d'écart bloquant. L'avis a déjà montré ses entrées : ne demander que les accords que sa procédure demande. Un fournisseur sans procédure (contrôle `<nom>:procedure`) n'est pas mis à jour : le dire. Le serveur reste arrêté pendant ce temps.
+8. **Redémarrer le serveur.** Il prend ainsi le code tiré et la configuration écrite pendant la mise à jour :
+
+   ```powershell
+   node '<racine>\src\cli.ts' mise-a-jour redemarrer --attendre 30
+   ```
+
+   Mêmes codes qu'à l'étape 7 de l'installation.
+9. **Réparer.** Relancer le diagnostic et traiter ses écarts comme à l'installation : tâche cassée (`reparer-tache`), dépendances, valeur de poste nouvelle (`config ajouter`, qui n'ajoute qu'une clé absente). Il ne doit plus rester d'écart bloquant. Le contrôle `serveur` doit être `ok` : le serveur sert le commit du clone.
+10. **Routines nouvelles.** Lancer `node '<racine>\src\cli.ts' suggestions --json` et procéder comme à l'étape 9 de l'installation. Une routine nouvelle y apparaît `absente`, cochée ; ce qui est déjà posé ou accordé n'a pas de case.
+11. **Fin.** Résumer, dépôt par dépôt : commit avant et après, entrées appliquées, migrations faites ou laissées, routines nouvelles posées, écarts facultatifs restants. Proposer d'ouvrir le dashboard (`Start-Process 'http://127.0.0.1:<port>/'`).
 
 ## Ce que la procédure ne fait pas
 

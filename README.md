@@ -26,7 +26,7 @@ Pour reprendre une installation interrompue, ou pour mettre à jour un poste dé
 Lis %USERPROFILE%\izy\izy-os\INSTALL.md en entier, puis suis-le pas à pas.
 ```
 
-(Remplacer `%USERPROFILE%\izy` par le dossier choisi à l'installation.) La procédure relit l'état réel du poste : elle ne refait que ce qui manque.
+(Remplacer `%USERPROFILE%\izy` par le dossier choisi à l'installation.) La procédure relit l'état réel du poste : elle ne refait que ce qui manque. Sur un poste installé, elle montre ce qui a changé ([journal des versions](CHANGELOG.md)), demande l'accord, puis met à jour iZy OS et ses fournisseurs sans toucher aux données.
 
 ## Documentation
 

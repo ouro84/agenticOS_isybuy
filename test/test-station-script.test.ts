@@ -125,11 +125,14 @@ describe('Test-Station.ps1 : erreur imprévue', () => {
 });
 
 describe('Test-Station.ps1 : node_modules et OneDrive', () => {
-  it('dépendances absentes, puis package-lock.json plus récent : npm.cmd ci dans la racine', windows, () => {
+  it('dépendances absentes, puis package-lock.json plus récent : Install-Dependencies.ps1, qui garde une jonction (D508)', windows, () => {
     const root = fresh('modules');
     writeFileSync(path.join(root, 'package.json'), '{}');
     const absent = byId(run(root).result).get('node-modules')!;
-    assert.deepEqual(absent.correction, { code: 'lancer-npm-ci', mode: 'commande', commande: 'npm.cmd ci', dossier: root });
+    assert.deepEqual(absent.correction, {
+      code: 'lancer-npm-ci', mode: 'commande', dossier: root,
+      commande: `powershell -NoProfile -ExecutionPolicy Bypass -File '${path.join(root, 'scripts', 'Install-Dependencies.ps1')}'`,
+    });
     mkdirSync(path.join(root, 'node_modules'));
     writeFileSync(path.join(root, 'node_modules', '.package-lock.json'), '{}');
     writeFileSync(path.join(root, 'package-lock.json'), '{}');

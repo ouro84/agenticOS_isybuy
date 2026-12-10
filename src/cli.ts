@@ -36,6 +36,9 @@ import { findClaude } from './runners/claude.ts';
 import { readConsent } from './federation/consent-file.ts';
 import { runConfigAdd } from './config-add.ts';
 import { routinesFromTasks, runInstallCheck, runsSince } from './station/install-check.ts';
+import { headCommit } from './station/update-git.ts';
+import { systemUpdateDeps } from './station/update-system.ts';
+import { runRestart, runUpdateApply, runUpdateCheck } from './station/update.ts';
 import { diagnose, diagnosticLines, hasBlocking, parseHealth } from './station/diagnose.ts';
 import type { StepMarkState } from './subjects/marks.ts';
 import { linkNotion } from './subjects/link-notion.ts';
@@ -170,6 +173,18 @@ Commandes :
               A_REPONDRE. Chaque run manquant ou raté porte son geste (Start-ScheduledTask pour une routine, adresse du
               dashboard sinon). --attendre relit toutes les 15 s tant qu'un run tourne, jusqu'au délai (120 au plus).
               --json : format 1, en ASCII. Codes : 0 vérifiée, 1 pas encore, 2 erreur d'usage
+  mise-a-jour verifier [--json]
+  mise-a-jour appliquer|redemarrer [--attendre <minutes>]
+              Mise à jour d'iZy OS (#50, ADR-0068). verifier : avis commun, en lecture seule (le fetch écrit seulement
+              dans .git) : commits installé, servi et distant, entrées de CHANGELOG.md publiées depuis le commit installé
+              et leurs migrations, pour iZy OS et chaque fournisseur chargé ; modifications locales ; fenêtre. Codes : 0
+              tout à jour, 1 mise à jour disponible, 2 iZy OS illisible. appliquer : dans une fenêtre libre (aucun run
+              en cours, aucune tâche qui tourne ni ne part dans les 30 min), arrête le serveur, avance rapide sur l'amont,
+              npm ci si le lock a changé (jonction node_modules gardée), build si web/ a changé ; le serveur reste
+              arrêté. Codes : 0 fait ou rien à faire, 1 pas maintenant, 3 refus (modifications locales, divergence, pas
+              d'amont), 2 échec d'une étape (une relance reprend). redemarrer : dans une fenêtre libre, relance la tâche
+              serveur et attend qu'elle serve HEAD. Codes : 0, 1 pas maintenant, 2 échec. --attendre relit la fenêtre
+              toutes les 15 s, jusqu'au délai (120 au plus)
   schedule set <action> --modele quotidien|jours-ouvres|hebdomadaire|toutes-les-n-heures [--heure HH:MM]
            [--jours lun,mer | tous|ouvres] [--semaines 1-4] [--heures 1-23 --debut HH:MM --fin HH:MM] [--param nom=valeur]...
   schedule enable|disable|delete|reprendre <action>
@@ -899,6 +914,7 @@ async function commandDiagnostic(args: string[]): Promise<number> {
         return null;
       }
     },
+    head: () => headCommit(IZY_OS_ROOT),
     claude: () => findClaude(),
     exists: existsSync,
     now: Date.now,
@@ -973,6 +989,43 @@ async function commandInstallation(args: string[]): Promise<number> {
     now: Date.now, sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     json: values.json, log: (line) => console.log(line),
   });
+}
+
+/**
+ * `izy-os mise-a-jour` (#50, D505) : les garde-fous de la porte « mise à jour » d'INSTALL.md. Codes : voir l'aide ;
+ * 2 aussi pour une erreur d'usage.
+ */
+async function commandUpdate(args: string[]): Promise<number> {
+  const { values, positionals } = parseArgs({
+    args, allowPositionals: true, strict: true,
+    options: { attendre: { type: 'string' }, json: { type: 'boolean', default: false } },
+  });
+  const [verb, ...extra] = positionals;
+  if (verb !== 'verifier' && verb !== 'appliquer' && verb !== 'redemarrer') {
+    throw new UsageError(verb ? `sous-commande inconnue : mise-a-jour ${verb.slice(0, 40)} (mise-a-jour verifier|appliquer|redemarrer)` : 'sous-commande attendue : mise-a-jour verifier|appliquer|redemarrer');
+  }
+  if (extra.length > 0) throw new UsageError(`argument en trop : ${extra[0]!.slice(0, 40)}`);
+  if (values.json && verb !== 'verifier') throw new UsageError('--json va avec mise-a-jour verifier');
+  if (values.attendre !== undefined && verb === 'verifier') throw new UsageError('--attendre va avec mise-a-jour appliquer ou redemarrer');
+  const minutes = values.attendre === undefined ? 0 : Number(values.attendre);
+  if (!Number.isInteger(minutes) || minutes < 0 || minutes > 120) throw new UsageError('--attendre : nombre entier de minutes de 0 à 120');
+  const config = currentConfig().values;
+  const deps = systemUpdateDeps({
+    root: IZY_OS_ROOT, port: config.port, scheduleFolder: config.scheduleFolder, runsDir: runsDir(),
+    providers: () => (loadPosteRegistry(defaultRegistry()).providers ?? [])
+      .filter((provider) => provider.state === 'charge').map((provider) => ({ nom: provider.name, dossier: provider.dir })),
+    readTasks: async () => parseTasks(await readWithPowerShell(validFolders(foldersFromEnv()).folders).output),
+    folderProblem: scheduleFolderProblem(config.scheduleFolder, foldersFromEnv()),
+    dashboardState: () => {
+      const dist = defaultDistDir();
+      if (!existsSync(path.join(dist, 'index.html'))) return 'absent';
+      return isDashboardStale(dist, path.join(IZY_OS_ROOT, 'web')) ? 'perime' : 'ok';
+    },
+    attendreMs: minutes * 60_000, json: values.json, log: (line) => console.log(line),
+  });
+  if (verb === 'verifier') return await runUpdateCheck(deps);
+  if (verb === 'appliquer') return await runUpdateApply(deps);
+  return await runRestart(deps);
 }
 
 /**
@@ -1249,6 +1302,8 @@ async function main(argv: string[]): Promise<number> {
         return await commandConfig(rest);
       case 'installation':
         return await commandInstallation(rest);
+      case 'mise-a-jour':
+        return await commandUpdate(rest);
       case 'show':
         return commandShow(rest);
       case 'stop':

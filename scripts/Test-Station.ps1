@@ -357,12 +357,14 @@ if (-not $isClone -or -not $hasPackage) {
 $hiddenLock = Join-Path $nodeModules '.package-lock.json'
 $lock = Join-Path $Root 'package-lock.json'
 $modulesReady = $false
+# npm ci par le script qui garde une jonction node_modules intacte (#50, D508).
+$npmCi = 'powershell -NoProfile -ExecutionPolicy Bypass -File ' + (Format-PsQuote (Join-Path $Root 'scripts\Install-Dependencies.ps1'))
 if (-not $hasPackage) {
     Add-Control 'node-modules' 'ignore' 'bloquant' 'package.json absent'
 } elseif (-not (Test-Path -LiteralPath $hiddenLock -PathType Leaf)) {
-    Add-Control 'node-modules' 'ecart' 'bloquant' 'dependances non installees (node_modules\.package-lock.json absent)' 'lancer-npm-ci' 'commande' 'npm.cmd ci' $Root
+    Add-Control 'node-modules' 'ecart' 'bloquant' 'dependances non installees (node_modules\.package-lock.json absent)' 'lancer-npm-ci' 'commande' $npmCi $Root
 } elseif ((Test-Path -LiteralPath $lock -PathType Leaf) -and ((Get-Item -LiteralPath $lock).LastWriteTimeUtc -gt (Get-Item -LiteralPath $hiddenLock).LastWriteTimeUtc)) {
-    Add-Control 'node-modules' 'ecart' 'bloquant' 'package-lock.json plus recent que la derniere installation des dependances' 'lancer-npm-ci' 'commande' 'npm.cmd ci' $Root
+    Add-Control 'node-modules' 'ecart' 'bloquant' 'package-lock.json plus recent que la derniere installation des dependances' 'lancer-npm-ci' 'commande' $npmCi $Root
 } else {
     $modulesReady = $true
     Add-Control 'node-modules' 'ok' 'bloquant' 'dependances installees'
