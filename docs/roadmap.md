@@ -132,7 +132,7 @@ Critère de sortie : un ticket entrant ou une réunion à venir produit un broui
 ### M10 — Partage
 
 - Prompt d'installation et prompt de mise à jour dans le README, pour Claude Code ou Cowork. Pas d'installeur script.
-- `runs/` par poste et renommage complet des identifiants techniques, avec migration des tâches planifiées. En cours (#51, ADR-0066).
+- `runs/` par poste et renommage complet des identifiants techniques, avec migration des tâches planifiées (#51, ADR-0066). Livrée le 9 décembre 2026 (PR #236), poste d'Arnaud migré le soir même ; script de migration retiré après usage (#242).
 - Fédération générale des manifestes : chaque fournisseur déclare ses actions, pas seulement AgentPO (#11, ADR-0062). Livrée le 9 décembre 2026 (PR #219, ouro84/agentpo#236), bascule et preuve réelle faites en production le même jour.
 - Avatars d'iZy au choix (#83) : 5 avatars SVG (robot, renard, ours, Claude, axolotl), même grammaire de mines, choix gardé dans les préférences du navigateur. Livrée le 2 décembre 2026 (PR #147, ADR-0049).
 
