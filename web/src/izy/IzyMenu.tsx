@@ -21,6 +21,7 @@ import type { ThemeChoice } from '../theme.ts';
 import { AVATAR_IDS, AVATAR_NAMES } from './avatar.ts';
 import { IzyFigure } from './IzyFigure.tsx';
 import { useSeason } from './useSeason.ts';
+import { startTour } from '../tour/tourState.ts';
 
 export interface SaidLine {
   id: number;
@@ -227,6 +228,22 @@ export function IzyMenu({ id, mood, said, personaErrors, silent, anchor, onClose
             </p>
           </fieldset>
         ) : null}
+
+        {/* Tour guidé (#226, D522) : se rejoue d'ici, qu'il ait été vu, passé ou refusé. */}
+        <div className="izy-menu__group">
+          <p className="izy-menu__label">Tour guidé</p>
+          <button
+            type="button"
+            className="btn btn--sm"
+            onClick={() => {
+              onClose(false);
+              startTour();
+            }}
+          >
+            Refaire le tour
+          </button>
+          <p className="izy-menu__hint">Les écrans d’iZy OS en neuf arrêts, deux minutes.</p>
+        </div>
 
         <section className="izy-menu__group" aria-labelledby={`${name}-said`}>
           <h3 className="izy-menu__label" id={`${name}-said`}>

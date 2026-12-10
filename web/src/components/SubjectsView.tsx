@@ -238,7 +238,7 @@ export function SubjectsView() {
   return (
     <main className="page subj-page">
       {/* Même tête que Runs : titre puis sous-titre à gauche, en texte. */}
-      <div className="pagehead history-head">
+      <div className="pagehead history-head" data-tour="sujets">
         <h1 className="pagehead__title" ref={screenTitleRef} tabIndex={-1}>
           Sujets
         </h1>

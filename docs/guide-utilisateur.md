@@ -22,6 +22,7 @@ Le guide est découpé en un fichier par chapitre, et les plus longs en un fichi
   - [Runs (`/runs`)](guide/03-le-tour-des-ecrans/08-runs.md)
   - [Pendant le chargement](guide/03-le-tour-des-ecrans/09-pendant-le-chargement.md)
   - [Sujets (`/sujets`)](guide/03-le-tour-des-ecrans/10-sujets.md)
+  - [Le tour guidé](guide/03-le-tour-des-ecrans/11-le-tour-guide.md)
 - [Lancer une action](guide/04-lancer-une-action.md)
 - [Suivre un run et l'arrêter](guide/05-suivre-un-run-et-l-arreter.md)
 - [Relire un compte rendu](guide/06-relire-un-compte-rendu.md)

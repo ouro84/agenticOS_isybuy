@@ -523,7 +523,7 @@ Système presque plat, à trois tons : `surface` pour le panneau, `surface-hover
 - **Bulle d'iZy** (clair `0 8px 22px -12px oklch(30% 0.06 265 / 0.35)` ; sombre `0 12px 30px -14px oklch(5% 0.02 265 / 0.8)`).
 - **Palette** : pas d'ombre, un voile `scrim` flouté à 3 px.
 
-Empilement relevé : barre haute 30, vignette d'alarme 40, toasts 50, lien d'évitement 100 ; la palette est un `dialog` modal natif (couche supérieure).
+Empilement relevé : barre haute 30, vignette d'alarme 40, toasts 50, tour guidé 70, lien d'évitement 100 ; la palette est un `dialog` modal natif (couche supérieure).
 
 ### Named Rules
 
@@ -668,6 +668,10 @@ Bouton pleine largeur de la colonne : fond `surface`, filet 1,5 px `border-stron
 ### Palette Ctrl+K
 
 `dialog` modal natif, 640 px, à 12 vh du haut. Cadre 2 px `accent` à coins coupés (16 px), intérieur `surface`, voile `scrim` flouté à 3 px. Champ de 18 px sans filet, touche « Échap » à droite, séparé de la liste par un filet. Éléments de 15 px (padding 10 px), groupe à droite (Écran, Réglage) ; sélectionné : fond `accent-soft` et liseré gauche de 3 px `accent`. Pied : `↑` `↓` choisir, `Entrée` exécuter, `Échap` fermer, en touches `kbd` (JetBrains 500 11,5 px, filet `border-strong`, rayon 3 px). Ouverte par `Ctrl+K` ou le bouton « Commandes », focus dans le champ, focus rendu à l'ouvreur à la fermeture. Elle porte aussi « Activer le son de fin de run » et le changement de thème. Groupe « Lancer » : la description de l'action remplace « fournisseur · id » sur la seconde ligne. Groupe « Historique » : quatre raccourcis (À traiter, Pannes des 7 derniers jours, CR non lus, En cours), chacun avec une seconde ligne de texte, pictogramme liste et « Ouvrir ».
+
+### Tour guidé (#226, D520 à D529)
+
+Proposé par la bulle de l'Accueil, variante `home-bubble--ask` : bord et pointe `accent`, plus de clic sur la bulle, trois boutons dessous (« Visiter » en primaire, « Plus tard », « Non merci » en discret). Le tour est un calque fixe (`--z-tour` 70) qui retient les clics. Voile `--tour-scrim` : le `scrim` de la palette en clair, `oklch(6% 0.02 265 / 0.72)` en sombre, où le premier se perd sur l'ardoise ; pas de flou, pour que la cible reste nette. La découpe est un cadre transparent dont l'ombre sans flou couvre le reste, élargi de 8 px autour de la cible ; quatre crochets d'angle `accent` de 18 px, trait de 3 px, posés dans la découpe, se resserrent une fois de 12 px (350 ms, `--ease-out`). Carte : panneau surélevé à coins coupés de 14 px, bord de 2 px `accent`, 400 px ; titre Oxanium 700 17 px et compteur « 3 / 9 » ; iZy 36 px et sa phrase en Barlow 500 17 px ; le geste en Barlow 15 px `text-muted` ; jauge d'une case biaisée à -18° par arrêt (passés `accent-soft`, en cours `accent`) ; pied « Passer le tour » à gauche, « Précédent » et « Suivant » (« Terminer » au dernier) à droite. Placement : sous la cible, sinon dessus, à droite, à gauche, sinon coin bas droit, à 16 px au moins des bords ; centrée sans cible ; collée en bas sous 820 px. Mouvement réduit : un fondu de 200 ms.
 
 ### Cases d'objet (`slot`)
 
@@ -826,7 +830,7 @@ Jetons de portage : `--motion-fast` 120 ms, `--motion-blink` 60 ms, `--motion-ba
 - **Durées et âges** : en clair et datés. « 4 min écoulées sur 45 · délai à 12:01 », « il y a 5 s », « dans 1 h 28 », « J+10 » au-delà du seuil de 3 jours. Heures au format 24 h « 12:45 ».
 - **Ce que dit une jauge** : toujours son échelle en mots (« une case par 30 s, échelle 5 min », « recharge 42 % »).
 - **Indisponible** : un bouton indisponible dit pourquoi, en une phrase, sous lui.
-- **iZy** : vouvoie Arnaud. Jarvis par défaut (majordome compétent, flegme, légère ironie) ; veine GLaDOS sur les pannes et les CR oubliés. Répliques dans `persona`, jamais dans le code, jamais générées par un LLM (ADR-0008). Pas de voix.
+- **iZy** : vouvoie Arnaud. Jarvis par défaut (majordome compétent, flegme, légère ironie) ; veine GLaDOS sur les pannes et les CR oubliés. Répliques dans `persona`, jamais dans le code, jamais générées par un LLM (ADR-0008). Pas de voix. Une exception, validée par Arnaud le 10 décembre 2026 (D529) : les cartes du tour guidé (`web/src/tour/steps.ts`), textes d'interface fixes et ordonnés, pas des répliques tirées au sort sur un événement.
 - **Jamais** de phrase qui compte une absence, qui reproche, qui presse ; pas de série, pas de score.
 
 ## Do's and Don'ts

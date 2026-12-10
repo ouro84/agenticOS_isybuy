@@ -287,7 +287,7 @@ function WatchFold({ issues }: { issues: IssueView[] }) {
 
 function BlockPanel({ rows, watch, now }: { rows: BlockRow[]; watch: IssueView[]; now: number }) {
   return (
-    <Panel className="home-blocks" tick={rows.length > 0 ? 'PANNE' : 'OK'} aria-labelledby="home-block-t">
+    <Panel className="home-blocks" data-tour="bloque" tick={rows.length > 0 ? 'PANNE' : 'OK'} aria-labelledby="home-block-t">
       <ZoneHeader title="Ce qui bloque" id="home-block-t" count={rows.length > 0 ? rows.length : undefined} unit={rows.length > 0 ? (rows.length > 1 ? 'points' : 'point') : undefined} />
       {rows.length > 0 ? (
         <ul className="home-blocks__list">
@@ -758,7 +758,7 @@ export function TodayView() {
           />
         </div>
         <HomeSubjects data={subjects.data} waiting={isWaiting(subjects.loading, subjects.data, subjects.error, link)} now={now} />
-        <div className="home-pair home-pair--soft">
+        <div className="home-pair home-pair--soft" data-tour="agenda">
           <AgendaPanel agenda={agenda.data} now={now} today={today} actions={actions.data?.items ?? []} />
           <EnsuitePanel attentes={attentes.data} today={today} />
         </div>

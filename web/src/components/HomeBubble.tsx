@@ -3,6 +3,10 @@
 // jamais du code : la bulle tire dans la banque qui colle à la situation (run en cours, CR oublié, rien à relire, début
 // de journée). Un signal (`run_lance`, `run_fini`) impose sa réplique 9 s, puis le cycle reprend.
 //
+// Tour guidé (#226, D522) : tant que ce navigateur n'a ni vu ni refusé le tour, la bulle le propose à la place de la
+// réplique, avec trois boutons (« Visiter », « Plus tard », « Non merci ») ; elle n'est plus alors un bouton. Quand la
+// proposition ne reviendra plus, la bulle dit où retrouver le tour, jusqu'au prochain clic ou pendant 18 s.
+//
 // Sur l'Accueil, la bulle en bandeau de la miniature de la barre se tait (styles.css) : celle-ci la remplace. Elle ne
 // s'annonce pas (`aria-live` coupé) : le toast de fin de run annonce déjà l'événement.
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -18,6 +22,8 @@ import type { PersonaEvent } from '../izy/state.ts';
 import { getIzy, useIzyView } from '../izy/store.ts';
 import { seasonFestive } from '../izy/useSeason.ts';
 import { formatVars, subscribeSignals } from '../signals.ts';
+import { TOUR_NOTICE, TOUR_PROPOSAL } from '../tour/steps.ts';
+import { tourStore, useTour } from '../tour/tourState.ts';
 
 /** Durée d'une réplique imposée par un événement (DESIGN.md, « Bulle d'iZy »). */
 const IMPOSED_MS = 9000;
@@ -102,21 +108,52 @@ export function HomeBubble({ persona, live, inbox, overdue }: HomeBubbleProps) {
     };
   }, [picker]);
 
-  const text = imposed?.text ?? ambient ?? `iZy : ${izy.mood}.`;
+  const tour = useTour();
+  // Le mot sur le tour se retire seul au bout de 18 s.
+  useEffect(() => {
+    if (tour.notice === null) return;
+    const done = setTimeout(() => tourStore().clearNotice(), IMPOSED_MS * 2);
+    return () => clearTimeout(done);
+  }, [tour.notice]);
+
+  if (tour.propose) {
+    const store = tourStore();
+    return (
+      <div className="home-bubble home-bubble--ask" role="group" aria-labelledby="home-bubble-ask">
+        <span className="home-bubble__text" id="home-bubble-ask" data-imposed="">
+          {TOUR_PROPOSAL}
+        </span>
+        <span className="home-bubble__actions">
+          <button type="button" className="btn btn--primary btn--sm" onClick={() => store.start()}>
+            Visiter
+          </button>
+          <button type="button" className="btn btn--sm" onClick={() => store.later()}>
+            Plus tard
+          </button>
+          <button type="button" className="btn btn--quiet btn--sm" onClick={() => store.decline()}>
+            Non merci
+          </button>
+        </span>
+      </div>
+    );
+  }
+
+  const text = tour.notice ? TOUR_NOTICE : (imposed?.text ?? ambient ?? `iZy : ${izy.mood}.`);
 
   return (
     <button
       type="button"
       className="home-bubble"
       onClick={() => {
+        tourStore().clearNotice();
         setImposed(null);
         setTurn((n) => n + 1);
       }}
       aria-describedby="home-bubble-hint"
     >
       {/* Remonté à chaque réplique imposée : le geste « parole » se joue une fois (home.css). */}
-      <span className="home-bubble__text" key={imposed ? `imposed-${said}` : 'cycle'} data-imposed={imposed ? '' : undefined}>
-        <SaidText text={text} said={imposed?.said} />
+      <span className="home-bubble__text" key={tour.notice ? 'tour' : imposed ? `imposed-${said}` : 'cycle'} data-imposed={imposed || tour.notice ? '' : undefined}>
+        <SaidText text={text} said={tour.notice ? null : imposed?.said} />
       </span>
       <span className="home-bubble__hint" id="home-bubble-hint">
         Cliquer : iZy enchaîne

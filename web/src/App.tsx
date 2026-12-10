@@ -16,6 +16,7 @@ import { FollowupScreen } from './components/FollowupScreen.tsx';
 import { SubjectView } from './components/SubjectView.tsx';
 import { SubjectsView } from './components/SubjectsView.tsx';
 import { Toasts } from './finish/Toasts.tsx';
+import { Tour } from './tour/Tour.tsx';
 import { installSoundUnlock } from './finish/sound.ts';
 import { useActions } from './hooks.ts';
 import { DecideProvider } from './decide.tsx';
@@ -113,6 +114,7 @@ export function App() {
           <CommandPalette />
           <CreateSubjectHost />
           <Toasts />
+          <Tour />
         </DecideProvider>
       </InboxProvider>
     </MotionConfig>
