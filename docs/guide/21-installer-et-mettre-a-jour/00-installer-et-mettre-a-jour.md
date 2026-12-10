@@ -1,6 +1,6 @@
 # Installer et mettre à jour
 
-iZy OS s'installe et se met à jour par une seule procédure, versionnée dans le dépôt : [`INSTALL.md`](../../../INSTALL.md) (ADR-0063, ADR-0067). On la suit depuis une session Claude Code, dans l'onglet Code de l'app desktop ou dans le CLI. La session relit d'abord l'état réel du poste avec le diagnostic : sur un poste vierge, elle installe ; sur un poste déjà installé, elle répare ce qui manque. La porte « mise à jour » complète (pull des dépôts, journal des versions) arrive avec #50.
+iZy OS s'installe et se met à jour par une seule procédure, versionnée dans le dépôt : [`INSTALL.md`](../../../INSTALL.md) (ADR-0063, ADR-0067, ADR-0068). On la suit depuis une session Claude Code, dans l'onglet Code de l'app desktop ou dans le CLI. La session relit d'abord l'état réel du poste avec le diagnostic : sur un poste vierge, elle installe ; sur un poste déjà installé, elle met à jour et répare ce qui manque.
 
 ## Installer
 
@@ -29,11 +29,25 @@ Comptez environ une heure. Une installation interrompue se reprend avec la phras
 11. Le cloud, facultatif.
 12. L'ouverture du dashboard et un résumé.
 
+## Mettre à jour
+
+Coller la phrase de reprise du README dans une session Claude Code. Sur un poste installé, la procédure prend la porte « mise à jour » :
+
+1. **L'avis.** Pour iZy OS et pour chaque fournisseur, la session me montre ce qui a changé depuis ma version, d'après le journal des versions (`CHANGELOG.md` de chaque dépôt). Elle me montre aussi les gestes de migration annoncés et mes fichiers modifiés localement, s'il y en a : elle s'arrête alors pour me demander quoi en faire, sans jamais les écraser.
+2. **Mon accord**, une seule fois pour l'ensemble.
+3. **iZy OS.** La mise à jour attend qu'aucun run ne tourne et qu'aucune routine ne parte dans les 30 minutes, puis arrête le serveur, tire la nouvelle version, réinstalle les dépendances et reconstruit le dashboard si besoin. Le dashboard ne répond plus jusqu'au redémarrage ; les routines continuent de partir.
+4. **Les migrations** d'iZy OS, geste par geste, chacune après mon accord.
+5. **Chaque fournisseur**, par sa propre procédure : pour AgentPO, son pull, ses paquets Python, `Install-Global`, ses clones et ses graphes.
+6. **Le redémarrage du serveur**, toujours hors d'un run et hors des créneaux.
+7. **Le diagnostic**, qui doit finir sans écart bloquant, avec un serveur qui sert la version tirée ; puis les routines nouvelles que les manifestes suggèrent, en cases à cocher.
+
+Mes données ne bougent pas : runs, sujets, état d'iZy OS et `config.yaml` restent tels quels, sauf geste de migration annoncé et accepté. Une clé de configuration nouvelle s'ajoute sans changer les miennes. Une mise à jour interrompue se reprend avec la même phrase : le diagnostic voit où elle en est (un serveur qui sert encore l'ancienne version donne l'écart `redemarrer-serveur`).
+
 ## Le détail
 
 - [Le diagnostic du poste](01-le-diagnostic-du-poste.md) : ce qu'il contrôle, ce qu'il rend, la table des codes de correction.
 - [La procédure d'un fournisseur](02-la-procedure-d-un-fournisseur.md) : ce qu'un fournisseur (AgentPO) livre pour que la procédure d'iZy OS l'enchaîne.
-- [Les commandes de la procédure](03-les-commandes-de-la-procedure.md) : `config ajouter` et `installation verifier`.
+- [Les commandes de la procédure](03-les-commandes-de-la-procedure.md) : `config ajouter`, `installation verifier` et `mise-a-jour`.
 
 ## Quatre règles
 

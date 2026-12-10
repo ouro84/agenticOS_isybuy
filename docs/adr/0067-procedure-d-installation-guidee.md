@@ -2,6 +2,8 @@
 
 Statut : Acceptée · 10 décembre 2026
 
+Porte « mise à jour » complétée par ADR-0068 (#50) ; l'étape 7 redémarre le serveur par `izy-os mise-a-jour redemarrer`.
+
 Issue #49 (M10). Décisions D495 à D504 du grilling du 10 décembre 2026 (`.paul/phases/11-partage/49-grilling.md`), qui appliquent D404 à D409, D412, D413, D415 à D417, D425, D426 et D429 (`49-50-grilling.md`). S'appuie sur ADR-0063 (procédure versionnée et diagnostic), ADR-0062 (fédération), ADR-0064 (suggestions), ADR-0065 (valeurs de poste) et ADR-0047 (autonomie). Respecte ADR-0001 (coquille neutre), ADR-0002 (un seul chemin d'exécution), ADR-0015 (rien de non fiable en ligne de commande) et ADR-0026 (rien en dur).
 
 ## Contexte

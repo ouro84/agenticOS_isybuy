@@ -425,6 +425,10 @@ export interface AppOptions {
   schedule?: Pick<ScheduleReader, 'current' | 'healthErrors'> & Partial<Pick<ScheduleReader, 'refreshFresh' | 'folderList'>>;
   /** Dossier où `izy-os schedule` écrit (#75, ADR-0051) ; `\izy-os\` par défaut. Sert à juger ce qui est modifiable depuis la fiche. */
   scheduleFolder?: string;
+  /** Commit servi : HEAD de la racine lu au démarrage (#50, D507), rendu par /api/health ; null s'il n'a pas pu être lu. */
+  commit?: string | null;
+  /** Empreinte de la racine servie (rootFingerprint, #50) : jamais le chemin. */
+  empreinte?: string | null;
   /** Configuration par utilisateur (ADR-0026) : erreurs et avertissements pour /api/health, sans chemin absolu. */
   config?: { healthErrors(): { id: string; message: string; fix?: string; at: string }[] };
   /** Sonde du login claude.ai (#34, D6) : erreurs du dernier résultat, sans jamais bloquer ; sans elle, rien. */
@@ -668,6 +672,9 @@ export function createApp(options: AppOptions): Hono {
       claude: { found: claude.path !== null, via: claude.via },
       search: indexed,
       startedAt: index.startedAt,
+      // Commit que ce processus sert (D507) : le diagnostic le compare au clone, l'avis de mise à jour (#225) à l'amont.
+      commit: options.commit ?? null,
+      empreinte: options.empreinte ?? null,
       events: hub?.stats() ?? { clients: 0, readers: 0, slowDisconnects: 0 },
       // Erreurs de manifeste : hors du tableau errors (une erreur de manifeste n'est pas une panne du serveur).
       registryErrors: publicRegistry(view).registryErrors,

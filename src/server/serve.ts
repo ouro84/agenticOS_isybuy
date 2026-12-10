@@ -10,6 +10,7 @@ import { configConsoleLines, configHealthErrors, currentConfig } from '../config
 import type { LoadedConfig } from '../config.ts';
 import { DEFAULT_PORT } from '../paths.ts';
 import { IZY_OS_ROOT, isAlive, stateDir } from '../runs/store.ts';
+import { headCommit, rootFingerprint } from '../station/update-git.ts';
 import { disabledReason, notifyRunEnd } from '../runs/toast.ts';
 import { createApp } from './app.ts';
 import { cleanupDeposits } from './attachments.ts';
@@ -79,6 +80,8 @@ export interface ServeOptions {
    * `taskFolders` de la configuration, sinon `\izy-os\`. Liste vide : aucune lecture.
    */
   taskFolders?: string[];
+  /** Commit servi (tests) ; HEAD de la racine lu au démarrage sinon (#50, D507). */
+  commit?: string | null;
   /** Configuration chargée (tests) ; `currentConfig()` sinon, lue une fois pour la vie du serveur (ADR-0026). */
   config?: LoadedConfig;
   /** Lecture des tâches injectée (tests, bac à sable) ; PowerShell sinon. */
@@ -155,6 +158,8 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
 
   if (!existsSync(path.join(distDir, 'index.html'))) throw new ServeError('dashboard non construit : npm run build', 2);
   if (isDashboardStale(distDir, webDir)) console.error('dashboard plus ancien que web/src : npm run build');
+  // Commit servi (#50, D507) : lu une fois, au démarrage ; un pull ultérieur ne le change pas tant que le serveur tourne.
+  const commit = options.commit !== undefined ? options.commit : await headCommit(IZY_OS_ROOT);
 
   // Le registre est relu à la demande (ADR-0013).
   const live = new LiveRegistry(registryFile);
@@ -197,7 +202,7 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
     subjects: subjectIndex, todo, agenda, attentes, gate, jiraBrowseUrl: config.values.jiraBrowseUrl, distDir, getPort: () => actualPort, events: () => hub,
     // Le CLI relit ce même fichier : la requête ne choisit jamais le registre.
     registryFile, launch: launcher, openFile: options.openFile ?? openWithDefaultApp, revealFile: options.revealFile ?? revealInExplorer, persona, schedule,
-    scheduleFolder: config.values.scheduleFolder,
+    scheduleFolder: config.values.scheduleFolder, commit, empreinte: rootFingerprint(IZY_OS_ROOT),
     config: { healthErrors: () => configHealthErrors(config) },
     ...(login && { login }),
     // Branchée seulement si le registre courant déclare l'action : sans elle, « sonde jamais passée » serait un faux problème.

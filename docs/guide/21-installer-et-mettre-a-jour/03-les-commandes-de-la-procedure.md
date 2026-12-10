@@ -44,3 +44,50 @@ Pour chaque élément, elle dit : ok, en cours, à lancer, à reprendre (run fin
 - `--json` : la même chose en JSON (format 1, ASCII), avec `valide` et `termine`.
 
 Codes : 0 installation vérifiée ; 1 pas encore (run absent, en cours, raté, routine inconnue, Planificateur illisible, `scheduleFolder` absent de `taskFolders`) ; 2 erreur d'usage (horodatage, `--action` absent du registre).
+
+## `izy-os mise-a-jour`
+
+Les garde-fous de la porte « mise à jour » (#50, ADR-0068). Trois sous-commandes, dans l'ordre où la procédure les lance.
+
+### `mise-a-jour verifier`
+
+```powershell
+izy-os mise-a-jour verifier
+```
+
+L'avis, avant tout geste. Pour iZy OS et pour chaque fournisseur chargé, elle interroge le dépôt distant (`git fetch`, sans jamais demander de connexion) et dit :
+
+- le commit installé, le commit distant et le nombre de commits à tirer ;
+- les entrées du journal des versions (`CHANGELOG.md`) publiées depuis le commit installé, et à part chaque rubrique « Migration », dont les gestes se font un par un après mon accord ;
+- les modifications locales, qui arrêtent la mise à jour : la procédure me demande quoi en faire et ne les écrase jamais ;
+- pour iZy OS, le commit que le serveur sert : différent du clone, un redémarrage est en attente ;
+- une mise à jour déjà tirée mais pas encore servie (« Mise à jour en cours ») : ses entrées et ses migrations restent affichées jusqu'au redémarrage, pour qu'une reprise après une coupure ne les perde pas ;
+- la fenêtre : runs en cours, tâches qui tournent, prochain départ planifié.
+
+Elle ne change rien d'autre que le dossier `.git` (ce que le fetch y range). `--json` : la même chose en JSON (format 1, ASCII). Codes : 0 tout est à jour ; 1 une mise à jour est disponible, ou en cours ; 3 mise à jour bloquée (des commits locaux que le dépôt distant n'a pas alors qu'il a avancé, ou une branche sans amont : `appliquer` la refuserait) ; 2 iZy OS illisible (pas un clone, commande git en échec, fetch impossible : réseau ou accès au dépôt).
+
+### `mise-a-jour appliquer`
+
+```powershell
+izy-os mise-a-jour appliquer --attendre 30
+```
+
+Prépare la mise à jour dès qu'iZy OS ou un fournisseur en a une, et tire iZy OS seul : les fournisseurs se tirent ensuite, par leur propre procédure, serveur arrêté.
+
+- Elle refuse, sans rien toucher, des modifications locales, une branche qui a des commits que le dépôt distant n'a pas, ou une branche sans amont.
+- Elle attend une fenêtre libre : aucun run en cours, aucune tâche planifiée qui tourne ni qui part dans les 30 minutes. Les routines lancent iZy OS sans passer par le serveur ; une réinstallation des dépendances sous leurs pieds les ferait tomber.
+- Puis elle arrête la tâche `serveur`, tire le dépôt distant en avance rapide, réinstalle les dépendances si `package-lock.json` a changé (`scripts\Install-Dependencies.ps1`, qui garde une jonction `node_modules`) et reconstruit le dashboard après tout pull ou toute réinstallation (le dashboard embarque aussi du code de `src\`).
+- Le pull note la mise à jour en cours dans le dossier `.git` du clone (`izy-os-mise-a-jour.json`) ; `redemarrer` l'efface quand le serveur sert le nouveau commit.
+- Le serveur reste arrêté : le dashboard ne répond plus jusqu'à `mise-a-jour redemarrer`. Les routines, elles, continuent de partir.
+
+Relancée après une coupure, elle ne refait que ce qui reste, et reconstruit le dashboard tant qu'une mise à jour est en cours. Rien à tirer nulle part et tout construit : elle ne fait rien, et laisse le serveur tel quel. Codes : 0 fait (serveur arrêté) ou rien à faire (dit) ; 1 la fenêtre est restée occupée (la sortie dit par quoi) ; 3 refus ; 2 une étape a échoué, nommée. Après un pull en échec, le clone peut être à moitié mis à jour : la sortie renvoie à `git status`, et rien ne se relance avant que j'aie décidé quoi faire ; après un échec des dépendances ou du build, une relance reprend là.
+
+### `mise-a-jour redemarrer`
+
+```powershell
+izy-os mise-a-jour redemarrer --attendre 30
+```
+
+Arrête la tâche `serveur` (même si le serveur ne répond pas : il peut être lent ou en train de démarrer), la démarre, puis attend au plus 2 minutes qu'il serve le commit du clone. Elle n'attend une fenêtre libre que si le serveur répond : démarrer un serveur arrêté ne gêne aucun run. Si le serveur de ce poste sert un autre clone (un dossier de développement, par exemple), elle ne touche à rien. Sert à la fin d'une mise à jour, à l'étape 7 de l'installation et à la correction `redemarrer-serveur` du diagnostic. Codes : 0 fait, 1 fenêtre occupée (le serveur n'est pas touché), 2 échec ou autre clone (relancer le diagnostic, qui dit la cause).
+
+`--attendre <minutes>` (0 à 120, avec `appliquer` et `redemarrer`) relit la fenêtre toutes les 15 secondes jusqu'au délai.

@@ -10,7 +10,7 @@ const root = path.resolve(import.meta.dirname, '..');
 /** Fins de ligne ramenées à LF : un checkout Windows (core.autocrlf) rend les fichiers en CRLF. */
 const read = (name: string) => readFileSync(path.join(root, name), 'utf8').replace(/\r\n/g, '\n');
 /** Sous-commandes de `izy-os` : les `case '<nom>':` de l'aiguillage du CLI. */
-const cliCommands = () => [...read('src/cli.ts').matchAll(/^ {6}case '([a-z_]+)':$/gm)].map((match) => match[1]!);
+const cliCommands = () => [...read('src/cli.ts').matchAll(/^ {6}case '([a-z_-]+)':$/gm)].map((match) => match[1]!);
 
 describe('procédure d’installation (#49)', () => {
   it('README.md et INSTALL.md existent à la racine', () => {
@@ -44,6 +44,16 @@ describe('procédure d’installation (#49)', () => {
     for (const match of read('INSTALL.md').matchAll(/(?:izy-os|cli\.ts['"]?)\s+([a-z][a-z-]+)/g)) {
       assert.ok(known.includes(match[1]!), `izy-os ${match[1]} inconnue du CLI`);
     }
+  });
+
+  it('la porte « mise à jour » passe par les commandes gardées et relit la procédure après le pull (#50)', () => {
+    const text = read('INSTALL.md');
+    const gate = text.slice(text.indexOf('## Porte « mise à jour »'), text.indexOf('## Ce que la procédure ne fait pas'));
+    for (const verb of ['verifier', 'appliquer', 'redemarrer']) assert.match(gate, new RegExp(`mise-a-jour ${verb}`), verb);
+    assert.match(gate, /relire `?INSTALL\.md`?/i);
+    assert.match(gate, /\.izy-os\\INSTALL\.md/);
+    assert.doesNotMatch(gate, /arrive avec #50/);
+    assert.doesNotMatch(text, /Stop-ScheduledTask/, 'le serveur ne s’arrête que par la commande gardée');
   });
 
   it('INSTALL.md n’écrit config.yaml que par izy-os config ajouter et ne lance aucun run depuis la session', () => {
