@@ -20,6 +20,7 @@ import type { ClaudeLookup } from '../runners/claude.ts';
 import type { Registry } from '../registry/schema.ts';
 import type { LiveSnapshot } from '../registry/live.ts';
 import type { TodoService } from './todo.ts';
+import type { UpdateView, UpdateWatcher } from './updates.ts';
 import type { AgendaService } from './agenda.ts';
 import type { AttentesService } from './attentes.ts';
 import { BUSY_ERROR, gatedOutcome, LaunchGate } from './launch-gate.ts';
@@ -101,6 +102,9 @@ import type { ChainRef, OutputState, ChainView, ContinuableView, ProposalsView, 
 import type { RunDetail, RunsResponse, StepsResponse } from '../contract/runs.ts';
 
 /** CSP des pages HTML (AC-9) : aucune ressource hors origine, ce qui ferme l'exfiltration par image d'un CR. */
+/** Avis coupé : aucune surveillance branchée (tests, serveur sans racine). */
+const UPDATES_OFF: UpdateView = { etat: 'coupe', migration: false, depots: [], verifieLe: null, essaiLe: null, enCours: false, phrase: '' };
+
 export const CONTENT_SECURITY_POLICY = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 
 /**
@@ -435,6 +439,8 @@ export interface AppOptions {
   login?: { healthErrors(): HealthEntry[] };
   /** Sonde des connecteurs claude.ai (#34, D12, lot B) : analyse du dernier CR de son action ; sans elle, rien. */
   connectors?: ConnectorsHealth;
+  /** Avis de mise à jour (#225, ADR-0069) ; sans lui, GET /api/mise-a-jour répond l'avis coupé et le POST 409. */
+  updates?: Pick<UpdateWatcher, 'view' | 'requestCheck'>;
   /** To-do Notion (#37, ADR-0030) ; sans elle, GET /api/todo répond `{ available: false }` et les POST 404. */
   todo?: Pick<TodoService, 'view' | 'refresh' | 'follow'>;
   /** Agenda (#48, ADR-0055) ; sans lui, GET /api/agenda répond `{ available: false }` et le POST 404. */
@@ -885,6 +891,14 @@ export function createApp(options: AppOptions): Hono {
 
   const jiraBase = () => options.jiraBrowseUrl ?? null;
   const unavailable = (c: Context) => c.json({ error: 'sujets indisponibles' }, 503);
+
+  // --- Avis de mise à jour (#225, ADR-0069) : lecture de la dernière vue ; le POST lance une lecture en arrière-plan. ----
+  app.get('/api/mise-a-jour', (c) => c.json(options.updates ? options.updates.view() : UPDATES_OFF));
+  app.post('/api/mise-a-jour/verifier', (c) => {
+    if (!options.updates) return c.json(UPDATES_OFF, 409);
+    const reply = options.updates.requestCheck();
+    return c.json(reply.view, reply.status);
+  });
 
   // --- To-do Notion (#37, ADR-0030) : lecture du cache, lecture par le launcher, création de sujet par le CLI ---------
   app.get('/api/todo', (c) => c.json(options.todo ? options.todo.view() : { available: false }));

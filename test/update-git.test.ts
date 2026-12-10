@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { PENDING_FILE, changelogAt, clearPending, fastForward, headCommit, readPending, readRepo, writePending } from '../src/station/update-git.ts';
+import { PENDING_FILE, changelogAt, clearPending, fastForward, fetchedAt, headCommit, readPending, readRepo, writePending } from '../src/station/update-git.ts';
 
 const root = mkdtempSync(path.join(tmpdir(), 'izy-maj-git-'));
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -40,6 +40,17 @@ describe('readRepo', () => {
     assert.equal(state.enRetard, 0);
     assert.equal(state.fetch.ok, true);
     assert.equal(state.journal.installe, null);
+  });
+
+  it('date du dernier fetch réussi : FETCH_HEAD, null avant tout fetch ou hors clone (#225, D535)', async () => {
+    const fresh = path.join(root, 'neuf');
+    execFileSync('git', ['clone', '-q', '--no-checkout', origin, fresh], { stdio: 'ignore' });
+    rmSync(path.join(fresh, '.git', 'FETCH_HEAD'), { force: true });
+    assert.equal(fetchedAt(fresh), null);
+    await readRepo(fresh, { fetch: true });
+    const at = fetchedAt(fresh);
+    assert.ok(at !== null && Math.abs(Date.parse(at) - Date.now()) < 60_000, `date récente attendue : ${at}`);
+    assert.equal(fetchedAt(path.join(root, 'absent')), null);
   });
 
   it('voit le retard et le journal publié après le fetch', async () => {

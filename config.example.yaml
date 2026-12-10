@@ -102,6 +102,11 @@
 # Une valeur écrite mais invalide (négative, au-delà de 100, non entière, texte) vaut 0 : garde-fou fermé, avec un avertissement.
 # autoRunsPerDay: 10
 
+# Avis de mise à jour (#225, ADR-0069) : le serveur lit au démarrage, puis toutes les N heures, si iZy OS ou un
+# fournisseur a des commits à tirer (git fetch en lecture seule) ; la barre haute l'affiche. Entier de 0 à 168 ;
+# 0 coupe l'avis (serveur de développement). Pris au redémarrage du serveur. Défaut : 24.
+# updateCheckHours: 24
+
 # Runs cloud (#7, ADR-0056) : une action `cloud: true` tourne aussi sur claude.ai, poste éteint, par une routine
 # « iZy OS · <action> » ; son compte rendu est déposé dans une page claude.ai puis rapatrié par l'action cloud-rapatrier.
 # Page de dépôt (adresse claude.ai d'un artefact privé). Sans elle, le déport est coupé : ni paquet, ni rapatriement.

@@ -213,6 +213,15 @@ export function CloseIcon({ className = 'icon' }: IconProps) {
   );
 }
 
+/** Mise à jour (#225) : flèche qui descend dans un plateau, comme un paquet qui arrive. */
+export function UpdateIcon({ className = 'icon' }: IconProps) {
+  return (
+    <svg className={className} {...hud}>
+      <path d="M12 4v10M8 10l4 4 4-4M4 15v4h16v-4" />
+    </svg>
+  );
+}
+
 /** Logo iZy OS : plaque à coins coupés, « Z » au trait. Couleurs par `.brand__logo` (styles.css). */
 export function BrandLogo({ className = 'brand__logo' }: IconProps) {
   return (

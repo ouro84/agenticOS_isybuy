@@ -41,6 +41,7 @@ import { setTheme, useTheme } from '../theme.ts';
 import { REFRESH_LABEL, matchFollowItems, matchesRefreshCommand } from '../todoModel.ts';
 import { QualityIcon } from './QualityIcons.tsx';
 import { ArrowIcon, DecideIcon, GridIcon, HatIcon, HomeIcon, ListIcon, MoonIcon, PlayIcon, PulseIcon, ReportIcon, SearchIcon, Spinner, SunIcon } from './Icons.tsx';
+import { openAndCheck } from '../updateState.ts';
 import { PALETTE_SKELETON_ROWS, PaletteSkeletonGroup } from './skeletons/ListSkeletons.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { FolderIcon, SubjectListIcon } from './SubjectIcons.tsx';
@@ -204,7 +205,7 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
   const { choice, scheme } = useTheme();
   const { inSeason } = useSeason();
   const commands = useMemo(
-    () => matchCommands(buildCommands(prefs, { setSound, setBubbles, setSeason, setAvatar, startTour }, { choice, scheme, setTheme }, inSeason), query),
+    () => matchCommands(buildCommands(prefs, { setSound, setBubbles, setSeason, setAvatar, startTour, checkUpdates: openAndCheck }, { choice, scheme, setTheme }, inSeason), query),
     [prefs, query, choice, scheme, inSeason],
   );
   // Raccourcis « Runs » (#79) : la borne de « 7 derniers jours » est calculée à l'ouverture (ce corps est monté à l'ouverture).

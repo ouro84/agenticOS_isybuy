@@ -84,6 +84,8 @@ export interface UserConfig {
    * est validée ici ; le type et l'existence se vérifient au chargement du registre, qui connaît la déclaration.
    */
   poste: StationConfig;
+  /** Heures entre deux lectures de l'avis de mise à jour (#225, D530) ; 0 coupe l'avis. */
+  updateCheckHours: number;
 }
 
 /** Connecteur claude.ai attaché à une routine (ADR-0056). */
@@ -101,7 +103,7 @@ export const CONFIG_KEYS: readonly ConfigKey[] = [
   'runsDir', 'stateDir', 'registry', 'personaFile', 'port', 'claudePath', 'providers', 'providerRoots', 'taskFolders', 'scheduleFolder', 'operatorName',
   'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'subjectsDir', 'jiraBrowseUrl', 'claudeDebugLog',
   'defaultModel', 'autoRunsPerDay', 'cloudDropPage', 'cloudDrivePath', 'cloudConnectors', 'cloudEnvironmentId',
-  'cloudModelIds', 'poste',
+  'cloudModelIds', 'poste', 'updateCheckHours',
 ];
 
 /** Page de dépôt claude.ai (ADR-0056) : adresse d'un artefact, rien d'autre. */
@@ -151,6 +153,9 @@ export const JIRA_BROWSE_URL_MAX = 300;
 /** Plafond des départs de déclencheur par jour (ADR-0050) : défaut et borne haute. */
 export const DEFAULT_AUTO_RUNS_PER_DAY = 10;
 export const AUTO_RUNS_PER_DAY_MAX = 100;
+/** Avis de mise à jour (#225, D530) : une lecture par jour par défaut, une par semaine au plus espacée. */
+export const DEFAULT_UPDATE_CHECK_HOURS = 24;
+export const UPDATE_CHECK_HOURS_MAX = 168;
 export const PORT_MIN = 1024;
 export const PORT_MAX = 65_535;
 /** Rétention des runs (ADR-0028) : défauts et bornes, en jours. */
@@ -206,6 +211,7 @@ export function defaultConfig(root: string = IZY_OS_ROOT): UserConfig {
     cloudEnvironmentId: null,
     cloudModelIds: { ...DEFAULT_CLOUD_MODEL_IDS },
     poste: {},
+    updateCheckHours: DEFAULT_UPDATE_CHECK_HOURS,
   };
 }
 
@@ -381,6 +387,8 @@ const CHECKS: Record<ConfigKey, Check> = {
     return { ok: true, value: out };
   },
   poste: (value) => parseStationConfig(value),
+  updateCheckHours: (value) => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= UPDATE_CHECK_HOURS_MAX
+    ? { ok: true, value } : { ok: false, reason: `entier de 0 à ${UPDATE_CHECK_HOURS_MAX} attendu` },
 };
 
 /** Valide la valeur d'une clé par la règle du chargement (`izy-os config ajouter`, #49). Pure. */

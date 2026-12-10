@@ -31,6 +31,8 @@ Comptez environ une heure. Une installation interrompue se reprend avec la phras
 
 ## Mettre à jour
 
+Quand une nouvelle version est publiée, la pastille « Mise à jour » de la barre haute le dit, et son panneau donne la phrase à coller ([L'avis de mise à jour](04-l-avis-de-mise-a-jour.md)).
+
 Coller la phrase de reprise du README dans une session Claude Code. Sur un poste installé, la procédure prend la porte « mise à jour » :
 
 1. **L'avis.** Pour iZy OS et pour chaque fournisseur, la session me montre ce qui a changé depuis ma version, d'après le journal des versions (`CHANGELOG.md` de chaque dépôt). Elle me montre aussi les gestes de migration annoncés et mes fichiers modifiés localement, s'il y en a : elle s'arrête alors pour me demander quoi en faire, sans jamais les écraser.
@@ -48,6 +50,7 @@ Mes données ne bougent pas : runs, sujets, état d'iZy OS et `config.yaml` rest
 - [Le diagnostic du poste](01-le-diagnostic-du-poste.md) : ce qu'il contrôle, ce qu'il rend, la table des codes de correction.
 - [La procédure d'un fournisseur](02-la-procedure-d-un-fournisseur.md) : ce qu'un fournisseur (AgentPO) livre pour que la procédure d'iZy OS l'enchaîne.
 - [Les commandes de la procédure](03-les-commandes-de-la-procedure.md) : `config ajouter`, `installation verifier` et `mise-a-jour`.
+- [L'avis de mise à jour](04-l-avis-de-mise-a-jour.md) : la pastille de la barre haute, son panneau et la vérification quotidienne.
 
 ## Quatre règles
 

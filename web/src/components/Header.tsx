@@ -12,13 +12,14 @@ import { BrandLogo, CommandIcon, GridIcon, HomeIcon, ListIcon } from './Icons.ts
 import { Link } from './Link.tsx';
 import { FolderIcon } from './SubjectIcons.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
+import { UpdateNotice } from './UpdateNotice.tsx';
 
 const RUNNING: RunFilters = { status: ['EN_COURS'] };
 
 /**
  * Barre haute (DESIGN.md, « Barre haute » ; ADR-0059, navigation à quatre onglets) : collante, 64 px, fond de page
  * translucide. De gauche à droite : marque, quatre onglets libellés (Accueil, Lancer, Runs, Sujets), la place réservée
- * `.topbar__slot` (bulle d'iZy), puis iZy en miniature (son menu porte le son et le thème) et « Commandes Ctrl K ». La
+ * `.topbar__slot` (bulle d'iZy), la pastille « Mise à jour » quand une mise à jour attend (#225), puis iZy en miniature (son menu porte le son et le thème) et « Commandes Ctrl K ». La
  * maquette posait iZy tout à droite ; il reste avant « Commandes », car sa bulle en bandeau occupe tout l'espace à sa gauche.
  * `data-route` sur la barre : l'écran courant, pour une règle propre à un écran.
  *
@@ -82,6 +83,7 @@ export function Header() {
         <div className="topbar__slot" />
         {/* iZy avant « Commandes » : sa bulle en bandeau s'ouvre à sa gauche, dans la place réservée, sans couvrir le bouton. */}
         <div className="topbar__tools" data-tour="commandes">
+          <UpdateNotice />
           <Izy />
           <button type="button" className="btn btn--sm topbar__cmd" onClick={openPalette} aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K">
             <CommandIcon />

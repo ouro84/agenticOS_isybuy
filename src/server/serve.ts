@@ -10,7 +10,8 @@ import { configConsoleLines, configHealthErrors, currentConfig } from '../config
 import type { LoadedConfig } from '../config.ts';
 import { DEFAULT_PORT } from '../paths.ts';
 import { IZY_OS_ROOT, isAlive, stateDir } from '../runs/store.ts';
-import { headCommit, rootFingerprint } from '../station/update-git.ts';
+import { changelogAt, fetchedAt, headCommit, readPending, readRepo, rootFingerprint } from '../station/update-git.ts';
+import { UPDATE_CHECK_DELAY_MS, UpdateWatcher, updateCheckDisabled, updatePhrase } from './updates.ts';
 import { disabledReason, notifyRunEnd } from '../runs/toast.ts';
 import { createApp } from './app.ts';
 import { cleanupDeposits } from './attachments.ts';
@@ -90,6 +91,8 @@ export interface ServeOptions {
   login?: LoginProbe | null;
   /** Signal d'un run clos orphelin sous les yeux de l'index (#34, D7) ; `notifyRunEnd` (toast Windows) par défaut. */
   notifyOrphan?: (id: string) => void;
+  /** Avis de mise à jour (#225) ; null : aucun. Par défaut `updateCheckDisabled` et `updateCheckHours` décident. */
+  updates?: UpdateWatcher | null;
 }
 
 /**
@@ -194,6 +197,16 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
   // Agenda et attentes (#48, ADR-0055) : même lanceur, même porte, même report hors des créneaux que la to-do.
   const agenda = new AgendaService({ registry: () => live.current(), index, launch: launcher, registryFile, schedule, gate });
   const attentes = new AttentesService({ registry: () => live.current(), index, launch: launcher, registryFile, schedule, gate });
+  // Avis de mise à jour (#225, ADR-0069) : lecture git en arrière-plan, au démarrage puis toutes les `updateCheckHours`.
+  const updates = options.updates !== undefined ? options.updates : updateCheckDisabled(config.values.updateCheckHours) === null
+    ? new UpdateWatcher({
+      root: IZY_OS_ROOT, commitServi: commit,
+      providers: () => (live.current().registry.providers ?? [])
+        .filter((provider) => provider.state === 'charge').map((provider) => ({ nom: provider.name, dossier: provider.dir })),
+      readRepo, readPending, changelogAt, fetchedAt, now: Date.now,
+      intervalMs: config.values.updateCheckHours * 3600_000, delayMs: UPDATE_CHECK_DELAY_MS, phrase: updatePhrase(IZY_OS_ROOT),
+    })
+    : null;
 
   let actualPort = port;
   const app = createApp({
@@ -205,6 +218,7 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
     scheduleFolder: config.values.scheduleFolder, commit, empreinte: rootFingerprint(IZY_OS_ROOT),
     config: { healthErrors: () => configHealthErrors(config) },
     ...(login && { login }),
+    ...(updates && { updates }),
     // Branchée seulement si le registre courant déclare l'action : sans elle, « sonde jamais passée » serait un faux problème.
     connectors: {
       actionId: CONNECTORS_ACTION_ID, healthErrors: connectorHealthErrors,
@@ -235,6 +249,7 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
     todo.stop();
     agenda.stop();
     attentes.stop();
+    updates?.stop();
     login?.stop();
     server.close();
     if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
@@ -268,6 +283,7 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
   void todo.startupRefresh();
   void agenda.startupRefresh();
   void attentes.startupRefresh();
+  updates?.start();
 
   console.log(`iZy OS : http://${HOSTNAME}:${actualPort}`);
   console.log(`${index.size} run(s) indexé(s)`);
@@ -288,6 +304,7 @@ export async function startServer(options: ServeOptions = {}): Promise<ServerHan
       todo.stop();
       agenda.stop();
       attentes.stop();
+      updates?.stop();
       login?.stop();
       server.close(() => resolve());
       server.closeAllConnections?.();
