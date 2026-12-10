@@ -156,11 +156,20 @@ export function fetchedAt(root: string): string | null {
   return null;
 }
 
-/** CHANGELOG.md à un commit donné (un sha complet, jamais une option ni un nom de ref), ou null. */
-export async function changelogAt(root: string, commit: string): Promise<string | null> {
-  if (sha(commit) === null) return null;
-  const shown = await runGit(path.resolve(root), ['show', `${commit}:${CHANGELOG}`]);
-  return shown.code === 0 ? shown.out : null;
+/**
+ * CHANGELOG.md à un commit donné (un sha complet, jamais une option ni un nom de ref). null : le commit existe sans
+ * journal (tout le journal actuel est nouveau) ; undefined : lecture impossible (pas un sha, commit absent, git en
+ * échec), que l'appelant ne doit pas lire comme un journal vide (#225).
+ */
+export async function changelogAt(root: string, commit: string): Promise<string | null | undefined> {
+  if (sha(commit) === null) return undefined;
+  const racine = path.resolve(root);
+  const exists = await runGit(racine, ['cat-file', '-e', `${commit}^{commit}`]);
+  if (exists.code !== 0) return undefined;
+  const has = await runGit(racine, ['cat-file', '-e', `${commit}:${CHANGELOG}`]);
+  if (has.code !== 0) return null;
+  const shown = await runGit(racine, ['show', `${commit}:${CHANGELOG}`]);
+  return shown.code === 0 ? shown.out : undefined;
 }
 
 function pendingPath(root: string): string | null {

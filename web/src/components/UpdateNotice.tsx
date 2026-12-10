@@ -6,9 +6,9 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { CopierBlock } from '../copierBlock.ts';
-import { checkedLine, depotDetail, depotHeadline, panelTitle, pendingDepots, pillOf, shortSha } from '../updateModel.ts';
+import { checkedLine, depotDetail, depotHeadline, panelTitle, pendingDepots, pillOf, resteAFinir, shortSha } from '../updateModel.ts';
 import type { UpdateDepot, UpdateView } from '../updateModel.ts';
-import { checkNow, closeUpdates, openUpdates, useUpdatePolling, useUpdateState } from '../updateState.ts';
+import { checkNow, closeUpdates, openUpdates, restoreFocus, useUpdatePolling, useUpdateState } from '../updateState.ts';
 import { CloseIcon, Spinner, UpdateIcon } from './Icons.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
 
@@ -55,7 +55,15 @@ function UpdatePanel() {
     <Dialog.Root open={open} onOpenChange={(next) => (next ? openUpdates() : closeUpdates())}>
       <Dialog.Portal>
         <Dialog.Overlay className="sdlg-scrim" />
-        <Dialog.Content className="sdlg updlg" data-etat={view?.etat ?? 'inconnu'} aria-busy={busy}>
+        <Dialog.Content
+          className="sdlg updlg"
+          data-etat={view?.etat ?? 'inconnu'}
+          aria-busy={busy}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            restoreFocus();
+          }}
+        >
           <header className="sdlg__head">
             <Dialog.Title className="sdlg__title">{view ? panelTitle(view) : 'Mises à jour'}</Dialog.Title>
             <Dialog.Close asChild>
@@ -67,7 +75,7 @@ function UpdatePanel() {
           <div className="updlg__check">
             <span className="updlg__checked">{view ? checkedLine(view, now) : 'Lecture…'}</span>
             {view?.etat !== 'coupe' ? (
-              <button type="button" className="btn btn--sm btn-soft" onClick={() => void checkNow()} aria-disabled={busy || undefined} disabled={busy}>
+              <button type="button" className="btn btn--sm btn-soft" onClick={() => (busy ? undefined : void checkNow())} aria-disabled={busy || undefined}>
                 {busy ? <Spinner /> : null}
                 Vérifier maintenant
               </button>
@@ -75,7 +83,9 @@ function UpdatePanel() {
             <span className="updlg__notice" role="status">{notice ?? ''}</span>
           </div>
           <div className="sdlg__body updlg__body">
-            {view === null ? null : view.etat === 'coupe' ? (
+            {view === null ? (
+              <Dialog.Description className="sdlg__lede">Lecture de l’avis de mise à jour…</Dialog.Description>
+            ) : view.etat === 'coupe' ? (
               <Dialog.Description className="sdlg__lede">
                 Ce serveur ne vérifie pas les mises à jour (<span className="mono">updateCheckHours: 0</span> dans config.yaml, ou serveur de test).
               </Dialog.Description>
@@ -113,7 +123,11 @@ function UpdatePanel() {
 
 function lede(view: UpdateView): string {
   if (view.etat === 'disponible') return 'De nouvelles versions sont publiées. Rien ne change sur ce poste tant que tu ne lances pas la mise à jour.';
-  if (view.etat === 'redemarrage') return 'La mise à jour est tirée, mais le serveur sert encore l’ancienne version : la procédure n’est pas allée au bout.';
+  if (view.etat === 'redemarrage') {
+    return resteAFinir(view)
+      ? 'Le serveur sert déjà la nouvelle version, mais la procédure de mise à jour n’est pas allée au bout : migrations ou procédures à finir.'
+      : 'La mise à jour est tirée, mais le serveur sert encore l’ancienne version : la procédure n’est pas allée au bout.';
+  }
   if (view.etat === 'a-jour') return 'iZy OS et ses fournisseurs sont à la dernière version connue. Le serveur revérifie une fois par jour.';
   return 'Le serveur vérifie les mises à jour peu après son démarrage, puis une fois par jour.';
 }
@@ -131,8 +145,8 @@ function DepotBlock({ depot }: { depot: UpdateDepot }) {
         ) : null}
       </header>
       {depotDetail(depot).map((line) => <p key={line} className="updlg__detail">{line}</p>)}
-      {depot.migrations.map((migration) => (
-        <div key={migration.titre} className="updlg__migration">
+      {depot.migrations.map((migration, index) => (
+        <div key={`${migration.titre}:${index}`} className="updlg__migration">
           <p className="updlg__migration-head">
             <StatusGlyph status="PARTIEL" />
             <strong>Migration</strong>

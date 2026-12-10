@@ -215,7 +215,18 @@ describe('UpdateWatcher', () => {
     assert.equal(view.etat, 'redemarrage');
     assert.equal(view.migration, true);
     assert.equal(view.depots[0]!.etat, 'redemarrage');
+    assert.equal(view.depots[0]!.attente, 'redemarrer');
     assert.deepEqual(view.depots[0]!.entrees.map((entry) => entry.titre), ['2026-12-10 (#50)']);
+  });
+
+  it('journal d’avant illisible : redémarrage en attente sans entrée, jamais tout le journal présenté comme nouveau', async () => {
+    const w = world({ commitServi: OLD, changelogAt: async () => undefined });
+    w.states.set(ROOT, repo({ head: NEW, distant: NEW, enRetard: 0, journal: { installe: LOG_NEW, amont: LOG_NEW } }));
+    const watcher = new UpdateWatcher(w.deps);
+    await watcher.check();
+    assert.equal(watcher.view().etat, 'redemarrage');
+    assert.equal(watcher.view().migration, false);
+    assert.deepEqual(watcher.view().depots[0]!.entrees, []);
   });
 
   it('mise à jour en cours notée : entrées depuis son « avant », même serveur relancé', async () => {
@@ -225,6 +236,8 @@ describe('UpdateWatcher', () => {
     const watcher = new UpdateWatcher(w.deps);
     await watcher.check();
     assert.equal(watcher.view().etat, 'redemarrage');
+    // Le serveur sert déjà HEAD : la mise à jour reste à finir, pas à redémarrer.
+    assert.equal(watcher.view().depots[0]!.attente, 'finir');
     assert.deepEqual(watcher.view().depots[0]!.entrees.map((entry) => entry.titre), ['2026-12-10 (#50)']);
   });
 

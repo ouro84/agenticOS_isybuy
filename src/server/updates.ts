@@ -35,6 +35,11 @@ export interface DepotView {
   nbModifications: number;
   /** Raison du dernier fetch en échec, ou null. */
   fetchErreur: string | null;
+  /**
+   * Mise à jour tirée pas encore close (`redemarrage`) : `redemarrer`, le serveur sert encore l'ancien commit ; `finir`,
+   * il sert déjà HEAD mais `izy-os-mise-a-jour.json` reste (migrations ou procédures pas finies). null sinon.
+   */
+  attente: 'redemarrer' | 'finir' | null;
   entrees: { titre: string; resume: string }[];
   migrations: { titre: string; texte: string }[];
 }
@@ -61,7 +66,8 @@ export interface UpdateWatchDeps {
   providers: () => { nom: string; dossier: string }[];
   readRepo: (root: string, options: { fetch: boolean }) => Promise<RepoState>;
   readPending: (root: string) => Promise<Pending | null>;
-  changelogAt: (root: string, commit: string) => Promise<string | null>;
+  /** null : commit sans journal ; undefined : lecture impossible (aucune entrée plutôt que tout le journal). */
+  changelogAt: (root: string, commit: string) => Promise<string | null | undefined>;
   /** Date du dernier fetch réussi (FETCH_HEAD), ISO, ou null. */
   fetchedAt: (root: string) => string | null;
   now: () => number;
@@ -115,22 +121,28 @@ function etatOf(state: RepoState, redemarrage: boolean): DepotEtat {
   return redemarrage ? 'redemarrage' : 'a-jour';
 }
 
-/**
- * Vue d'un dépôt. `depuis` : journal du commit à partir duquel compter les entrées d'une mise à jour tirée pas encore
- * servie (`undefined` : aucune) ; null : ce commit n'avait pas de journal.
- */
-function depotView(nom: string, state: RepoState, depuis?: string | null): DepotView {
-  const etat = etatOf(state, depuis !== undefined);
+/** Mise à jour tirée pas encore close : journal du commit d'avant (null : sans journal ; undefined : illisible). */
+interface Attente {
+  journal: string | null | undefined;
+  quoi: 'redemarrer' | 'finir';
+}
+
+/** Vue d'un dépôt ; `attente` : mise à jour tirée pas encore close, dont les entrées se comptent depuis le commit d'avant. */
+function depotView(nom: string, state: RepoState, attente?: Attente): DepotView {
+  const etat = etatOf(state, attente !== undefined);
+  // Journal d'avant illisible : aucune entrée plutôt que tout le journal présenté comme nouveau.
+  const base = attente === undefined ? state.journal.installe : attente.journal;
   let entries: ChangelogEntry[] = [];
-  if (etat === 'disponible' && state.journal.amont !== null) {
-    entries = newEntries(depuis !== undefined ? depuis : state.journal.installe, state.journal.amont);
-  } else if (etat === 'redemarrage' && state.journal.installe !== null) {
-    entries = newEntries(depuis ?? null, state.journal.installe);
+  if (base !== undefined && etat === 'disponible' && state.journal.amont !== null) {
+    entries = newEntries(base, state.journal.amont);
+  } else if (base !== undefined && etat === 'redemarrage' && state.journal.installe !== null) {
+    entries = newEntries(base, state.journal.installe);
   }
   return {
     nom, etat, amont: state.amont, commitInstalle: state.head, commitDistant: state.distant,
     enRetard: state.enRetard, enAvance: state.enAvance, nbModifications: state.nbModifications,
     fetchErreur: state.fetch.ok ? null : state.fetch.erreur,
+    attente: etat === 'redemarrage' ? attente!.quoi : null,
     entrees: entries.map((entry) => ({ titre: entry.titre, resume: entrySummary(entry) })),
     migrations: entries.filter((entry) => entry.migration !== null && entry.migration !== '').map((entry) => ({ titre: entry.titre, texte: entry.migration! })),
   };
@@ -221,7 +233,9 @@ export class UpdateWatcher {
     let base: string | null = null;
     if (pending !== null && own.head !== null && pending.avant !== own.head) base = pending.avant;
     else if (deps.commitServi !== null && own.head !== null && deps.commitServi !== own.head) base = deps.commitServi;
-    const depots = [depotView('iZy OS', own, base === null ? undefined : await deps.changelogAt(deps.root, base))];
+    // Le serveur sert déjà HEAD alors que le fichier reste : la procédure n'a pas fini (migrations), le redémarrage la clora.
+    const quoi = deps.commitServi !== null && deps.commitServi === own.head ? 'finir' : 'redemarrer';
+    const depots = [depotView('iZy OS', own, base === null ? undefined : { journal: await deps.changelogAt(deps.root, base), quoi })];
     for (const provider of deps.providers()) depots.push(depotView(provider.nom, await deps.readRepo(provider.dossier, { fetch: true })));
     this.depots = depots;
     this.verifieLe = deps.fetchedAt(deps.root);

@@ -11,7 +11,7 @@ import { type RefObject, useLayoutEffect } from 'react';
  * 1. touche « Ctrl K » du bouton Commandes masquée (le libellé reste) ;
  * 2. pictogrammes des onglets masqués (les libellés restent) ;
  * 3. nom « iZy OS » de la marque masqué (le logo reste) ;
- * 4. libellé « Commandes » masqué (pictogramme seul, nom accessible gardé) ;
+ * 4. libellés « Commandes » et de la pastille de mise à jour masqués (pictogrammes seuls, noms accessibles gardés) ;
  * 5. onglets en pictogrammes seuls, en dernier recours (nom en infobulle et pour les lecteurs d'écran).
  */
 export const TOPBAR_FIT_MAX = 5;

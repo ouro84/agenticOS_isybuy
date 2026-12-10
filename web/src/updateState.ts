@@ -1,6 +1,8 @@
 // État de l'avis de mise à jour dans la page (#225, ADR-0069) : la dernière vue lue sur le serveur et l'ouverture du
 // panneau, dans un magasin de module partagé par la pastille de la barre haute, le panneau et la palette. Lecture au
-// montage de la barre, puis toutes les 10 minutes ; pendant une vérification, toutes les 3 secondes jusqu'à sa fin.
+// montage de la barre, puis toutes les 10 minutes ; pendant une vérification, toutes les 3 secondes jusqu'à sa fin ; toutes
+// les 30 secondes avant la première lecture du serveur et pendant un redémarrage en attente (la pastille s'éteint peu après
+// le redémarrage, sans recharger la page).
 import { useEffect, useSyncExternalStore } from 'react';
 import { checkUpdates, fetchUpdates } from './api.ts';
 import type { UpdateView } from './updateModel.ts';
@@ -9,7 +11,8 @@ import type { UpdateView } from './updateModel.ts';
 export const UPDATE_POLL_MS = 10 * 60_000;
 /** Relecture pendant une vérification en cours (fetch borné à 60 s côté serveur). */
 export const UPDATE_BUSY_POLL_MS = 3_000;
-/** Relecture tant que le serveur n'a pas fini sa première lecture (30 s après son démarrage, plus le fetch). */
+/** Relecture tant que le serveur n'a pas fini sa première lecture (30 s après son démarrage, plus le fetch), et pendant un
+ * redémarrage en attente. */
 export const UPDATE_STARTUP_POLL_MS = 30_000;
 
 interface State {
@@ -35,11 +38,12 @@ function subscribe(listener: () => void): () => void {
 
 export const useUpdateState = (): State => useSyncExternalStore(subscribe, () => state, () => state);
 
-/** Relecture rapprochée : pendant une vérification, et tant que le serveur fraîchement démarré n'a rien lu. */
+/** Relecture rapprochée : pendant une vérification, tant que le serveur fraîchement démarré n'a rien lu, et tant qu'un
+ * redémarrage est en attente (le serveur relancé repart en `inconnu`, ce qui éteint la pastille). */
 function followBusy(view: UpdateView): void {
   if (busyTimer !== null) clearTimeout(busyTimer);
   busyTimer = null;
-  const delay = view.enCours ? UPDATE_BUSY_POLL_MS : view.etat === 'inconnu' ? UPDATE_STARTUP_POLL_MS : null;
+  const delay = view.enCours ? UPDATE_BUSY_POLL_MS : view.etat === 'inconnu' || view.etat === 'redemarrage' ? UPDATE_STARTUP_POLL_MS : null;
   if (delay === null) return;
   busyTimer = setTimeout(() => {
     busyTimer = null;
@@ -69,8 +73,22 @@ export async function checkNow(): Promise<void> {
   }
 }
 
-export const openUpdates = (): void => set({ open: true, notice: null });
+/** Élément qui avait le focus à l'ouverture : la pastille, ou le champ de la palette (déjà démonté à la fermeture). */
+let opener: HTMLElement | null = null;
+
+export function openUpdates(): void {
+  if (!state.open) opener = typeof document === 'undefined' || !(document.activeElement instanceof HTMLElement) ? null : document.activeElement;
+  set({ open: true, notice: null });
+}
 export const closeUpdates = (): void => set({ open: false });
+
+/** Rend le focus à fermeture du panneau (pas de Dialog.Trigger) : à l'élément d'ouverture s'il est encore là, sinon au
+ * bouton de la palette de la barre haute. */
+export function restoreFocus(): void {
+  const target = opener !== null && opener.isConnected ? opener : document.querySelector<HTMLElement>('.topbar__cmd');
+  opener = null;
+  target?.focus();
+}
 
 /** Palette : ouvre le panneau et lance une vérification. */
 export function openAndCheck(): void {

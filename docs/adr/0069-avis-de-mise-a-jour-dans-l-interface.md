@@ -21,18 +21,18 @@ Depuis #50, `izy-os mise-a-jour verifier` sait dire si iZy OS ou un fournisseur 
 ### Ce qui allume l'avis (D537)
 
 - Un dépôt est `disponible` s'il a des commits à tirer, sans avance locale. Des modifications locales n'éteignent pas l'avis : le panneau dit que la procédure s'arrêtera pour demander quoi en faire.
-- iZy OS est en `redemarrage` quand une mise à jour est tirée mais pas encore servie : `izy-os-mise-a-jour.json` d'ADR-0068, ou commit servi différent de HEAD. Ses entrées se comptent depuis le commit d'avant (`avant` du fichier, sinon le commit servi).
+- iZy OS est en `redemarrage` quand une mise à jour est tirée mais pas encore servie : `izy-os-mise-a-jour.json` d'ADR-0068, ou commit servi différent de HEAD. Ses entrées se comptent depuis le commit d'avant (`avant` du fichier, sinon le commit servi) ; un journal d'avant illisible (commit absent, git en échec) ne donne aucune entrée, jamais tout le journal présenté comme nouveau. Le dépôt dit ce qui reste : `redemarrer` quand le serveur sert encore l'ancien commit, `finir` quand il sert déjà HEAD mais que le fichier reste (migrations ou procédures pas finies, que `redemarrer` clôt).
 - Une branche en avance sur l'amont (worktree de développement), une branche sans amont, un dossier qui n'est pas un clone ou un dépôt illisible n'allument rien. Le panneau en donne le détail.
 
 ### L'API
 
-- `GET /api/mise-a-jour` rend la dernière vue : `etat` (`coupe`, `inconnu`, `a-jour`, `disponible`, `redemarrage`), `migration`, `depots`, `verifieLe`, `essaiLe`, `enCours` et `phrase`. Chaque dépôt donne son nom, son état, ses commits installé et distant, son retard, son avance, son nombre de modifications locales, la raison d'un fetch en échec, ses entrées (titre et phrase d'en-tête) et ses migrations (titre et texte).
+- `GET /api/mise-a-jour` rend la dernière vue : `etat` (`coupe`, `inconnu`, `a-jour`, `disponible`, `redemarrage`), `migration`, `depots`, `verifieLe`, `essaiLe`, `enCours` et `phrase`. Chaque dépôt donne son nom, son état, ses commits installé et distant, son retard, son avance, son nombre de modifications locales, la raison d'un fetch en échec, ce qui reste d'une mise à jour tirée (`attente`), ses entrées (titre et phrase d'en-tête) et ses migrations (titre et texte).
 - `POST /api/mise-a-jour/verifier` (garde X-Izy-Os) lance une lecture ou rejoint celle en vol : 202. Elle rend 429 dans la minute qui suit la précédente, et 409 quand l'avis est coupé. Le corps est toujours la vue.
 - `/api/health` ne change pas. Le chemin de la racine n'apparaît que dans la phrase, sous la forme `%USERPROFILE%\…` quand la racine est sous le profil.
 
 ### L'interface (D531, D534, D536, D538, D539)
 
-- Une pastille « Mise à jour » (« Redémarrage » en attente de redémarrage) dans la barre haute, avant iZy, sur tous les écrans. Sobre et sans animation, elle ne prend l'accent PARTIEL que lorsqu'une migration est annoncée. Elle n'a pas de masquage : elle reste tant que la mise à jour n'est pas faite. Pas de toast.
+- Une pastille « Mise à jour » (« Redémarrage » en attente de redémarrage, « À finir » quand la nouvelle version est servie mais pas terminée) dans la barre haute, avant iZy, sur tous les écrans. Sobre et sans animation, elle ne prend l'accent PARTIEL que lorsqu'une migration est annoncée. Elle n'a pas de masquage : elle reste tant que la mise à jour n'est pas faite. Pas de toast.
 - Un panneau (dialogue à coins coupés) : date de la dernière vérification, bouton « Vérifier maintenant ». Pour chaque dépôt à mettre à jour, le nombre de commits, les commits courts, le titre et la phrase d'en-tête de chaque entrée nouvelle, puis chaque rubrique « Migration » en entier, dans un encart PARTIEL. Une ligne par autre dépôt. En pied, la phrase de la porte « mise à jour » et un bouton Copier.
 - La palette (Ctrl K) offre « Vérifier les mises à jour » : elle ouvre le panneau et lance une vérification, même pastille éteinte.
 - Le front lit l'avis au chargement, puis toutes les 10 minutes. Il relit toutes les 30 s tant que la première lecture du serveur n'a pas eu lieu, et toutes les 3 s pendant une vérification.

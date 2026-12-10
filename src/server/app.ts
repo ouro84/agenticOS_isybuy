@@ -101,10 +101,10 @@ import {
 import type { ChainRef, OutputState, ChainView, ContinuableView, ProposalsView, QuestionsExtras, QuestionsView, SendIndex } from './view.ts';
 import type { RunDetail, RunsResponse, StepsResponse } from '../contract/runs.ts';
 
-/** CSP des pages HTML (AC-9) : aucune ressource hors origine, ce qui ferme l'exfiltration par image d'un CR. */
 /** Avis coupé : aucune surveillance branchée (tests, serveur sans racine). */
 const UPDATES_OFF: UpdateView = { etat: 'coupe', migration: false, depots: [], verifieLe: null, essaiLe: null, enCours: false, phrase: '' };
 
+/** CSP des pages HTML (AC-9) : aucune ressource hors origine, ce qui ferme l'exfiltration par image d'un CR. */
 export const CONTENT_SECURITY_POLICY = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 
 /**

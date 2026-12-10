@@ -12,7 +12,7 @@ const NEW = 'f6e5d4c3b2a1'.padEnd(40, '0');
 function depot(over: Partial<UpdateDepot> = {}): UpdateDepot {
   return {
     nom: 'iZy OS', etat: 'disponible', amont: 'origin/main', commitInstalle: OLD, commitDistant: NEW, enRetard: 3, enAvance: 0,
-    nbModifications: 0, fetchErreur: null, entrees: [], migrations: [], ...over,
+    nbModifications: 0, fetchErreur: null, attente: null, entrees: [], migrations: [], ...over,
   };
 }
 function view(over: Partial<UpdateView> = {}): UpdateView {
@@ -36,6 +36,13 @@ describe('pillOf (D534, D537, D538)', () => {
     const pill = pillOf(view({ etat: 'redemarrage', depots: [depot({ etat: 'redemarrage', enRetard: 0 })] }));
     assert.deepEqual(pill, { tone: 'calme', label: 'Redémarrage', title: 'Mise à jour tirée, redémarrage en attente' });
   });
+  it('servie mais pas terminée : à finir, pas « redémarrage »', () => {
+    const finir = view({ etat: 'redemarrage', migration: true, depots: [depot({ etat: 'redemarrage', enRetard: 0, attente: 'finir' })] });
+    assert.deepEqual(pillOf(finir), { tone: 'migration', label: 'À finir', title: 'Mise à jour servie, pas terminée ; migration annoncée' });
+    assert.equal(panelTitle(finir), 'Mise à jour à finir');
+    assert.equal(depotHeadline(finir.depots[0]!), 'Servie, pas terminée');
+    assert.match(depotDetail(finir.depots[0]!)[0]!, /sert la nouvelle version/);
+  });
   it('nomme les dépôts concernés', () => {
     const pill = pillOf(view({ depots: [depot({ etat: 'a-jour', enRetard: 0 }), depot({ nom: 'AgentPO' })] }));
     assert.equal(pill!.title, 'Mise à jour disponible : AgentPO');
@@ -45,7 +52,7 @@ describe('pillOf (D534, D537, D538)', () => {
 describe('panneau', () => {
   it('titres', () => {
     assert.equal(panelTitle(view()), 'Mise à jour disponible');
-    assert.equal(panelTitle(view({ etat: 'redemarrage' })), 'Redémarrage en attente');
+    assert.equal(panelTitle(view({ etat: 'redemarrage', depots: [depot({ etat: 'redemarrage', attente: 'redemarrer' })] })), 'Redémarrage en attente');
     assert.equal(panelTitle(view({ etat: 'a-jour' })), 'Tout est à jour');
     assert.equal(panelTitle(view({ etat: 'inconnu' })), 'Pas encore vérifié');
     assert.equal(panelTitle(view({ etat: 'coupe' })), 'Avis de mise à jour coupé');

@@ -160,13 +160,21 @@ describe('dépôt illisible, journal à un commit, mise à jour en cours', () =>
     commit(repoDir, 'CHANGELOG.md', '# J\n\n## 2026-12-01 (#1)\n\nUn.\n', 'journal');
   });
 
-  it('journal lu à un commit donné ; un commit qui n’est pas un sha rend null', async () => {
+  it('journal lu à un commit donné ; lecture impossible (pas un sha, commit absent) : undefined, pas un journal vide', async () => {
     const first = git(repoDir, 'rev-parse', 'HEAD');
     commit(repoDir, 'CHANGELOG.md', '# J\n\n## 2026-12-02 (#2)\n\nDeux.\n\n## 2026-12-01 (#1)\n\nUn.\n', 'journal 2');
     assert.match((await changelogAt(repoDir, first)) ?? '', /## 2026-12-01/);
     assert.doesNotMatch((await changelogAt(repoDir, first)) ?? '', /2026-12-02/);
-    assert.equal(await changelogAt(repoDir, 'HEAD'), null);
-    assert.equal(await changelogAt(repoDir, '--output=x'), null);
+    assert.equal(await changelogAt(repoDir, 'HEAD'), undefined);
+    assert.equal(await changelogAt(repoDir, '--output=x'), undefined);
+    assert.equal(await changelogAt(repoDir, 'a'.repeat(40)), undefined);
+  });
+
+  it('commit sans CHANGELOG.md : null (tout le journal suivant est nouveau)', async () => {
+    const bare = path.join(root, 'sans-journal');
+    execFileSync('git', ['init', '-q', '-b', 'main', bare]);
+    commit(bare, 'README.md', 'r\n', 'début');
+    assert.equal(await changelogAt(bare, git(bare, 'rev-parse', 'HEAD')), null);
   });
 
   it('mise à jour en cours : écrite, relue, effacée ; un fichier abîmé se lit comme absent', async () => {

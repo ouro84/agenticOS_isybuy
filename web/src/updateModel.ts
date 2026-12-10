@@ -17,6 +17,8 @@ export interface UpdateDepot {
   enAvance: number;
   nbModifications: number;
   fetchErreur: string | null;
+  /** `redemarrage` : `redemarrer` (le serveur sert l'ancien commit) ou `finir` (servi, procédure pas close). */
+  attente: 'redemarrer' | 'finir' | null;
   entrees: { titre: string; resume: string }[];
   migrations: { titre: string; texte: string }[];
 }
@@ -43,12 +45,22 @@ export interface UpdatePill {
 export const pendingDepots = (view: UpdateView): UpdateDepot[] =>
   view.depots.filter((depot) => depot.etat === 'disponible' || depot.etat === 'redemarrage');
 
+/** Mise à jour tirée que le serveur sert déjà, mais que la procédure n'a pas close (migrations, puis `redemarrer`). */
+export function resteAFinir(view: UpdateView): boolean {
+  const waiting = view.depots.filter((depot) => depot.etat === 'redemarrage');
+  return view.etat === 'redemarrage' && waiting.length > 0 && waiting.every((depot) => depot.attente === 'finir');
+}
+
 /** Pastille de la barre haute, ou null : seules une mise à jour disponible et un redémarrage en attente l'allument (D537). */
 export function pillOf(view: UpdateView | null): UpdatePill | null {
   if (view === null || (view.etat !== 'disponible' && view.etat !== 'redemarrage')) return null;
   const tone = view.migration ? 'migration' : 'calme';
   const suffix = view.migration ? ' ; migration annoncée' : '';
-  if (view.etat === 'redemarrage') return { tone, label: 'Redémarrage', title: `Mise à jour tirée, redémarrage en attente${suffix}` };
+  if (view.etat === 'redemarrage') {
+    return resteAFinir(view)
+      ? { tone, label: 'À finir', title: `Mise à jour servie, pas terminée${suffix}` }
+      : { tone, label: 'Redémarrage', title: `Mise à jour tirée, redémarrage en attente${suffix}` };
+  }
   const names = view.depots.filter((depot) => depot.etat === 'disponible').map((depot) => depot.nom).join(', ');
   return { tone, label: 'Mise à jour', title: `Mise à jour disponible : ${names}${suffix}` };
 }
@@ -61,7 +73,7 @@ const TITLES: Record<AvisEtat, string> = {
   coupe: 'Avis de mise à jour coupé',
 };
 
-export const panelTitle = (view: UpdateView): string => TITLES[view.etat];
+export const panelTitle = (view: UpdateView): string => (resteAFinir(view) ? 'Mise à jour à finir' : TITLES[view.etat]);
 
 export const shortSha = (commit: string | null): string => (commit === null ? '—' : commit.slice(0, 7));
 
@@ -75,6 +87,7 @@ const HEADLINES: Record<Exclude<DepotEtat, 'disponible'>, string> = {
 };
 
 export function depotHeadline(depot: UpdateDepot): string {
+  if (depot.etat === 'redemarrage' && depot.attente === 'finir') return 'Servie, pas terminée';
   if (depot.etat !== 'disponible') return HEADLINES[depot.etat];
   return `${depot.enRetard} commit${depot.enRetard > 1 ? 's' : ''} à tirer`;
 }
@@ -85,7 +98,11 @@ export function depotDetail(depot: UpdateDepot): string[] {
   if (depot.etat === 'disponible' && depot.nbModifications > 0) {
     lines.push(`${depot.nbModifications} modification${depot.nbModifications > 1 ? 's' : ''} locale${depot.nbModifications > 1 ? 's' : ''} : la procédure s’arrêtera pour demander quoi en faire.`);
   }
-  if (depot.etat === 'redemarrage') lines.push('La procédure de mise à jour finit les migrations, puis redémarre le serveur.');
+  if (depot.etat === 'redemarrage') {
+    lines.push(depot.attente === 'finir'
+      ? 'Le serveur sert la nouvelle version, mais la procédure n’a pas fini : elle reprend les migrations, puis le redémarrage la clôt.'
+      : 'La procédure de mise à jour finit les migrations, puis redémarre le serveur.');
+  }
   if (depot.etat === 'en-avance') lines.push('Des commits locaux que l’amont n’a pas (dossier de développement) : pas d’avis.');
   if (depot.etat === 'sans-amont') lines.push('La branche ne suit aucune branche distante : rien à comparer.');
   if (depot.etat === 'pas-un-clone') lines.push('Ce dossier n’est pas un clone git : la mise à jour ne le voit pas.');

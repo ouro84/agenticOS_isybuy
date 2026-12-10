@@ -9,6 +9,7 @@ Quand une mise à jour attend, une pastille apparaît dans la barre haute, juste
 - **« Mise à jour »**, en sarcelle : une version plus récente est publiée.
 - **« Mise à jour »**, en orange : une version plus récente est publiée et elle annonce une migration, c'est-à-dire des gestes à faire sur mon poste.
 - **« Redémarrage »** : la mise à jour est tirée, mais le serveur sert encore l'ancienne version. La procédure n'est pas allée au bout.
+- **« À finir »** : le serveur sert déjà la nouvelle version, mais la procédure n'a pas fini (une migration ou une procédure reste à faire). Recoller la phrase du panneau la reprend où elle s'était arrêtée.
 
 La pastille reste tant que la mise à jour n'est pas faite. Elle ne clignote pas et ne se masque pas. Aucune notification Windows ne l'accompagne : une mise à jour n'est jamais urgente, je la fais quand je veux. Dans une fenêtre étroite, il ne reste que son pictogramme ; son nom s'affiche au survol.
 
@@ -33,7 +34,7 @@ L'avis ne met rien à jour. Je copie la phrase du panneau, par exemple :
 Lis %USERPROFILE%\izy\izy-os\INSTALL.md en entier, puis suis-le pas à pas.
 ```
 
-Je la colle dans une session Claude Code (onglet Code de l'app desktop, ou CLI). La session suit la porte « mise à jour » de la procédure ([Mettre à jour](00-installer-et-mettre-a-jour.md#mettre-à-jour)). Elle me montre ce qui change, demande mon accord, fait les migrations, puis met à jour iZy OS et ses fournisseurs sans toucher à mes runs ni à mes sujets. Quand le serveur redémarre sur la nouvelle version, la pastille s'éteint.
+Je la colle dans une session Claude Code (onglet Code de l'app desktop, ou CLI). La session suit la porte « mise à jour » de la procédure ([Mettre à jour](00-installer-et-mettre-a-jour.md#mettre-à-jour)). Elle me montre ce qui change, demande mon accord, fait les migrations, puis met à jour iZy OS et ses fournisseurs sans toucher à mes runs ni à mes sujets. Quand le serveur redémarre sur la nouvelle version, la pastille s'éteint d'elle-même dans la demi-minute, sans recharger la page.
 
 ## Quand le serveur vérifie
 
