@@ -22,6 +22,13 @@ describe('placeCard', () => {
     assert.deepEqual(placeCard({ target: null, viewport: narrow, card: CARD }), { mode: 'dock' });
   });
 
+  it('suit `narrow` quand il est donné : la largeur de fenêtre du CSS, barre de défilement comprise', () => {
+    // 830 px de fenêtre, 813 px sans la barre : le CSS ne colle pas la carte, le placement ne doit pas le faire non plus.
+    const view = { width: 813, height: 900 };
+    assert.equal(placeCard({ target: null, viewport: view, card: CARD, narrow: false }).mode, 'center');
+    assert.deepEqual(placeCard({ target: null, viewport: { width: 900, height: 900 }, card: CARD, narrow: true }), { mode: 'dock' });
+  });
+
   it('pose la carte sous la cible quand elle y tient, alignée à gauche sur elle', () => {
     assert.deepEqual(placeCard({ target: rect(100, 80, 500, 60), viewport: VIEW, card: CARD }), { mode: 'beside', left: 100, top: 156 });
   });

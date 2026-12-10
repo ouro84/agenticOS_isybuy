@@ -25,9 +25,18 @@ const PAD = 8;
 
 const clamp = (value: number, min: number, max: number): number => Math.min(Math.max(value, min), Math.max(min, max));
 
-export function placeCard(input: { target: TargetRect | null; viewport: { width: number; height: number }; card: { width: number; height: number } }): CardPlacement {
+/**
+ * `viewport` : la zone utile, sans la barre de défilement (`clientWidth`). `narrow` : le seuil de la feuille de style, qui
+ * compte la barre (`innerWidth < 820`) ; sans lui, `viewport.width` en tient lieu.
+ */
+export function placeCard(input: {
+  target: TargetRect | null;
+  viewport: { width: number; height: number };
+  card: { width: number; height: number };
+  narrow?: boolean;
+}): CardPlacement {
   const { target, viewport: view, card } = input;
-  if (view.width < NARROW_BELOW) return { mode: 'dock' };
+  if (input.narrow ?? view.width < NARROW_BELOW) return { mode: 'dock' };
   const maxLeft = view.width - card.width - MARGIN;
   const maxTop = view.height - card.height - MARGIN;
   if (!target) return { mode: 'center', left: Math.round((view.width - card.width) / 2), top: Math.round((view.height - card.height) / 2) };

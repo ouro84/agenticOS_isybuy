@@ -22,11 +22,11 @@ Le tour assombrit la page et détoure l'élément dont il parle, avec quatre cro
 8. Sujets ;
 9. `Ctrl K` et le menu d'iZy, où se rejoue le tour.
 
-Un élément absent sur ce poste (pas d'agenda chez le fournisseur, aucun sujet) ne fait pas sauter l'arrêt : la carte se centre et dit ce qui apparaîtra là. Qualité n'y est pas : elle n'a de sens qu'après quelques jours de runs.
+Un élément absent sur ce poste (pas d'agenda chez le fournisseur, aucun sujet) ne fait pas sauter l'arrêt : au bout d'une seconde et demie, la carte se centre et dit ce qui apparaîtra là. Si l'élément arrive plus tard (écran lent), le détourage le rejoint. Qualité n'y est pas : elle n'a de sens qu'après quelques jours de runs.
 
 ## Au clavier et à la souris
 
-« Suivant » ou `→` avance, « Précédent » ou `←` recule ; `Entrée` avance quand le focus est sur la carte (il y va à chaque arrêt). « Passer le tour » ou `Échap` le quitte : c'est noté comme vu, et il n'est plus proposé. Pendant le tour, la page ne réagit pas aux clics et `Ctrl K` attend la fin ; la molette fait toujours défiler la page, et le détourage suit. Sous 820 px de large, la carte se colle en bas de l'écran.
+« Suivant » ou `→` avance, « Précédent » ou `←` recule ; `Entrée` avance quand le focus est sur la carte (il y va à chaque arrêt). « Passer le tour », `Échap` ou le retour arrière du navigateur le quittent : c'est noté comme vu, et il n'est plus proposé. Une touche tenue enfoncée n'avance que d'un arrêt. Pendant le tour, la page ne réagit ni aux clics ni au clavier, et `Ctrl K` attend la fin ; la molette fait toujours défiler la page, et le détourage suit. Sous 820 px de large, la carte se colle en bas de l'écran.
 
 ## Le rejouer
 

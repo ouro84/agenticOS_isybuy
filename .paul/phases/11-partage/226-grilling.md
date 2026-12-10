@@ -25,7 +25,7 @@ Trois rounds de questions interactives, réponses d'Arnaud. Numéros pris : D520
 ### Round 3
 
 - **D526** — **Proposé partout.** Tout navigateur sans la clé `izy-os:tour:v1` voit la proposition, celui d'Arnaud compris après la livraison : aucune déduction depuis les autres clés `izy-os:*`.
-- **D527** — **« Passer » vaut « vu ».** « Passer », `Échap` ou la croix au milieu du tour le marquent vu : il n'est plus proposé. La carte de fin et la dernière bulle rappellent où le rejouer.
+- **D527** — **« Passer » vaut « vu ».** « Passer le tour », `Échap` ou le retour arrière du navigateur au milieu du tour le marquent vu : il n'est plus proposé. Pas de croix : « Passer le tour » en tient lieu (revue du 10 décembre). La carte de fin et la dernière bulle rappellent où le rejouer.
 - **D528** — **Fenêtre étroite : même tour, carte en bas.** Sous 820 px, le détourage reste, la carte se colle en bas de l'écran et la page défile jusqu'à l'élément.
 - **D529** — **Textes dans le code du front.** Un module de modèle sous `web/src/tour/`, testé, à côté des éléments qu'il vise : le texte suit l'écran qu'il décrit. Relus par humanizer avant la PR. Le tour n'est pas du savoir métier : il décrit la coquille (ADR-0001). Exception notée dans DESIGN.md, validée par Arnaud au brief de design : la phrase d'iZy de chaque carte est un texte d'interface fixe et ordonné, pas une réplique tirée au sort sur un événement ; ADR-0008 (répliques dans `persona.yaml`) reste entière pour tout le reste.
 

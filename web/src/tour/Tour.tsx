@@ -12,14 +12,16 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { createPortal } from 'react-dom';
 import { IzyFigure } from '../izy/IzyFigure.tsx';
 import { navigate } from '../routes.ts';
-import { cutout, placeCard } from './placement.ts';
+import { cutout, NARROW_BELOW, placeCard } from './placement.ts';
 import type { Box, CardPlacement, TargetRect } from './placement.ts';
 import { TOUR_STEPS, tourTarget } from './steps.ts';
 import { tourStore, useTour } from './tourState.ts';
 import './tour.css';
 
-/** Délai laissé à un écran pour afficher l'élément visé. */
+/** Délai laissé à un écran pour afficher l'élément visé ; passé ce délai, l'arrêt s'affiche « absent ». */
 const FIND_MS = 1500;
+/** Après ce délai, l'élément est encore guetté à ce rythme : un écran lent le montre parfois plus tard. */
+const LATE_LOOK_MS = 400;
 /** En deçà, l'élément est vide (bloc sans contenu sur ce poste) : il compte comme absent. */
 const MIN_SIZE = 4;
 
@@ -34,6 +36,10 @@ function findTarget(selector: string | null): HTMLElement | null {
 }
 
 const viewport = () => ({ width: document.documentElement.clientWidth, height: window.innerHeight });
+/** Même seuil que la feuille de style, qui compte la barre de défilement. */
+const narrowWindow = (): boolean => window.innerWidth < NARROW_BELOW;
+/** Touches du tour : sans modificateur, pour laisser `Alt+←` (retour) et les autres raccourcis au navigateur. */
+const plain = (event: KeyboardEvent): boolean => !event.altKey && !event.ctrlKey && !event.metaKey;
 
 export function Tour() {
   const tour = useTour();
@@ -58,6 +64,8 @@ function TourLayer({ index }: { index: number }) {
   const card = useRef<HTMLElement>(null);
   // Arrêt résolu : l'élément trouvé (ou null), pour l'arrêt `index` seulement.
   const [found, setFound] = useState<{ index: number; element: HTMLElement | null } | null>(null);
+  // Relance de la recherche quand la cible quitte la page (écran remonté après chargement).
+  const [attempt, setAttempt] = useState(0);
   const [rect, setRect] = useState<TargetRect | null>(null);
   const [placed, setPlaced] = useState<{ index: number; place: CardPlacement } | null>(null);
   const resolved = found?.index === index;
@@ -69,18 +77,34 @@ function TourLayer({ index }: { index: number }) {
     const selector = tourTarget(step);
     const started = performance.now();
     let frame = 0;
+    let late: ReturnType<typeof setInterval> | undefined;
+    const show = (element: HTMLElement): void => {
+      element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+      setFound({ index, element });
+    };
     const look = (): void => {
       const element = findTarget(selector);
-      if (element || !selector || performance.now() - started > FIND_MS) {
-        if (element) element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
-        setFound({ index, element });
+      if (element) return show(element);
+      if (!selector) return setFound({ index, element: null });
+      if (performance.now() - started <= FIND_MS) {
+        frame = requestAnimationFrame(look);
         return;
       }
-      frame = requestAnimationFrame(look);
+      // Pas encore là : l'arrêt se dit absent, et l'élément reste guetté tant que l'arrêt dure.
+      setFound({ index, element: null });
+      late = setInterval(() => {
+        const element = findTarget(selector);
+        if (!element) return;
+        clearInterval(late);
+        show(element);
+      }, LATE_LOOK_MS);
     };
     frame = requestAnimationFrame(look);
-    return () => cancelAnimationFrame(frame);
-  }, [index, step]);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearInterval(late);
+    };
+  }, [index, step, attempt]);
 
   // Mesurer la cible à chaque défilement, redimensionnement ou changement de taille.
   useEffect(() => {
@@ -94,10 +118,16 @@ function TourLayer({ index }: { index: number }) {
       frame = requestAnimationFrame(() => {
         if (!target.isConnected) {
           setRect(null);
+          setAttempt((n) => n + 1);
           return;
         }
         const r = target.getBoundingClientRect();
-        setRect({ left: r.left, top: r.top, width: r.width, height: r.height, right: r.right, bottom: r.bottom });
+        // Même boîte : pas de nouvel état, la carte ne se recalcule pas à chaque image du défilement.
+        setRect((prev) =>
+          prev && prev.left === r.left && prev.top === r.top && prev.width === r.width && prev.height === r.height
+            ? prev
+            : { left: r.left, top: r.top, width: r.width, height: r.height, right: r.right, bottom: r.bottom },
+        );
       });
     };
     measure();
@@ -119,7 +149,7 @@ function TourLayer({ index }: { index: number }) {
     if (!resolved || !card.current || (target && !rect)) return;
     const node = card.current;
     const compute = (): void =>
-      setPlaced({ index, place: placeCard({ target: rect, viewport: viewport(), card: { width: node.offsetWidth, height: node.offsetHeight } }) });
+      setPlaced({ index, place: placeCard({ target: rect, viewport: viewport(), narrow: narrowWindow(), card: { width: node.offsetWidth, height: node.offsetHeight } }) });
     compute();
     window.addEventListener('resize', compute);
     return () => window.removeEventListener('resize', compute);
@@ -143,15 +173,35 @@ function TourLayer({ index }: { index: number }) {
     return () => document.removeEventListener('focusin', onFocus, true);
   }, []);
 
+  // La page sous le voile est inerte : ni le lecteur d'écran ni le clavier n'y entrent (`aria-modal` ne le fait pas
+  // seul). Le retour arrière du navigateur quitte le tour, noté vu : l'écran changerait sous la carte.
+  useEffect(() => {
+    const root = document.getElementById('root');
+    root?.setAttribute('inert', '');
+    const onPop = (): void => tourStore().skip();
+    window.addEventListener('popstate', onPop);
+    return () => {
+      root?.removeAttribute('inert');
+      window.removeEventListener('popstate', onPop);
+    };
+  }, []);
+
   const next = useCallback(() => tourStore().next(), []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       const store = tourStore();
-      if (event.key === 'Escape') store.skip();
-      else if (event.key === 'ArrowRight') store.next();
-      else if (event.key === 'ArrowLeft') store.previous();
-      else if (event.key === 'Enter' && document.activeElement === card.current) store.next();
+      // Touche tenue enfoncée : un seul pas, pour ne pas traverser le tour (et le marquer vu) sans le lire.
+      const once = !event.repeat;
+      if (event.key === 'Escape' && plain(event)) {
+        if (once) store.skip();
+      } else if (event.key === 'ArrowRight' && plain(event)) {
+        if (once) store.next();
+      } else if (event.key === 'ArrowLeft' && plain(event)) {
+        if (once) store.previous();
+      } else if (event.key === 'Enter' && plain(event) && (document.activeElement === card.current || event.repeat)) {
+        if (once) store.next();
+      }
       else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         // La palette attendra la fin du tour.
       } else if (event.key === 'Tab') {

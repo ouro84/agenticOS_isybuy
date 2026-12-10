@@ -59,7 +59,7 @@ export interface TourStore {
   next(): void;
   previous(): void;
   goTo(step: number): void;
-  /** Quitter en cours de route (« Passer », `Échap`, croix) : vaut « vu ». */
+  /** Quitter en cours de route (« Passer le tour », `Échap`, retour arrière du navigateur) : vaut « vu ». */
   skip(): void;
   later(): void;
   decline(): void;
