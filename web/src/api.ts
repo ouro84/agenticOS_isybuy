@@ -1,6 +1,7 @@
 // Client de l'API du serveur. Le front n'importe de src/ que le contrat (src/contract/, ADR-0060) et les modèles purs de
 // fréquence (src/schedule/models.ts, ADR-0051) ; les types des réponses hors contrat restent recopiés ici.
 import type { CreateSubjectPayload } from './createSubjectModel.ts';
+import type { UpdateView } from './updateModel.ts';
 import { decisionBody } from './refusalModel.ts';
 import type { RefusalDraft } from './refusalModel.ts';
 import type { PlanningView } from './planningApi.ts';
@@ -1087,4 +1088,19 @@ export async function decidePieces(
     out.push({ id, outcome, ...(typeof message === 'string' && { message }) });
   }
   return out;
+}
+
+// --- Avis de mise à jour (#225, ADR-0069) -------------------------------------------------------------------------
+
+/** `GET /api/mise-a-jour` : dernière lecture du serveur, sans rien lancer. */
+export const fetchUpdates = (signal?: AbortSignal): Promise<UpdateView> => getJson<UpdateView>('/api/mise-a-jour', signal);
+
+/** « Vérifier maintenant » : 202 lancée ou en vol, 429 moins d'une minute après la précédente, 409 avis coupé ; le corps est la vue. */
+export async function checkUpdates(signal?: AbortSignal): Promise<{ status: number; view: UpdateView }> {
+  const res = await http.request('POST', '/api/mise-a-jour/verifier', { body: {}, signal, passStatus: [409, 429] });
+  const parsed: unknown = await res.json().catch(() => null);
+  const status = res.status;
+  const body = parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
+  if (typeof body.etat !== 'string') throw new ApiError(status, 'Réponse inattendue du serveur : aucun avis de mise à jour.');
+  return { status, view: body as unknown as UpdateView };
 }

@@ -240,6 +240,17 @@ describe('mise-a-jour : revue du lot', () => {
     assert.equal(result.izyOs.migrations.length, 1);
   });
 
+  it('verifier : journal d’avant illisible : aucune entrée, jamais tout le journal présenté comme nouveau (#225)', async () => {
+    const w = world({ json: true, changelogAt: async () => undefined }, { enRetard: 0, distant: NEW, journal: { installe: LOG, amont: LOG } });
+    w.head = NEW;
+    w.server.up = false;
+    w.pending = { avant: OLD, apres: NEW };
+    assert.equal(await runUpdateCheck(w.deps), 1);
+    const result = JSON.parse(w.lines.join('\n'));
+    assert.deepEqual(result.izyOs.entrees, []);
+    assert.deepEqual(result.izyOs.migrations, []);
+  });
+
   it('verifier : serveur d’un autre clone : pas de redémarrage en attente', async () => {
     const w = world({ json: true }, { enRetard: 0, distant: OLD });
     w.server = { up: true, commit: NEW, empreinte: OTHER_FP };

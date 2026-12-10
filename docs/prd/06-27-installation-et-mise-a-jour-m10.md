@@ -74,3 +74,11 @@ Un poste installé reçoit les avancées d'iZy OS et de ses fournisseurs par la 
 - R281. **Journal des versions.** Chaque dépôt tient un `CHANGELOG.md` : une entrée `## AAAA-MM-JJ (#n)` par livraison, avec les rubriques « Ajouts », « Changements » et « Migration ». Une migration est une suite de gestes qui ne citent que des commandes existantes ; chacun se fait après l'accord de l'utilisateur. Le format d'iZy OS est vérifié par un test.
 - R282. **Données intactes.** La mise à jour ne touche ni `runs\`, ni `sujets\`, ni `state\`, ni `config.yaml`, sauf geste de migration annoncé et accepté. Une clé nouvelle s'ajoute par `config ajouter`, qui ne change jamais une clé réglée.
 - R283. **Jonction gardée.** Si `node_modules` est une jonction, `npm ci` tourne à côté de sa cible, et la jonction reste intacte.
+
+## L'avis de mise à jour
+
+Le poste dit lui-même qu'une version est publiée, sans que personne ne prévienne l'utilisateur (#225, ADR-0069, D530 à D539).
+
+- R284. **Lecture quotidienne.** Le serveur lit, 30 s après son démarrage puis toutes les `updateCheckHours` heures (24 par défaut, 0 coupe), l'état git d'iZy OS et de chaque fournisseur chargé : `git fetch` en lecture seule, entrées nouvelles du journal des versions et leurs migrations. La lecture tourne en arrière-plan, sans jamais bloquer une page, et n'écrit que dans `.git`. Hors ligne, rien ne s'affiche de plus : l'avis se calcule sur le dernier fetch réussi, dont le panneau donne la date. Seules une mise à jour à tirer et une mise à jour tirée mais pas encore servie allument l'avis ; une branche en avance, sans amont ou illisible n'allume rien.
+- R285. **Pastille et panneau.** Une pastille « Mise à jour » dans la barre haute, sobre, qui ne prend l'accent d'alerte que lorsqu'une migration est annoncée, ouvre un panneau : pour chaque dépôt, les commits à tirer, le titre et la phrase d'en-tête de chaque entrée nouvelle, les migrations en entier, les modifications locales. « Vérifier maintenant » (panneau et palette) relance la lecture, une fois par minute au plus. Ni masquage ni toast.
+- R286. **Le geste reste à l'utilisateur.** L'avis donne la phrase de la porte « mise à jour » d'`INSTALL.md`, avec le chemin réel, et un bouton Copier. Le serveur ne lance jamais la mise à jour lui-même.

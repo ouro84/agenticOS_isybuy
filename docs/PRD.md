@@ -35,5 +35,5 @@ Le PRD est découpé en un fichier par section sous `docs/prd/`. Le sommaire don
 - [6.24 Le suivi post-livraison d'un sujet (M9)](prd/06-24-suivi-post-livraison-m9.md) (R201 à R210)
 - [6.25 Les runs lus d'office (M9)](prd/06-25-runs-lus-d-office-m9.md) (R211 à R214)
 - [6.26 La fédération des fournisseurs (M10)](prd/06-26-federation-des-fournisseurs-m10.md) (R215 à R222)
-- [6.27 L'installation et la mise à jour (M10)](prd/06-27-installation-et-mise-a-jour-m10.md) (R223 à R236, R240 à R264, R275 à R283)
+- [6.27 L'installation et la mise à jour (M10)](prd/06-27-installation-et-mise-a-jour-m10.md) (R223 à R236, R240 à R264, R275 à R286)
 - [7 et 8. Contraintes, questions ouvertes](prd/07-contraintes-et-questions.md)

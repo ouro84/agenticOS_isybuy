@@ -129,6 +129,7 @@ describe('défauts : les emplacements d’aujourd’hui', () => {
       cloudEnvironmentId: null,
       cloudModelIds: { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-5', opus: 'claude-opus-5-5' },
       poste: {},
+      updateCheckHours: 24,
     });
     assert.equal(IZY_OS_ROOT, path.resolve(import.meta.dirname, '..'));
   });
@@ -141,7 +142,7 @@ describe('défauts : les emplacements d’aujourd’hui', () => {
     const uncommented = example.split(/\r?\n/).map((line) => line.replace(/^# (?=[a-zA-Z]+: )/, '')).join('\n');
     const parsed = parseConfig(uncommented, { platform: 'win32' });
     assert.deepEqual(parsed.issues, []);
-    assert.equal(parsed.fromFile.length, 24);
+    assert.equal(parsed.fromFile.length, 25);
   });
 
   it('configuration d’Arnaud qui garde la production identique : dossiers et nom d’aujourd’hui, le reste par défaut', () => {
@@ -187,6 +188,7 @@ describe('clés valides', () => {
       'cloudEnvironmentId: env_01VkBJpx9hfovJBskTd8qZeF',
       'cloudModelIds: { sonnet: claude-sonnet-9-9 }',
       'poste: { AgentPO: { codeIsybuy: D:\\dev\\isybuy } }',
+      'updateCheckHours: 6',
     ].join('\n'), { platform: 'win32' });
     assert.deepEqual(parsed.issues, []);
     assert.deepEqual(parsed.values, {
@@ -214,9 +216,10 @@ describe('clés valides', () => {
       cloudEnvironmentId: 'env_01VkBJpx9hfovJBskTd8qZeF',
       cloudModelIds: { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-9-9', opus: 'claude-opus-5-5' },
       poste: { AgentPO: { codeIsybuy: 'D:\\dev\\isybuy' } },
+      updateCheckHours: 6,
     });
     assert.deepEqual(parsed.fromFile.sort(), [
-      'autoRunsPerDay', 'claudeDebugLog', 'claudePath', 'cloudConnectors', 'cloudDrivePath', 'cloudDropPage', 'cloudEnvironmentId', 'cloudModelIds', 'defaultModel', 'jiraBrowseUrl', 'operatorName', 'personaFile', 'port', 'poste', 'providerRoots', 'providers', 'registry', 'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'runsDir', 'scheduleFolder', 'stateDir', 'subjectsDir', 'taskFolders',
+      'autoRunsPerDay', 'claudeDebugLog', 'claudePath', 'cloudConnectors', 'cloudDrivePath', 'cloudDropPage', 'cloudEnvironmentId', 'cloudModelIds', 'defaultModel', 'jiraBrowseUrl', 'operatorName', 'personaFile', 'port', 'poste', 'providerRoots', 'providers', 'registry', 'retentionCompressAfterDays', 'retentionDeleteAfterDays', 'runsDir', 'scheduleFolder', 'stateDir', 'subjectsDir', 'taskFolders', 'updateCheckHours',
     ]);
   });
 
@@ -228,6 +231,16 @@ describe('clés valides', () => {
       const parsed = parseConfig(`poste: ${bad}`, { platform: 'win32' });
       assert.deepEqual(parsed.values.poste, {}, bad);
       assert.deepEqual(parsed.issues.map((issue) => issue.id), ['config:poste'], bad);
+    }
+  });
+
+  it('updateCheckHours (#225, D530) : 0 coupe l’avis, 168 est la borne haute ; invalide, défaut avec un avertissement', () => {
+    assert.equal(parseConfig('updateCheckHours: 0').values.updateCheckHours, 0);
+    assert.equal(parseConfig('updateCheckHours: 168').values.updateCheckHours, 168);
+    for (const bad of ['-1', '169', '1.5', 'jamais']) {
+      const parsed = parseConfig(`updateCheckHours: ${bad}`);
+      assert.equal(parsed.values.updateCheckHours, 24, bad);
+      assert.deepEqual(parsed.issues.map((issue) => issue.id), ['config:updateCheckHours'], bad);
     }
   });
 

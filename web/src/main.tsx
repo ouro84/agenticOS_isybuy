@@ -8,6 +8,7 @@ import './live.css';
 import './triggers.css';
 import './launch.css';
 import './palette.css';
+import './updates.css';
 import './chain.css';
 import './registry.css';
 import './proposals.css';

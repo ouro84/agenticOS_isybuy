@@ -10,6 +10,7 @@ import { decidePath } from './decideModel.ts';
 import { actionsPath, homePath, qualityPath, runPath, runsPath, subjectsPath } from './routes.ts';
 import { providerLabel } from './provider.ts';
 import { normalizeText } from './text.ts';
+import { updateCommand } from './updateModel.ts';
 import type { ActionSummary as ActionView } from './api.ts';
 
 let opened = false;
@@ -153,6 +154,8 @@ export function buildCommands(
     setAvatar: (avatar: AvatarId) => void;
     /** Lance le tour guidé (#226, D522) ; absent : pas de commande « Tour guidé ». */
     startTour?: () => void;
+    /** Ouvre l'avis de mise à jour et lance une vérification (#225, D536) ; absent : pas de commande. */
+    checkUpdates?: () => void;
   },
   theme?: ThemeState,
   inSeason = false,
@@ -168,6 +171,7 @@ export function buildCommands(
       run: () => actions.setSound(!sound),
     },
     ...(actions.startTour ? [tourCommand(actions.startTour)] : []),
+    ...(actions.checkUpdates ? [updateCommand(actions.checkUpdates)] : []),
     ...(inSeason ? [seasonCommand(prefs, actions.setSeason)] : []),
     ...BUBBLE_LEVELS.map(
       (level): PaletteCommand => ({

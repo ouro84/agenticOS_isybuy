@@ -10,6 +10,18 @@ Une entrée par livraison (PR fusionnée qui change le comportement), la plus r�
 
 Le journal commence avec la porte « mise à jour » (#50).
 
+## 2026-12-10 (#225)
+
+iZy OS signale lui-même qu'une nouvelle version d'iZy OS ou d'un fournisseur est publiée.
+
+### Ajouts
+
+- Pastille « Mise à jour » dans la barre haute : elle apparaît quand iZy OS ou un fournisseur a des commits à tirer, ou quand une mise à jour tirée n'est pas encore servie. Elle prend l'accent d'alerte quand une migration est annoncée.
+- Panneau de l'avis : commits à tirer, résumé de chaque livraison nouvelle du journal des versions, migrations en entier, modifications locales, et la phrase à coller dans Claude Code pour lancer la mise à jour.
+- « Vérifier maintenant », dans le panneau et dans la palette (« Vérifier les mises à jour »).
+- Le serveur lit l'avis (`git fetch` en lecture seule) 30 s après son démarrage, puis une fois par jour : `GET /api/mise-a-jour`, `POST /api/mise-a-jour/verifier`.
+- Clé de configuration `updateCheckHours` (24 par défaut, 0 coupe l'avis) : aucune ligne à ajouter pour garder le défaut.
+
 ## 2026-12-10 (#50)
 
 Mise à jour par la même procédure que l'installation, avec un journal des versions.

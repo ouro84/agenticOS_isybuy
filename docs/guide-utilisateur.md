@@ -77,3 +77,4 @@ Le guide est découpé en un fichier par chapitre, et les plus longs en un fichi
   - [Le diagnostic du poste](guide/21-installer-et-mettre-a-jour/01-le-diagnostic-du-poste.md)
   - [La procédure d'un fournisseur](guide/21-installer-et-mettre-a-jour/02-la-procedure-d-un-fournisseur.md)
   - [Les commandes de la procédure](guide/21-installer-et-mettre-a-jour/03-les-commandes-de-la-procedure.md)
+  - [L'avis de mise à jour](guide/21-installer-et-mettre-a-jour/04-l-avis-de-mise-a-jour.md)

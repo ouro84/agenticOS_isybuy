@@ -72,7 +72,8 @@ export interface UpdateDeps {
   server: () => Promise<{ commit: string | null; empreinte: string | null } | null>;
   /** Mise à jour tirée pas encore servie (`.git/izy-os-mise-a-jour.json` du clone). */
   pending: { read: () => Promise<Pending | null>; write: (pending: Pending) => Promise<void>; clear: () => Promise<void> };
-  changelogAt: (root: string, commit: string) => Promise<string | null>;
+  /** null : commit sans journal ; undefined : lecture impossible (aucune entrée annoncée plutôt que tout le journal). */
+  changelogAt: (root: string, commit: string) => Promise<string | null | undefined>;
   stopServer: () => Promise<void>;
   startServer: () => Promise<void>;
   head: () => Promise<string | null>;
@@ -94,10 +95,10 @@ function verdictOf(state: RepoState): RepoVerdict {
 }
 
 /** `depuis` : journal du commit d'avant une mise à jour déjà tirée (reprise) ; sinon celui du commit installé. */
-function noticeOf(nom: string, state: RepoState, depuis?: { journal: string | null }): RepoNotice {
+function noticeOf(nom: string, state: RepoState, depuis?: { journal: string | null | undefined }): RepoNotice {
   const cible = state.enRetard > 0 ? state.journal.amont : state.journal.installe;
   const base = depuis === undefined ? state.journal.installe : depuis.journal;
-  const entrees = cible === null || (state.enRetard === 0 && depuis === undefined) ? [] : newEntries(base, cible);
+  const entrees = cible === null || base === undefined || (state.enRetard === 0 && depuis === undefined) ? [] : newEntries(base, cible);
   return {
     nom, racine: state.racine, etat: verdictOf(state), amont: state.amont, commitInstalle: state.head, commitDistant: state.distant,
     enRetard: state.enRetard, enAvance: state.enAvance, modifications: state.modifications, nbModifications: state.nbModifications,
