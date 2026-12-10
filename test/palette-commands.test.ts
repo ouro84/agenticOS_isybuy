@@ -169,3 +169,25 @@ describe('entrées vers la qualité (#42, lot 10)', () => {
     assert.deepEqual(qualityActionCommands(actions, 'qual inconnue'), []);
   });
 });
+
+describe('cmd:tour (#226, D522)', () => {
+  it('sans `startTour` : aucune commande « Tour guidé »', () => {
+    const { actions } = recorder();
+    assert.equal(buildCommands(prefs(true), actions).find((command) => command.id === 'cmd:tour'), undefined);
+  });
+
+  it('avec `startTour` : « Tour guidé », retrouvée par « visite » ou « aide », et la lance', () => {
+    let started = 0;
+    const { actions } = recorder();
+    const list = buildCommands(prefs(true), { ...actions, startTour: () => (started += 1) }, theme);
+    const tour = list.find((command) => command.id === 'cmd:tour');
+    assert.ok(tour);
+    assert.equal(tour.label, 'Tour guidé');
+    assert.equal(tour.current, false);
+    for (const query of ['tour', 'visite', 'aide', 'decouvrir']) {
+      assert.ok(matchCommands(list, query).some((command) => command.id === 'cmd:tour'), query);
+    }
+    tour.run();
+    assert.equal(started, 1);
+  });
+});

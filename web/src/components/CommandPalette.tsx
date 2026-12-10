@@ -44,6 +44,7 @@ import { ArrowIcon, DecideIcon, GridIcon, HatIcon, HomeIcon, ListIcon, MoonIcon,
 import { PALETTE_SKELETON_ROWS, PaletteSkeletonGroup } from './skeletons/ListSkeletons.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import { FolderIcon, SubjectListIcon } from './SubjectIcons.tsx';
+import { startTour } from '../tour/tourState.ts';
 
 /** Pictogramme d'une ligne du groupe Écran : celui de l'onglet pour les quatre écrans, sinon celui de l'entrée. */
 function ScreenIcon({ id }: { id: string }) {
@@ -203,7 +204,7 @@ function PaletteBody({ actions, actionsLoading, go, registryBroken = false, subj
   const { choice, scheme } = useTheme();
   const { inSeason } = useSeason();
   const commands = useMemo(
-    () => matchCommands(buildCommands(prefs, { setSound, setBubbles, setSeason, setAvatar }, { choice, scheme, setTheme }, inSeason), query),
+    () => matchCommands(buildCommands(prefs, { setSound, setBubbles, setSeason, setAvatar, startTour }, { choice, scheme, setTheme }, inSeason), query),
     [prefs, query, choice, scheme, inSeason],
   );
   // Raccourcis « Runs » (#79) : la borne de « 7 derniers jours » est calculée à l'ouverture (ce corps est monté à l'ouverture).

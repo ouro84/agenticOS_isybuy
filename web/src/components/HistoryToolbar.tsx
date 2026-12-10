@@ -177,7 +177,7 @@ function QuickFilters({ form, counts, onQuick }: QuickProps) {
   const count = (key: QuickFilter): number | null =>
     key === 'a-decider' ? counts.decide : key === 'non-lus' ? counts.unread : key === 'pannes' ? counts.pannes : null;
   return (
-    <div className="runsq" role="group" aria-label="Filtres rapides">
+    <div className="runsq" role="group" aria-label="Filtres rapides" data-tour="runs-filtres">
       {QUICK_FILTERS.map(({ key, label }) => {
         const n = count(key);
         return (

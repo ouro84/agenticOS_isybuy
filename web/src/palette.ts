@@ -131,6 +131,18 @@ function avatarCommands(prefs: Prefs, setAvatar: (avatar: AvatarId) => void): Pa
   }));
 }
 
+/** « Tour guidé » (#226, D522) : rejoue le tour du premier lancement, qu'il ait été vu, passé ou refusé. */
+function tourCommand(startTour: () => void): PaletteCommand {
+  return {
+    id: 'cmd:tour',
+    label: 'Tour guidé',
+    meta: 'Les écrans d’iZy OS en neuf arrêts',
+    keywords: 'tour guide visite aide decouvrir premiers pas presentation ecrans',
+    current: false,
+    run: startTour,
+  };
+}
+
 /** `inSeason` (défaut faux) : la commande « Tenue de Noël » n'existe qu'en décembre, date simulée comprise. */
 export function buildCommands(
   prefs: Prefs,
@@ -139,6 +151,8 @@ export function buildCommands(
     setBubbles: (level: BubbleLevel) => void;
     setSeason: (saison: boolean) => void;
     setAvatar: (avatar: AvatarId) => void;
+    /** Lance le tour guidé (#226, D522) ; absent : pas de commande « Tour guidé ». */
+    startTour?: () => void;
   },
   theme?: ThemeState,
   inSeason = false,
@@ -153,6 +167,7 @@ export function buildCommands(
       current: false,
       run: () => actions.setSound(!sound),
     },
+    ...(actions.startTour ? [tourCommand(actions.startTour)] : []),
     ...(inSeason ? [seasonCommand(prefs, actions.setSeason)] : []),
     ...BUBBLE_LEVELS.map(
       (level): PaletteCommand => ({

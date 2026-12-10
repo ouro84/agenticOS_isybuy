@@ -117,6 +117,20 @@
     transform: translateY(6px);
   }
 }
+/* Proposition du tour guidé (#226, D522) : la bulle n'est plus un bouton, elle porte les siens. */
+.home-bubble--ask {
+  cursor: default;
+  border-color: var(--color-accent);
+}
+.home-bubble--ask::after {
+  background: var(--color-accent);
+}
+.home-bubble__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: 10px;
+}
 .home-bubble__hint {
   display: block;
   margin-top: var(--space-1);

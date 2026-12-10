@@ -1,0 +1,227 @@
+/*
+ * Tour guidé du premier lancement (#226, brief de design du 10 décembre 2026, D521, D524, D528).
+ *
+ * Un calque fixe au-dessus de tout (sauf le lien d'évitement) prend les clics ; le voile `scrim` assombrit la page,
+ * sauf dans la découpe autour de la cible, que quatre crochets d'angle `accent` marquent comme un repère d'objectif.
+ * Les crochets se resserrent une fois en arrivant (350 ms) ; la carte entre en fondu. Sous `prefers-reduced-motion`,
+ * il ne reste qu'un fondu de 200 ms. Aucune boucle.
+ */
+
+.tour {
+  /* Voile du tour : celui de la palette en clair ; plus dense en sombre, où il se perdrait sur le fond ardoise. */
+  --tour-scrim: light-dark(var(--color-scrim), oklch(6% 0.02 265 / 0.72));
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-tour);
+  /* Le calque retient les clics ; la molette fait défiler la page dessous. */
+  cursor: default;
+}
+
+.tour__veil {
+  position: absolute;
+  inset: 0;
+  background: var(--tour-scrim);
+  animation: tour-fade var(--motion-base) var(--ease-out) both;
+}
+
+/* La découpe : un cadre transparent dont l'ombre sans flou couvre tout le reste de la fenêtre. */
+.tour__hole {
+  position: absolute;
+  box-shadow: 0 0 0 200vmax var(--tour-scrim);
+  /* Pas de transition : la découpe suit la cible au défilement, sans retard. */
+  pointer-events: none;
+}
+
+.tour__corner {
+  --arm: 18px;
+  --stroke: 3px;
+  position: absolute;
+  width: var(--arm);
+  height: var(--arm);
+  border: 0 solid var(--color-accent);
+  animation: tour-lock var(--motion-slow) var(--ease-out) both;
+}
+.tour__corner[data-c='tl'] {
+  top: 0;
+  left: 0;
+  border-top-width: var(--stroke);
+  border-left-width: var(--stroke);
+  --from: -12px -12px;
+}
+.tour__corner[data-c='tr'] {
+  top: 0;
+  right: 0;
+  border-top-width: var(--stroke);
+  border-right-width: var(--stroke);
+  --from: 12px -12px;
+}
+.tour__corner[data-c='bl'] {
+  bottom: 0;
+  left: 0;
+  border-bottom-width: var(--stroke);
+  border-left-width: var(--stroke);
+  --from: -12px 12px;
+}
+.tour__corner[data-c='br'] {
+  bottom: 0;
+  right: 0;
+  border-bottom-width: var(--stroke);
+  border-right-width: var(--stroke);
+  --from: 12px 12px;
+}
+
+@keyframes tour-lock {
+  from {
+    opacity: 0;
+    translate: var(--from);
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@keyframes tour-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---------- La carte : panneau surélevé à coins coupés, angle de zone sarcelle ---------- */
+
+.tour-card.panel {
+  --panel-pad-y: 18px;
+  --panel-pad-x: 20px;
+  --border-width: 2px;
+  --panel-edge: var(--color-accent);
+  position: absolute;
+  width: min(400px, calc(100vw - 32px));
+  display: grid;
+  gap: 14px;
+  animation: tour-card-in var(--motion-slow) var(--ease-out) both;
+  outline: none;
+}
+.tour-card[data-mode='pending'] {
+  visibility: hidden;
+  animation: none;
+}
+.tour-card:focus-visible::before {
+  background: var(--color-focus);
+}
+
+@keyframes tour-card-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+.tour-card__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.tour-card__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-title-sm);
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--color-text);
+}
+.tour-card__count {
+  flex: none;
+  font-family: var(--font-display);
+  font-size: var(--text-small);
+  font-weight: 600;
+  color: var(--color-text-faint);
+}
+
+.tour-card__body {
+  display: grid;
+  gap: 10px;
+}
+.tour-card__izy {
+  display: grid;
+  grid-template-columns: 36px 1fr;
+  align-items: start;
+  gap: 12px;
+}
+.tour-card__fig {
+  margin-top: 2px;
+}
+.tour-card__said {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--text-bubble);
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--color-text);
+  text-wrap: pretty;
+}
+.tour-card__geste {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--text-m);
+  line-height: 1.5;
+  color: var(--color-text-muted);
+  text-wrap: pretty;
+}
+
+/* Jauge segmentée : une case biaisée par arrêt ; les arrêts passés en sarcelle, l'arrêt en cours plus franc. */
+.tour-card__gauge {
+  display: flex;
+  gap: 4px;
+  margin: 0;
+  padding: 0 0 0 2px;
+  list-style: none;
+}
+.tour-card__case {
+  flex: 1;
+  height: 6px;
+  transform: skewX(-18deg);
+  background: var(--color-surface-strong);
+}
+.tour-card__case[data-on] {
+  background: var(--color-accent-soft);
+}
+.tour-card__case[data-now] {
+  background: var(--color-accent);
+}
+
+.tour-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tour-card__nav {
+  display: flex;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+.tour-card__skip {
+  margin-inline-start: -8px;
+}
+
+/* ---------- Fenêtre étroite : la carte se colle en bas (D528) ---------- */
+@media (max-width: 819.98px) {
+  .tour-card.panel {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    top: auto;
+    width: auto;
+  }
+  .tour-card__foot .btn {
+    min-height: var(--touch);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tour__corner,
+  .tour-card.panel {
+    animation: tour-fade var(--motion-base) ease-out both;
+  }
+}
