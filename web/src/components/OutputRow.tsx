@@ -278,7 +278,7 @@ export function RunOutputs({ run }: { run: RunDetail }) {
         <div className="docs-group" key={group.runId}>
           {grouped ? (
             <div className="docs-group__head docs-group__head--run">
-              <h3 className="docs-group__title">{group.own ? 'Ce run' : group.label}</h3>
+              <h3 className="docs-group__title" id={`docs-group-${group.runId}`}>{group.own ? 'Ce run' : group.label}</h3>
               {group.own ? null : (
                 <Link to={runPath(group.runId)} className="docs-group__link">
                   Ouvrir ce run
@@ -289,7 +289,7 @@ export function RunOutputs({ run }: { run: RunDetail }) {
               </span>
             </div>
           ) : null}
-          <ul className="docs-list">
+          <ul className="docs-list" aria-labelledby={grouped ? `docs-group-${group.runId}` : undefined}>
             {groupRows.map(({ output, access, doc }) => (
               <OutputRow
                 key={output.n}
