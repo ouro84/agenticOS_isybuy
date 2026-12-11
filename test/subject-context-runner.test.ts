@@ -28,7 +28,7 @@ before(() => {
 after(() => rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
 
 const snapshot = (extra: Record<string, unknown> = {}) => ({
-  id: 'x', label: 'x', provider: 'P', runner: 'claude', cwd: scratch, params: [], timeoutMs: 20_000, allowedTools: ['Read'], outputs: [],
+  id: 'x', label: 'x', provider: 'P', runner: 'claude', cwd: scratch, params: [], timeoutMs: 20_000, allowedTools: ['Read'], outputs: [], outputRoots: [],
   prompt: 'Bonjour.', source: { file: 'f', line: 1 }, ...extra,
 }) as ClaudeSnapshot;
 

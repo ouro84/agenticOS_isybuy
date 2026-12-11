@@ -39,7 +39,7 @@ export function cloudProblem(action: Action): string | null {
   if (action.skill !== undefined && action.skill.includes(':')) return 'skill de plugin : le cloud ne connaît pas les plugins du poste';
   if (action.prepare !== undefined) return 'prepare : une préparation tourne sur le poste';
   if ((action.addDirs?.length ?? 0) > 0) return 'add_dirs : le cloud ne lit pas les dossiers du poste';
-  if (action.outputs.length > 0) return 'outputs : le cloud ne rend que son compte rendu';
+  if (action.outputs.length > 0 || (action.outputRoots?.length ?? 0) > 0) return 'outputs : le cloud ne rend que son compte rendu';
   if (action.declenche !== undefined) return 'declenche : une sonde ne tourne pas dans le cloud';
   if ((action.proposableTools?.length ?? 0) > 0) return 'proposable_tools : un run cloud ne propose aucune écriture';
   if (action.agent !== undefined) return "agent : la fiche d'agent reste sur le poste";

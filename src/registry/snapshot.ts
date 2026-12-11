@@ -214,6 +214,9 @@ export function readActionSnapshot(raw: unknown, context: { hasParent: boolean }
   if (!isRecord(raw)) return { ok: false, problem: 'instantané d’action illisible' };
   const refuse = (problem: string): SnapshotRead => ({ ok: false, problem });
   const action = raw as unknown as Action;
+  // Racines d'outputs (#250, ADR-0015) : un instantané relu d'un meta.json n'en fournit jamais ; la garde d'ouverture les
+  // lit au registre courant. Remis à vide sur place (le même objet est rendu) : un instantané ancien n'a pas le champ.
+  action.outputRoots = [];
   if (action.runner === 'claude') {
     const snapshot = action as ClaudeSnapshot;
     if (snapshot.prepare !== undefined) {

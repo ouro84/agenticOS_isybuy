@@ -15,7 +15,7 @@ after(() => rmSync(runsDir, { recursive: true, force: true, maxRetries: 5, retry
 
 const action: ScriptAction = {
   id: 'essai', label: 'Essai', runner: 'script', provider: 'Test', cwd: tmpdir(), params: [], timeoutMs: 60_000,
-  allowedTools: [], outputs: [], command: process.execPath, args: ['-e', 'process.exit(0)'], source: { file: 'test', line: 1 },
+  allowedTools: [], outputs: [], outputRoots: [], command: process.execPath, args: ['-e', 'process.exit(0)'], source: { file: 'test', line: 1 },
 };
 const invocation = { argv: ['run', 'essai'], cwd: tmpdir(), detached: true };
 

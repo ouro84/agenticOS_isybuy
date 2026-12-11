@@ -241,7 +241,7 @@ describe('issue du worker (AC-5)', () => {
 
 const scriptAction: ScriptAction = {
   id: 'essai', label: 'Essai', runner: 'script', provider: 'Test', cwd: tmpdir(), params: [], timeoutMs: 60_000,
-  allowedTools: [], outputs: [], command: 'x.ps1', args: [], source: { file: 'test', line: 1 },
+  allowedTools: [], outputs: [], outputRoots: [], command: 'x.ps1', args: [], source: { file: 'test', line: 1 },
 };
 const invocation = { argv: ['run', 'essai'], cwd: tmpdir(), detached: true };
 const sha = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex');

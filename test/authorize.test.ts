@@ -33,7 +33,7 @@ const item = (n: number, overrides: Partial<Proposal> = {}): Proposal => ({
 
 const registryAction = (overrides: Partial<ClaudeAction> = {}): ClaudeAction => ({
   id: 'propose', label: 'Propose', runner: 'claude', provider: 'P', cwd: root, params: [], timeoutMs: 120_000, allowedTools: ['Read', 'Grep'],
-  outputs: [], prompt: 'Bonjour.', model: 'test-model', proposableTools: [T1, T2], source: { file: 'f', line: 1 }, ...overrides,
+  outputs: [], outputRoots: [], prompt: 'Bonjour.', model: 'test-model', proposableTools: [T1, T2], source: { file: 'f', line: 1 }, ...overrides,
 });
 
 const parentOf = (overrides: Partial<Parameters<typeof validateAuthorization>[0]['parent']> = {}) => ({

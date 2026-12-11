@@ -46,7 +46,7 @@ before(() => {
 
 describe('claudeArgs', () => {
   const base: ClaudeAction = {
-    id: 'a', label: 'A', runner: 'claude', provider: 'P', cwd: '.', params: [], timeoutMs: 1, outputs: [], allowedTools: [],
+    id: 'a', label: 'A', runner: 'claude', provider: 'P', cwd: '.', params: [], timeoutMs: 1, outputs: [], outputRoots: [], allowedTools: [],
     prompt: 'x', source: { file: 'f', line: 1 },
   };
   it('ne passe que le format, le modèle et les outils déclarés', () => {

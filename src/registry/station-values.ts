@@ -8,7 +8,7 @@
 import path from 'node:path';
 import { isMap, isScalar, isSeq } from 'yaml';
 import type { Pair, YAMLMap } from 'yaml';
-import type { FileSignature } from './schema.ts';
+import type { FileSignature, OutputRoot } from './schema.ts';
 
 export type StationValueType = 'dossier' | 'fichier';
 export const STATION_VALUE_TYPES: readonly StationValueType[] = ['dossier', 'fichier'];
@@ -233,12 +233,29 @@ function expandDefault(defaut: string, env: StationEnv): string {
 export function resolveStationValue(scope: StationScope, name: string): Resolved {
   const known = scope.cache.get(name);
   if (known) return known;
-  const result = resolveUncached(scope, name);
+  const result = resolveUncached(scope, name, false);
   scope.cache.set(name, result);
   return result;
 }
 
-function resolveUncached(scope: StationScope, name: string): Resolved {
+/**
+ * Racine d'un glob d'`outputs` (#250) : une valeur de type dossier, mêmes contrôles qu'une valeur d'`add_dirs`, sauf que
+ * le dossier peut manquer (OneDrive pas synchronisé, support pas encore produit) : l'action charge et n'a aucune pièce
+ * tant qu'il n'existe pas. Clé de cache propre : la même valeur citée par `add_dirs` reste, elle, refusée si absente.
+ */
+function resolveOutputRoot(scope: StationScope, name: string): Resolved {
+  const key = `outputs.${name}`;
+  const known = scope.cache.get(key);
+  if (known) return known;
+  const declaration = name === STATION_PROVIDER_DIR ? undefined : scope.declared.get(name);
+  const result: Resolved = declaration !== undefined && declaration.type !== 'dossier'
+    ? { ok: false, problem: `{{poste.${name}}} : un glob d'outputs veut une valeur de type dossier (déclarée : ${declaration.type})` }
+    : resolveUncached(scope, name, true);
+  scope.cache.set(key, result);
+  return result;
+}
+
+function resolveUncached(scope: StationScope, name: string, absentFolderOk: boolean): Resolved {
   const api = scope.env.platform === 'win32' ? path.win32 : path.posix;
   if (name === STATION_PROVIDER_DIR) {
     // Même contrôle qu'une valeur réglée : un dossier de fournisseur sous un partage réseau, à la racine d'un disque ou
@@ -271,6 +288,8 @@ function resolveUncached(scope: StationScope, name: string): Resolved {
   if (actual === 'absent' && configured === undefined && declaration.facultative) {
     return { ok: false, omitted: true, problem: `{{poste.${name}}} : valeur facultative non réglée, défaut introuvable : ${resolved}` };
   }
+  // Racine d'outputs (#250) : le chemin reste signé, le dossier créé plus tard relit le registre ; seul l'absent passe.
+  if (actual === 'absent' && absentFolderOk) return { ok: true, path: resolved };
   if (actual !== declaration.type) {
     const why = actual === 'absent' ? 'introuvable' : signature.state === 'error' && signature.code !== 'EISDIR' ? `illisible (${signature.code})` : `n'est pas ${kind}`;
     return { ok: false, ...(actual === 'absent' && { pending: true as const }), problem: `{{poste.${name}}} : ${origin} ${why} : ${resolved} ; ${fix}` };
@@ -410,12 +429,41 @@ export function substitutePath(entry: string, scope: StationScope, droppable = f
   return { ok: true, text: rest === '' ? value.path : api.join(value.path, ...rest.split(/[\\/]/)) };
 }
 
+/** Référence `{{poste.nom}}` qui ouvre une entrée d'`outputs`, suivie de `/` (ou `\`) et du glob. */
+const OUTPUT_REFERENCE = /^\{\{\s*poste\.([^{}\s]*)\s*\}\}[\\/](.*)$/s;
+
+/**
+ * Entrée d'`outputs` qui cite une valeur de poste (#250) : `{{poste.nom}}/glob`. La valeur est la racine, le glob reste
+ * relatif à elle ; rien n'est substitué dans le texte, le glob ne devient jamais un chemin absolu. Le glob suit les
+ * règles de R14 (ni chemin absolu, ni `..`) et refuse en plus `:` (lettre de lecteur, flux alterné), segment vide ou
+ * `.`, gabarit, caractère de contrôle.
+ */
+export function substituteOutputRoot(entry: string, scope: StationScope): { ok: true; root: OutputRoot } | { ok: false; problems: string[] } {
+  const shown = entry.slice(0, 80);
+  const match = OUTPUT_REFERENCE.exec(entry.trim());
+  if (match === null) {
+    return { ok: false, problems: [`« ${shown} » : {{poste.nom}} doit ouvrir l'entrée d'outputs, suivi de / et d'un glob relatif`] };
+  }
+  const [, name, rest] = match;
+  const glob = rest.replace(/\\/g, '/');
+  const bad = glob === '' ? 'glob vide' : glob.split('/').some((part) => part === '' || part === '.' || part === '..')
+    ? 'segment vide, . ou .. refusé'
+    : glob.includes(':') ? 'lettre de lecteur ou flux alterné refusé'
+      : glob.includes('{{') || glob.includes('}}') || CONTROL.test(glob) ? 'gabarit ou caractère de contrôle refusé' : null;
+  if (bad !== null) return { ok: false, problems: [`« ${shown} » : glob relatif à la valeur attendu (${bad})`] };
+  const forbidden = facultativeProblem(scope, 'poste', name);
+  if (forbidden !== null) return { ok: false, problems: [forbidden] };
+  const value = resolveOutputRoot(scope, name);
+  if (!value.ok) return { ok: false, problems: [value.problem] };
+  return { ok: true, root: { root: value.path, glob } };
+}
+
 /** Champs d'une action où `{{poste.…}}` est permis (D438), et leur mode. */
 const INLINE_RULE_FIELDS = new Set(['allowedTools']);
 const INLINE_ARG_FIELDS = new Set(['args']);
 const PATH_FIELDS = new Set(['add_dirs', 'skill_file', 'prompt_file', 'command']);
 const SCRIPT_FIELDS = new Set(['command', 'args']);
-export const STATION_FIELDS = ['allowedTools', 'add_dirs', 'skill_file', 'prompt_file', 'command', 'args', 'prepare.command', 'prepare.args'] as const;
+export const STATION_FIELDS = ['allowedTools', 'add_dirs', 'outputs', 'skill_file', 'prompt_file', 'command', 'args', 'prepare.command', 'prepare.args'] as const;
 
 export interface StationIssue {
   field: string;
@@ -426,15 +474,15 @@ export interface StationIssue {
 }
 
 /** Toute chaîne d'un nœud (récursif) qui porte une référence : refusée hors des champs permis. */
-function scanForbidden(node: unknown, field: string, issues: StationIssue[]): void {
+function scanForbidden(node: unknown, field: string, issues: StationIssue[], message?: string): void {
   if (isScalar(node)) {
     if (typeof node.value === 'string' && hasStationReference(node.value)) {
-      issues.push({ field, node, message: `{{poste.…}} interdit dans ${field} (champs permis : ${STATION_FIELDS.join(', ')})` });
+      issues.push({ field, node, message: message ?? `{{poste.…}} interdit dans ${field} (champs permis : ${STATION_FIELDS.join(', ')})` });
     }
   } else if (isMap(node)) {
-    for (const pair of node.items as Pair[]) scanForbidden(pair.value, field, issues);
+    for (const pair of node.items as Pair[]) scanForbidden(pair.value, field, issues, message);
   } else if (isSeq(node)) {
-    for (const item of node.items) scanForbidden(item, field, issues);
+    for (const item of node.items) scanForbidden(item, field, issues, message);
   }
 }
 
@@ -459,6 +507,31 @@ function apply(node: unknown, field: string, issues: StationIssue[], substitute:
   if (result.text === null) return { omitted: result.omitted };
   node.value = result.text;
   return null;
+}
+
+/**
+ * `outputs` (#250) : les entrées à valeur de poste quittent la liste pour devenir des racines (`outputRoots`) ; les autres
+ * restent, telles qu'écrites, pour le contrôle de R14. Une entrée refusée reste en place : l'action est refusée.
+ */
+function applyOutputRoots(node: unknown, issues: StationIssue[], scope: StationScope, roots: OutputRoot[]): void {
+  if (!isSeq(node)) {
+    scanForbidden(node, 'outputs', issues, 'outputs : une entrée qui cite une valeur de poste s\'écrit dans une liste');
+    return;
+  }
+  const kept: unknown[] = [];
+  for (const item of node.items) {
+    if (!isScalar(item) || typeof item.value !== 'string' || !hasStationReference(item.value)) {
+      kept.push(item);
+      continue;
+    }
+    const result = substituteOutputRoot(item.value, scope);
+    if (result.ok) roots.push(result.root);
+    else {
+      for (const message of result.problems) issues.push({ field: 'outputs', node: item, message });
+      kept.push(item);
+    }
+  }
+  if (kept.length !== node.items.length) node.items = kept;
 }
 
 function applySeqOrScalar(
@@ -487,9 +560,10 @@ function applySeqOrScalar(
  * refuse celles des autres champs. Rend les problèmes, dont un seul suffit à refuser l'action (D443), et les entrées
  * retirées parce qu'une facultative n'est pas réglée (#231, D476). Une action sans référence n'est pas touchée (D445).
  */
-export function applyStationValues(map: YAMLMap, scope: StationScope): { issues: StationIssue[]; omissions: StationOmission[] } {
+export function applyStationValues(map: YAMLMap, scope: StationScope): { issues: StationIssue[]; omissions: StationOmission[]; outputRoots: OutputRoot[] } {
   const issues: StationIssue[] = [];
   const omissions: StationOmission[] = [];
+  const outputRoots: OutputRoot[] = [];
   // `command` et `args` d'une action script, `prepare` d'une action claude : ailleurs, ces clés sont étrangères au
   // runner et une référence y est refusée comme dans tout autre champ.
   const runnerNode: unknown = map.get('runner', true);
@@ -502,6 +576,7 @@ export function applyStationValues(map: YAMLMap, scope: StationScope): { issues:
     else if (scriptOnly) scanForbidden(value, key, issues);
     else if (INLINE_ARG_FIELDS.has(key)) applySeqOrScalar(value, key, issues, (text) => substituteArg(text, scope));
     else if (key === 'add_dirs') applySeqOrScalar(value, key, issues, (text) => substitutePath(text, scope, true), omissions);
+    else if (key === 'outputs') applyOutputRoots(value, issues, scope, outputRoots);
     else if (PATH_FIELDS.has(key)) applySeqOrScalar(value, key, issues, (text) => substitutePath(text, scope));
     else if (key === 'prepare' && isMap(value) && runner === 'claude') {
       for (const sub of value.items as Pair[]) {
@@ -515,7 +590,7 @@ export function applyStationValues(map: YAMLMap, scope: StationScope): { issues:
   // Une erreur reprend tel quel le problème de sa valeur : celles des valeurs pas encore en place sont marquées.
   const pending = new Set([...scope.cache.values()].flatMap((value) => (!value.ok && value.pending ? [value.problem] : [])));
   for (const issue of issues) if (pending.has(issue.message)) issue.pending = true;
-  return { issues, omissions };
+  return { issues, omissions, outputRoots };
 }
 
 /** Forme de la clé `poste` de `config.yaml` (D439) : seule la forme ; le type et l'existence attendent le registre. */

@@ -220,7 +220,7 @@ describe('runner : ligne « Outils proposables »', () => {
 
   it('nom d’outil invalide dans l’instantané → LaunchError, claude jamais lancé', async () => {
     const snapshot = {
-      id: 'x', label: 'x', provider: 'P', runner: 'claude', cwd: regDir, params: [], timeoutMs: 10_000, allowedTools: [], outputs: [],
+      id: 'x', label: 'x', provider: 'P', runner: 'claude', cwd: regDir, params: [], timeoutMs: 10_000, allowedTools: [], outputs: [], outputRoots: [],
       prompt: 'Bonjour.', source: { file: 'f', line: 1 },
     } as ClaudeSnapshot;
     const run = (tools: unknown) => runClaude({ ...snapshot, proposableTools: tools as string[] }, {
@@ -237,7 +237,7 @@ describe('runner : ligne « Outils proposables »', () => {
 
 describe('suite simple : proposableTools', () => {
   const registryAction = (proposableTools?: string[]) => ({
-    id: 'propose', label: 'Propose', provider: 'P', runner: 'claude', cwd: regDir, params: [], timeoutMs: 60_000, allowedTools: ['Read'], outputs: [],
+    id: 'propose', label: 'Propose', provider: 'P', runner: 'claude', cwd: regDir, params: [], timeoutMs: 60_000, allowedTools: ['Read'], outputs: [], outputRoots: [],
     prompt: 'Bonjour.', source: { file: 'f', line: 1 }, ...(proposableTools && { proposableTools }),
   }) as ClaudeAction;
   const parent = (proposableTools?: unknown) => ({

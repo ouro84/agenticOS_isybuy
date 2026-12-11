@@ -68,7 +68,15 @@ interface ActionBase {
   params: ActionParam[];
   timeoutMs: number;
   allowedTools: string[];
+  /** Globs des fichiers produits, relatifs au `cwd` (R14). */
   outputs: string[];
+  /**
+   * Globs d'`outputs` ouverts par une valeur de poste (`{{poste.nom}}/glob`, #250, ADR-0065) : `root` absolu résolu par le
+   * registre, `glob` relatif à lui, sans `..` ni lettre de lecteur. Toujours présent (`[]` sans référence). Vient du seul
+   * registre courant : un instantané d'action relu d'un meta.json n'en fournit jamais (ADR-0015), la garde d'ouverture
+   * relit le registre.
+   */
+  outputRoots: OutputRoot[];
   model?: string;
   gainMinutes?: number;
   /** Lien d'ouverture de la ressource suivie (http ou https, sans identifiants). */
@@ -99,6 +107,12 @@ interface ActionBase {
    */
   stationOmitted?: StationOmitted[];
   source: SourceLocation;
+}
+
+/** Racine déclarée d'un glob d'`outputs` (#250) : dossier absolu et glob relatif à lui. */
+export interface OutputRoot {
+  root: string;
+  glob: string;
 }
 
 /** Valeur de poste facultative non réglée et ce qu'elle a fait tomber d'une action (#231). */

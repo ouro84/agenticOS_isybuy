@@ -21,7 +21,7 @@ const action: ScriptAction = {
     { name: 'mode', type: 'string', required: false, default: 'complet' },
     { name: 'note', type: 'text', required: false },
   ],
-  timeoutMs: 60_000, allowedTools: [], outputs: [], command: 'x.ps1', args: ['{{dossier}}', '-Mode', '{{mode}}', '{{note}}'],
+  timeoutMs: 60_000, allowedTools: [], outputs: [], outputRoots: [], command: 'x.ps1', args: ['{{dossier}}', '-Mode', '{{mode}}', '{{note}}'],
   source: { file: 'test', line: 1 },
 };
 const invocation = { argv: ['run', 'essai'], cwd: tmpdir(), detached: false };
@@ -318,7 +318,7 @@ describe('ADR-0011 : host, file, règles du délai, premier final gagne', () => 
 
   const claudeAction = (cwd: string, key: string): ClaudeAction => ({
     id: 'attend', label: 'Attend', runner: 'claude', provider: 'Test', cwd, params: [], timeoutMs: 60_000,
-    allowedTools: [], outputs: [], prompt: `GO=${key}`, source: { file: 'test', line: 1 },
+    allowedTools: [], outputs: [], outputRoots: [], prompt: `GO=${key}`, source: { file: 'test', line: 1 },
   });
 
   /** Run actif tenu par ce process : il occupe une place. */

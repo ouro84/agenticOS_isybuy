@@ -439,7 +439,7 @@ function fillMeta(raw: Record<string, unknown>): RunMeta {
   const provider = text(raw.provider) ?? text(snapshot?.provider) ?? '';
   const runner = (text(raw.runner) ?? text(snapshot?.runner) ?? 'script') as Action['runner'];
   const action = (snapshot ?? {
-    id: actionId, label: actionId, provider, runner, cwd: '', params: [], timeoutMs: 0, allowedTools: [], outputs: [],
+    id: actionId, label: actionId, provider, runner, cwd: '', params: [], timeoutMs: 0, allowedTools: [], outputs: [], outputRoots: [],
     source: { file: '', line: 0 },
   }) as unknown as Action;
   const invocation = isRecord(raw.invocation)

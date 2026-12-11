@@ -92,7 +92,7 @@ describe('contexte_sujets : manifeste', () => {
 });
 
 const claudeAction = (extra: Partial<ClaudeAction> = {}): ClaudeAction => ({
-  id: 'a', label: 'A', provider: 'P', runner: 'claude', cwd: tmpdir(), params: [], timeoutMs: 60_000, allowedTools: ['Read'], outputs: [],
+  id: 'a', label: 'A', provider: 'P', runner: 'claude', cwd: tmpdir(), params: [], timeoutMs: 60_000, allowedTools: ['Read'], outputs: [], outputRoots: [],
   prompt: 'Bonjour.', source: { file: 'f', line: 1 }, ...extra,
 });
 

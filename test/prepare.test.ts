@@ -40,7 +40,7 @@ const step = (overrides: Partial<PrepareStep> = {}): PrepareStep => ({
 });
 
 const action = (overrides: Partial<ClaudeAction> = {}): ClaudeAction => ({
-  id: 'routine', label: 'Routine', runner: 'claude', provider: 'P', cwd: prepDir, timeoutMs: 60_000, allowedTools: [], outputs: [],
+  id: 'routine', label: 'Routine', runner: 'claude', provider: 'P', cwd: prepDir, timeoutMs: 60_000, allowedTools: [], outputs: [], outputRoots: [],
   params: [], prompt: 'Consigne.', prepare: step(), source: { file: 'f', line: 1 }, ...overrides,
 });
 

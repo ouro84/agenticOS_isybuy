@@ -46,7 +46,7 @@ before(() => {
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
 const action = (overrides: Partial<ClaudeAction> = {}): ClaudeAction => ({
-  id: 'agent', label: 'Agent', runner: 'claude', provider: 'P', cwd: skillDir, timeoutMs: 60_000, allowedTools: ['Read'], outputs: [],
+  id: 'agent', label: 'Agent', runner: 'claude', provider: 'P', cwd: skillDir, timeoutMs: 60_000, allowedTools: ['Read'], outputs: [], outputRoots: [],
   params: [
     { name: 'ticket', type: 'string', required: true, pattern: '[A-Z]+-[0-9]+' },
     { name: 'mode', type: 'string', required: false, default: 'court' },

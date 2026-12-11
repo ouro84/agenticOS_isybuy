@@ -810,7 +810,7 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
   const start = lineOf(map, 0);
   // Valeurs de poste (#221, ADR-0065) : substituées dans les nœuds avant toute autre lecture, pour que le reste de
   // l'action ne voie que des chaînes concrètes. Un problème refuse l'action, une fois ses consignes déclarées (dérive).
-  const { issues: stationIssues, omissions } = manifest.station ? applyStationValues(map, manifest.station) : { issues: [], omissions: [] };
+  const { issues: stationIssues, omissions, outputRoots } = manifest.station ? applyStationValues(map, manifest.station) : { issues: [], omissions: [], outputRoots: [] };
   const stationOmitted = groupOmissions(omissions, manifest.station);
   const errors: RegistryIssue[] = [];
   const fail = (field: string, message: string, node?: unknown) => {
@@ -1041,7 +1041,7 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
 
   let action: Action | undefined;
   const base = {
-    id: id ?? '', label: label ?? '', provider, cwd, params, timeoutMs, allowedTools, outputs,
+    id: id ?? '', label: label ?? '', provider, cwd, params, timeoutMs, allowedTools, outputs, outputRoots,
     ...(model !== undefined && { model }),
     ...(gainMinutes !== undefined && { gainMinutes }),
     ...(url !== undefined && { url }),
