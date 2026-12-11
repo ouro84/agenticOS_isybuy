@@ -158,6 +158,13 @@ describe('stockage', () => {
     assert.equal(readFileSync(runPath(meta.id, 'transcript.jsonl'), 'utf8'), '');
   });
 
+  it("n'écrit pas outputRoots dans l'instantané quand il est vide, et le garde sinon (#250)", () => {
+    const vide = createRun(action, {}, invocation);
+    assert.equal('outputRoots' in (JSON.parse(readFileSync(runPath(vide.id, 'meta.json'), 'utf8')).action as object), false);
+    const avec = createRun({ ...action, outputRoots: [{ root: tmpdir(), glob: '*.pptx' }] }, {}, invocation);
+    assert.deepEqual(JSON.parse(readFileSync(runPath(avec.id, 'meta.json'), 'utf8')).action.outputRoots, [{ root: tmpdir(), glob: '*.pptx' }]);
+  });
+
   it('écrit report.md avant le statut final', () => {
     const meta = createRun(action, {}, invocation);
     updateMeta(meta.id, { startedAt: new Date().toISOString() });
