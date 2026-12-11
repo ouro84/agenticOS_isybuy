@@ -199,8 +199,9 @@ export function stationValuesControl(errors: readonly RegistryIssue[], actions: 
   // Une ligne par valeur : la première erreur qui la cite, sans le champ substitué (le même texte revient pour chaque action).
   const byValue = new Map<string, string>();
   for (const issue of issues) {
+    // Une valeur par fournisseur : le fichier du manifeste distingue deux fournisseurs qui nomment pareil une valeur.
     const named = isStationDeclarationIssue(issue) ? null : /\{\{((?:poste|os)\.[^}]{1,80})\}\}/.exec(issue.message);
-    const key = named ? named[1]! : issueText(issue);
+    const key = named ? `${issue.file}\u0000${named[1]!}` : issueText(issue);
     if (!byValue.has(key)) byValue.set(key, named ? issue.message : issueText(issue));
   }
   return {
@@ -391,7 +392,8 @@ export function parseHealth(value: unknown): HealthReading | null {
   return {
     claude: {
       found: claude.found, via: typeof claude.via === 'string' ? claude.via : null,
-      ...('loginCheckedAt' in claude && { loginCheckedAt: typeof checked === 'string' && !Number.isNaN(Date.parse(checked)) && /^\d{4}-\d{2}-\d{2}T/.test(checked) ? checked : null }),
+      // Donnée relue (ADR-0015) : jamais reprise telle quelle, seulement l'instant normalisé.
+      ...('loginCheckedAt' in claude && { loginCheckedAt: typeof checked === 'string' && checked.length <= 40 && /^\d{4}-\d{2}-\d{2}T/.test(checked) && !Number.isNaN(Date.parse(checked)) ? new Date(checked).toISOString() : null }),
     },
     errors,
     startedAt: typeof raw.startedAt === 'string' ? raw.startedAt : null,

@@ -863,7 +863,7 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
     watch(ctx, resolved);
   }
   if (stationIssues.length > 0) {
-    for (const issue of stationIssues) ctx.errors.push({ file, line: lineOf(issue.node, start), field: issue.field, message: issue.message, kind: 'poste' });
+    for (const issue of stationIssues) ctx.errors.push({ file, line: lineOf(issue.node, start), field: issue.field, message: issue.message, ...(issue.pending && { kind: 'poste' as const }) });
     return;
   }
   /** Fichier référencé (prompt_file, command) : signé et surveillé même introuvable. */

@@ -37,7 +37,7 @@ Dans l'ordre de la sortie :
 | `config` | `config.yaml` lisible, sans clé refusée |
 | `build` | `dist\index.html` présent et plus récent que `web\` |
 | `fournisseurs`, `fournisseur:<nom>` | Fichier des accords lisible ; état de chaque fournisseur (chargé, en attente, refusé, absent, invalide) ; copies écartées (`fournisseur:<nom>:copies`) |
-| `valeurs-poste` | Valeurs de poste réglées et valides (ADR-0065) ; une facultative non réglée est citée, sans écart (#231). Une valeur citée par une action mais pas encore en place (dossier pas créé, clone pas fait) est un écart facultatif, comptée une fois : les actions qui la citent sont retirées, et le diagnostic du fournisseur dit si elle bloque (#227). Une erreur du bloc `poste:` est bloquante |
+| `valeurs-poste` | Valeurs de poste réglées et valides (ADR-0065) ; une facultative non réglée est citée, sans écart (#231). Une valeur citée par une action mais pas encore en place (requise non réglée, dossier pas créé, clone pas fait) est un écart facultatif, comptée une fois par fournisseur : les actions qui la citent sont retirées, et le diagnostic du fournisseur dit si elle bloque (#227). Une erreur du bloc `poste:` est bloquante ; une valeur refusée (forme, genre) reste une erreur du registre |
 | `registre` | Autres erreurs de manifeste (hors valeurs de poste) |
 | `taches` | Tâches planifiées qui lancent une action inconnue, ou dont `node.exe` ou `cli.ts` a disparu |
 | `serveur` | Le serveur répond sur `http://127.0.0.1:<port>/api/health` et sert le commit du clone (#50) |
@@ -48,7 +48,7 @@ Dans l'ordre de la sortie :
 
 Un id déjà vu reçoit un suffixe (`#2`, `#3`…) : les ids de la sortie sont uniques.
 
-Quand le serveur répond, `claude` et `login` prennent sa réponse : il tourne hors de l'app desktop, comme les runs. Le diagnostic ne lance jamais `claude` : toute instance réécrit `~\.claude.json`. Sans serveur, le login est donc « à vérifier » par `claude auth status`. Le serveur date son dernier verdict sur le login (`claude.loginCheckedAt` de `/api/health`) : tant qu'il n'en a pas (sonde en vol, ou `claude` installé après son démarrage), le diagnostic le dit et il suffit de le relancer une minute plus tard. Un login absent est relu toutes les 30 secondes : après `claude auth login`, le diagnostic le voit dans la minute (#227).
+Quand le serveur répond, `claude` et `login` prennent sa réponse : il tourne hors de l'app desktop, comme les runs. Le diagnostic ne lance jamais `claude` : toute instance réécrit `~\.claude.json`. Sans serveur, le login est donc « à vérifier » par `claude auth status`. Le serveur date son dernier verdict sur le login (`claude.loginCheckedAt` de `/api/health`) : tant qu'il n'en a pas (sonde en vol, ou `claude` installé après son démarrage), le diagnostic le dit et il suffit de le relancer une minute plus tard. Un login absent est relu toutes les 30 secondes pendant 15 minutes : après `claude auth login`, le diagnostic le voit dans la minute (#227).
 
 Le diagnostic ne lit aucun secret : ni le login (seulement le verdict du serveur), ni la ligne de commande des processus, ni la valeur d'une variable.
 

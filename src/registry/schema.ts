@@ -398,7 +398,7 @@ export type Action = ClaudeAction | ScriptAction | CloudTriggerAction;
 export interface RegistryIssue extends SourceLocation {
   field?: string;
   message: string;
-  /** `poste` : valeur de poste ou de l'OS non substituée (ADR-0065), portée par le champ où elle est citée (#227). */
+  /** `poste` : valeur de poste pas encore en place (requise non réglée, chemin introuvable, ADR-0065), portée par le champ où elle est citée (#227). */
   kind?: 'poste';
 }
 

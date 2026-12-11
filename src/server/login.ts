@@ -26,6 +26,11 @@ export const LOGIN_TTL_MS = 5 * 60_000;
  */
 export const LOGIN_RETRY_MS = 30_000;
 /**
+ * Durée de la relecture rapide, comptée depuis le premier résultat en attente d'affilée : au-delà, retour au cache de
+ * 5 min. Un poste laissé sans login ne lance pas `claude auth status` (qui réécrit `~\.claude.json`) toutes les 30 s.
+ */
+export const LOGIN_RETRY_WINDOW_MS = 15 * 60_000;
+/**
  * Au-delà, la sonde est tuée : avertissement « claude lent ». 60 s et non 15 : tuée en pleine écriture de
  * `~\.claude.json`, elle laisse un temporaire `.claude.json.tmp.*` dans le dossier de l'utilisateur.
  */
@@ -268,6 +273,8 @@ export class LoginProbe {
   private inFlight: Promise<void> | null = null;
   /** Échecs techniques d'affilée hors délai dépassé (remis à zéro par tout résultat explicite, inchangés par un délai dépassé). */
   private failures = 0;
+  /** Début de la série de résultats en attente (claude introuvable, non connecté) ; null hors série. */
+  private waitingSince: number | null = null;
   private readonly abort = new AbortController();
   private stopped = false;
 
@@ -289,6 +296,8 @@ export class LoginProbe {
       }
       if (!this.stopped) {
         this.last = { at: this.now(), outcome };
+        const waiting = outcome.kind === 'missing' || (outcome.kind === 'status' && !outcome.status.loggedIn);
+        this.waitingSince = waiting ? this.waitingSince ?? this.last.at : null;
         if (outcome.kind !== 'failed') this.failures = 0;
         else if (!outcome.timedOut) this.failures += 1;
       }
@@ -305,9 +314,8 @@ export class LoginProbe {
 
   healthErrors(): LoginHealthError[] {
     const now = this.now();
-    const outcome = this.last?.outcome;
-    const waiting = outcome !== undefined && (outcome.kind === 'missing' || (outcome.kind === 'status' && !outcome.status.loggedIn));
-    const ttl = waiting ? Math.min(this.ttlMs, LOGIN_RETRY_MS) : this.ttlMs;
+    const fast = this.waitingSince !== null && now - this.waitingSince < LOGIN_RETRY_WINDOW_MS;
+    const ttl = fast ? Math.min(this.ttlMs, LOGIN_RETRY_MS) : this.ttlMs;
     if (this.last === null || now - this.last.at >= ttl) void this.refresh();
     return this.last ? loginHealthErrors(this.last.outcome, this.last.at, now, this.failures) : [];
   }

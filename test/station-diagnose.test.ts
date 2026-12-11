@@ -141,6 +141,11 @@ describe('stationValuesControl et registryControl', () => {
     const registry = registryControl({ errors: pending, warnings: [], actions: [] });
     assert.match(registry.constat, /1 erreur\(s\) : actions\[0\]\.command : fichier introuvable$/);
   });
+  it('même nom de valeur chez deux fournisseurs : deux lignes', () => {
+    const other = { ...substitution('args', 5, 'specs'), file: 'autre/actions.yaml' };
+    assert.match(stationValuesControl([...pending, other]).constat, /^3 valeur\(s\) de poste/);
+  });
+
   it('une erreur de déclaration du bloc poste: reste bloquante', () => {
     const control = stationValuesControl([...pending, errors[0]!]);
     assert.equal(control.gravite, 'bloquant');
@@ -265,6 +270,8 @@ describe('parseHealth', () => {
     assert.equal(parseHealth({ claude: { found: true, loginCheckedAt: null }, errors: [] })?.claude.loginCheckedAt, null);
     assert.equal(parseHealth({ claude: { found: true, loginCheckedAt: '2026-12-09T09:59:50.000Z' }, errors: [] })?.claude.loginCheckedAt, '2026-12-09T09:59:50.000Z');
     assert.equal(parseHealth({ claude: { found: true, loginCheckedAt: 'hier' }, errors: [] })?.claude.loginCheckedAt, null);
+    assert.equal(parseHealth({ claude: { found: true, loginCheckedAt: '2026-12-09T09:59:50Z (texte)' }, errors: [] })?.claude.loginCheckedAt, null);
+    assert.equal(parseHealth({ claude: { found: true, loginCheckedAt: '2026-12-09T10:59:50+01:00' }, errors: [] })?.claude.loginCheckedAt, '2026-12-09T09:59:50.000Z', 'normalisé, jamais repris tel quel');
     assert.equal(parseHealth({ claude: { found: true }, errors: [], commit: 'pas un commit' })?.commit, null);
     assert.equal(parseHealth({ claude: { found: true }, errors: [], empreinte: '0123456789abcdef' })?.empreinte, '0123456789abcdef');
     assert.equal(parseHealth({ claude: { found: true }, errors: [], empreinte: 3 })?.empreinte, null);

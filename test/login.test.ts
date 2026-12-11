@@ -10,7 +10,7 @@ import { createApp } from '../src/server/app.ts';
 import type { IndexReader } from '../src/server/app.ts';
 import { resetConfigCache } from '../src/config.ts';
 import {
-  LOGIN_DEBUG_MAX_BYTES, LOGIN_FIX, LOGIN_RETRY_MS, LOGIN_SLOW_MS, LOGIN_TIMEOUT_MS, LOGIN_TTL_MS, LoginProbe, loginHealthErrors, parseAuthStatus, runAuthStatus,
+  LOGIN_DEBUG_MAX_BYTES, LOGIN_FIX, LOGIN_RETRY_MS, LOGIN_RETRY_WINDOW_MS, LOGIN_SLOW_MS, LOGIN_TIMEOUT_MS, LOGIN_TTL_MS, LoginProbe, loginHealthErrors, parseAuthStatus, runAuthStatus,
 } from '../src/server/login.ts';
 import type { LoginOutcome } from '../src/server/login.ts';
 import { MarksStore } from '../src/server/marks.ts';
@@ -310,6 +310,26 @@ describe('login — sonde sans verdict (#227, passe 1)', () => {
     clock += LOGIN_RETRY_MS;
     probe.healthErrors();
     assert.equal(calls, 3, 'connecté : cache de 5 minutes');
+  });
+
+  it('poste laissé sans login : relecture rapide bornée à 15 min, puis cache de 5 min', async () => {
+    let clock = NOW;
+    let calls = 0;
+    const probe = new LoginProbe({ run: async () => { calls += 1; return status({ loggedIn: false }); }, now: () => clock });
+    await probe.refresh();
+    while (clock + LOGIN_RETRY_MS < NOW + LOGIN_RETRY_WINDOW_MS) {
+      clock += LOGIN_RETRY_MS;
+      probe.healthErrors();
+      await probe.refresh();
+    }
+    const fastCalls = calls;
+    clock = NOW + LOGIN_RETRY_WINDOW_MS + LOGIN_RETRY_MS;
+    probe.healthErrors();
+    await probe.refresh();
+    assert.equal(calls, fastCalls + 1, 'dernière sonde : la fenêtre est passée');
+    clock += LOGIN_RETRY_MS;
+    probe.healthErrors();
+    assert.equal(calls, fastCalls + 1, 'hors fenêtre : plus de relecture à 30 s');
   });
 });
 

@@ -54,7 +54,8 @@ export interface StationDeclaration {
 }
 
 /** `omitted` : facultative non réglée (D476), qui fait tomber l'entrée plutôt que refuser l'action. */
-type Resolved = { ok: true; path: string } | { ok: false; problem: string; omitted?: true };
+/** `pending` : valeur pas encore en place (requise non réglée, chemin introuvable), à mettre en place par l'installation (#227). */
+type Resolved = { ok: true; path: string } | { ok: false; problem: string; omitted?: true; pending?: true };
 
 /** Portée d'un manifeste chargé hors include : ses déclarations, son dossier, les valeurs réglées de son fournisseur. */
 export interface StationScope {
@@ -256,7 +257,7 @@ function resolveUncached(scope: StationScope, name: string): Resolved {
   const raw = configured ?? (declaration.defaut === undefined ? undefined : expandDefault(declaration.defaut, scope.env));
   if (raw === undefined) {
     if (declaration.facultative) return { ok: false, omitted: true, problem: `{{poste.${name}}} : valeur facultative non réglée` };
-    return { ok: false, problem: `{{poste.${name}}} : valeur non réglée ; écrire ${key} (chemin d'${kind}) dans config.yaml` };
+    return { ok: false, pending: true, problem: `{{poste.${name}}} : valeur non réglée ; écrire ${key} (chemin d'${kind}) dans config.yaml` };
   }
   const origin = configured !== undefined ? `${key} de config.yaml` : `défaut du manifeste pour ${key}`;
   const fix = configured !== undefined ? `corriger ${key} dans config.yaml` : `régler ${key} dans config.yaml`;
@@ -272,7 +273,7 @@ function resolveUncached(scope: StationScope, name: string): Resolved {
   }
   if (actual !== declaration.type) {
     const why = actual === 'absent' ? 'introuvable' : signature.state === 'error' && signature.code !== 'EISDIR' ? `illisible (${signature.code})` : `n'est pas ${kind}`;
-    return { ok: false, problem: `{{poste.${name}}} : ${origin} ${why} : ${resolved} ; ${fix}` };
+    return { ok: false, ...(actual === 'absent' && { pending: true as const }), problem: `{{poste.${name}}} : ${origin} ${why} : ${resolved} ; ${fix}` };
   }
   return { ok: true, path: resolved };
 }
@@ -420,6 +421,8 @@ export interface StationIssue {
   field: string;
   node: unknown;
   message: string;
+  /** Valeur pas encore en place (#227) : l'installation la règle ; toute autre erreur est une faute à corriger. */
+  pending?: true;
 }
 
 /** Toute chaîne d'un nœud (récursif) qui porte une référence : refusée hors des champs permis. */
@@ -509,6 +512,9 @@ export function applyStationValues(map: YAMLMap, scope: StationScope): { issues:
       }
     } else scanForbidden(value, key, issues);
   }
+  // Une erreur reprend tel quel le problème de sa valeur : celles des valeurs pas encore en place sont marquées.
+  const pending = new Set([...scope.cache.values()].flatMap((value) => (!value.ok && value.pending ? [value.problem] : [])));
+  for (const issue of issues) if (pending.has(issue.message)) issue.pending = true;
   return { issues, omissions };
 }
 
