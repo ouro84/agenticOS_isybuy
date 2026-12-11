@@ -10,6 +10,12 @@ Une entrée par livraison (PR fusionnée qui change le comportement), la plus r�
 
 Le journal commence avec la porte « mise à jour » (#50).
 
+## 2026-12-11 (#251)
+
+### Changements
+
+- README, guide et `INSTALL.md` : le dépôt d'AgentPO est privé, seul celui d'iZy OS est public. L'invitation de collaborateur sur `ouro84/agentpo` se demande avant l'installation ; son clone est un geste dans un terminal, connexion GitHub par Git Credential Manager.
+
 ## 2026-12-11 (#227)
 
 Corrections de la première passe d'installation sur un poste vierge (Windows Sandbox).
