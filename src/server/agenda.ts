@@ -14,10 +14,18 @@ import type { FeedOptions, FeedState } from './feed.ts';
 import type { IndexedRun, RunIndex } from './index.ts';
 import { brouillonMarkOf } from './marks.ts';
 import { isOpenBlockedOutput } from './open.ts';
+import { ancestorsOf } from './run-outputs.ts';
+
+/** Pièce qui sert de support : `runId` est celui du run qui la **possède** (le dernier run ou son plus proche ancêtre). */
+export interface SupportOutput {
+  runId: string;
+  n: number;
+  name: string;
+}
 
 export type Support =
   | { state: 'running'; runId: string; since: string }
-  | { state: 'ready'; runId: string; at: string; output: { n: number; name: string } | null; pending: boolean }
+  | { state: 'ready'; runId: string; at: string; output: SupportOutput | null; pending: boolean }
   | { state: 'waiting'; runId: string; status: string }
   | { state: 'failed'; runId: string; status: string; at: string };
 
@@ -109,6 +117,23 @@ function acceptsValue(pattern: string, value: string): boolean {
   }
 }
 
+/**
+ * Support d'un run : sa propre pièce ouvrable, sinon celle du plus proche ancêtre qui en a une (une suite sans fichier
+ * propre pointe vers la pièce de la lignée, #250). Sans `get` dans l'index, seules les pièces propres comptent.
+ */
+export function supportOutputOf(entry: IndexedRun, index: { get?: (id: string) => IndexedRun | undefined }): SupportOutput | null {
+  const own = supportOutput(entry.meta.outputs);
+  if (own) return { runId: entry.folder, ...own };
+  const get = index.get;
+  if (!get) return null;
+  // Rappel enveloppé : `get` est une méthode de la classe RunIndex, elle ne se détache pas de son objet.
+  for (const ancestor of ancestorsOf({ get: (id) => get.call(index, id) }, entry)) {
+    const found = supportOutput(ancestor.meta.outputs);
+    if (found) return { runId: ancestor.folder, ...found };
+  }
+  return null;
+}
+
 export class AgendaService {
   private readonly feed: ProvidedFeed<Agenda>;
   private readonly options: AgendaOptions;
@@ -182,7 +207,7 @@ export class AgendaService {
       const index = this.options.index;
       const brouillon = isBrouillonRun(entry, { get: (id) => index.get?.(id), ...(index.rootOf && { rootOf: (id: string) => index.rootOf!(id) }) });
       const pending = isBrouillonPending({ status, brouillon, childrenCount: children.length, mark: brouillonMarkOf(entry.marks.brouillon) });
-      return { state: 'ready', runId: entry.folder, at, output: supportOutput(entry.meta.outputs), pending };
+      return { state: 'ready', runId: entry.folder, at, output: supportOutputOf(entry, index), pending };
     }
     if (WAITING.has(status)) return { state: 'waiting', runId: entry.folder, status };
     return { state: 'failed', runId: entry.folder, status, at };
