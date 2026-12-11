@@ -119,6 +119,38 @@ describe('stationValuesControl et registryControl', () => {
     assert.match(control.constat, /fichier introuvable/);
     assert.doesNotMatch(control.constat, /codeIsybuy/);
   });
+
+  // #227, passe 1 : une valeur de poste pas encore en place donne une erreur par champ et par action qui la cite, portée
+  // par le champ substitué (args, add_dirs…). Elle relève de valeurs-poste, comptée une fois par valeur.
+  const substitution = (field: string, line: number, name: string) => ({
+    file: 'actions.yaml', line, field, kind: 'poste' as const,
+    message: `{{poste.${name}}} : défaut du manifeste pour poste.AgentPO.${name} introuvable : C:\\izy\\${name} ; régler poste.AgentPO.${name} dans config.yaml`,
+  });
+  const pending = [
+    substitution('args', 10, 'grapheProd'), substitution('add_dirs', 10, 'grapheProd'), substitution('args', 40, 'grapheProd'),
+    substitution('add_dirs', 70, 'specs'),
+    { file: 'a.yaml', line: 1, field: 'actions[0].command', message: 'fichier introuvable' },
+  ];
+  it('valeurs de poste pas en place : comptées par valeur, écart facultatif, hors du registre', () => {
+    const control = stationValuesControl(pending);
+    assert.deepEqual([control.etat, control.gravite, control.correction?.code], ['ecart', 'facultatif', 'regler-valeur-poste']);
+    assert.match(control.constat, /^2 valeur\(s\) de poste/);
+    assert.equal(control.constat.match(/grapheProd introuvable/g)?.length, 1);
+    assert.match(control.constat, /specs introuvable/);
+    assert.doesNotMatch(control.constat, /fichier introuvable|^args :|add_dirs :/);
+    const registry = registryControl({ errors: pending, warnings: [], actions: [] });
+    assert.match(registry.constat, /1 erreur\(s\) : actions\[0\]\.command : fichier introuvable$/);
+  });
+  it('même nom de valeur chez deux fournisseurs : deux lignes', () => {
+    const other = { ...substitution('args', 5, 'specs'), file: 'autre/actions.yaml' };
+    assert.match(stationValuesControl([...pending, other]).constat, /^3 valeur\(s\) de poste/);
+  });
+
+  it('une erreur de déclaration du bloc poste: reste bloquante', () => {
+    const control = stationValuesControl([...pending, errors[0]!]);
+    assert.equal(control.gravite, 'bloquant');
+    assert.match(control.constat, /poste\.AgentPO\.codeIsybuy/);
+  });
 });
 
 describe('tasksControl', () => {
@@ -209,6 +241,15 @@ describe('loginControl', () => {
     assert.equal(loginControl({ health: { ...HEALTH_OK, startedAt: null }, appDesktop: false, claudeFound: true, now: NOW }).etat, 'avertissement');
   });
 
+  it('serveur qui dit l’heure de son verdict (#227) : sans verdict, relancer ; avec, ok daté', () => {
+    const none = loginControl({ health: { ...HEALTH_OK, claude: { ...HEALTH_OK.claude, loginCheckedAt: null } }, appDesktop: false, claudeFound: true, now: NOW });
+    assert.deepEqual([none.etat, none.gravite, none.correction?.code], ['avertissement', 'bloquant', 'relancer-diagnostic']);
+    assert.match(none.constat, /pas encore vérifié/);
+    const checked = loginControl({ health: { ...HEALTH_OK, startedAt: '2026-12-09T09:59:30.000Z', claude: { ...HEALTH_OK.claude, loginCheckedAt: '2026-12-09T09:59:50.000Z' } }, appDesktop: false, claudeFound: true, now: NOW });
+    assert.equal(checked.etat, 'ok', 'un verdict lu suffit, même juste après le démarrage');
+    assert.match(checked.constat, /vérifié par le serveur/);
+  });
+
   it('sans serveur : jamais claude lancé par le diagnostic, login à vérifier', () => {
     const app = loginControl({ health: null, appDesktop: true, claudeFound: true, now: NOW });
     assert.deepEqual([app.etat, app.correction?.code, app.correction?.mode], ['avertissement', 'verifier-login-hors-app', 'terminal']);
@@ -226,6 +267,11 @@ describe('parseHealth', () => {
     const health = parseHealth({ claude: { found: true, via: 'npm', path: 'C:\\x' }, errors: [{ id: 'login', message: 'm', level: 'warning' }, 3], startedAt: 'hier' });
     assert.deepEqual(health, { claude: { found: true, via: 'npm' }, errors: [{ id: 'login', message: 'm', level: 'warning' }], startedAt: 'hier', commit: null, empreinte: null });
     assert.equal(parseHealth({ claude: { found: true }, errors: [], commit: 'e'.repeat(40) })?.commit, 'e'.repeat(40));
+    assert.equal(parseHealth({ claude: { found: true, loginCheckedAt: null }, errors: [] })?.claude.loginCheckedAt, null);
+    assert.equal(parseHealth({ claude: { found: true, loginCheckedAt: '2026-12-09T09:59:50.000Z' }, errors: [] })?.claude.loginCheckedAt, '2026-12-09T09:59:50.000Z');
+    assert.equal(parseHealth({ claude: { found: true, loginCheckedAt: 'hier' }, errors: [] })?.claude.loginCheckedAt, null);
+    assert.equal(parseHealth({ claude: { found: true, loginCheckedAt: '2026-12-09T09:59:50Z (texte)' }, errors: [] })?.claude.loginCheckedAt, null);
+    assert.equal(parseHealth({ claude: { found: true, loginCheckedAt: '2026-12-09T10:59:50+01:00' }, errors: [] })?.claude.loginCheckedAt, '2026-12-09T09:59:50.000Z', 'normalisé, jamais repris tel quel');
     assert.equal(parseHealth({ claude: { found: true }, errors: [], commit: 'pas un commit' })?.commit, null);
     assert.equal(parseHealth({ claude: { found: true }, errors: [], empreinte: '0123456789abcdef' })?.empreinte, '0123456789abcdef');
     assert.equal(parseHealth({ claude: { found: true }, errors: [], empreinte: 3 })?.empreinte, null);

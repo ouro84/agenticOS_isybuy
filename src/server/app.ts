@@ -436,7 +436,7 @@ export interface AppOptions {
   /** Configuration par utilisateur (ADR-0026) : erreurs et avertissements pour /api/health, sans chemin absolu. */
   config?: { healthErrors(): { id: string; message: string; fix?: string; at: string }[] };
   /** Sonde du login claude.ai (#34, D6) : erreurs du dernier résultat, sans jamais bloquer ; sans elle, rien. */
-  login?: { healthErrors(): HealthEntry[] };
+  login?: { healthErrors(): HealthEntry[]; checkedAt?(): number | null };
   /** Sonde des connecteurs claude.ai (#34, D12, lot B) : analyse du dernier CR de son action ; sans elle, rien. */
   connectors?: ConnectorsHealth;
   /** Avis de mise à jour (#225, ADR-0069) ; sans lui, GET /api/mise-a-jour répond l'avis coupé et le POST 409. */
@@ -675,7 +675,11 @@ export function createApp(options: AppOptions): Hono {
       runs: reading.runs().length,
       errors,
       // Jamais de chemin absolu : seulement la voie par laquelle claude a été trouvé.
-      claude: { found: claude.path !== null, via: claude.via },
+      // Heure du dernier verdict de la sonde, lue par le diagnostic du poste (#227) : null tant qu'aucun état n'est lu.
+      claude: {
+        found: claude.path !== null, via: claude.via,
+        ...(options.login?.checkedAt && { loginCheckedAt: ((at) => (at === null ? null : new Date(at).toISOString()))(options.login.checkedAt()) }),
+      },
       search: indexed,
       startedAt: index.startedAt,
       // Commit que ce processus sert (D507) : le diagnostic le compare au clone, l'avis de mise à jour (#225) à l'amont.

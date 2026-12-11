@@ -21,6 +21,16 @@ import { stateDir } from '../runs/store.ts';
 /** Durée de validité d'un résultat. */
 export const LOGIN_TTL_MS = 5 * 60_000;
 /**
+ * Validité d'un résultat qui attend un geste : claude introuvable (installé après le démarrage du serveur) ou non
+ * connecté (login fait ensuite dans un terminal). Le diagnostic voit le geste au bout de 30 s, pas 5 min (#227).
+ */
+export const LOGIN_RETRY_MS = 30_000;
+/**
+ * Durée de la relecture rapide, comptée depuis le premier résultat en attente d'affilée : au-delà, retour au cache de
+ * 5 min. Un poste laissé sans login ne lance pas `claude auth status` (qui réécrit `~\.claude.json`) toutes les 30 s.
+ */
+export const LOGIN_RETRY_WINDOW_MS = 15 * 60_000;
+/**
  * Au-delà, la sonde est tuée : avertissement « claude lent ». 60 s et non 15 : tuée en pleine écriture de
  * `~\.claude.json`, elle laisse un temporaire `.claude.json.tmp.*` dans le dossier de l'utilisateur.
  */
@@ -263,6 +273,8 @@ export class LoginProbe {
   private inFlight: Promise<void> | null = null;
   /** Échecs techniques d'affilée hors délai dépassé (remis à zéro par tout résultat explicite, inchangés par un délai dépassé). */
   private failures = 0;
+  /** Début de la série de résultats en attente (claude introuvable, non connecté) ; null hors série. */
+  private waitingSince: number | null = null;
   private readonly abort = new AbortController();
   private stopped = false;
 
@@ -284,6 +296,8 @@ export class LoginProbe {
       }
       if (!this.stopped) {
         this.last = { at: this.now(), outcome };
+        const waiting = outcome.kind === 'missing' || (outcome.kind === 'status' && !outcome.status.loggedIn);
+        this.waitingSince = waiting ? this.waitingSince ?? this.last.at : null;
         if (outcome.kind !== 'failed') this.failures = 0;
         else if (!outcome.timedOut) this.failures += 1;
       }
@@ -293,9 +307,16 @@ export class LoginProbe {
     return this.inFlight;
   }
 
+  /** Instant du dernier verdict sur le login (état lu par `claude auth status`) ; null sans verdict. */
+  checkedAt(): number | null {
+    return this.last !== null && this.last.outcome.kind === 'status' ? this.last.at : null;
+  }
+
   healthErrors(): LoginHealthError[] {
     const now = this.now();
-    if (this.last === null || now - this.last.at >= this.ttlMs) void this.refresh();
+    const fast = this.waitingSince !== null && now - this.waitingSince < LOGIN_RETRY_WINDOW_MS;
+    const ttl = fast ? Math.min(this.ttlMs, LOGIN_RETRY_MS) : this.ttlMs;
+    if (this.last === null || now - this.last.at >= ttl) void this.refresh();
     return this.last ? loginHealthErrors(this.last.outcome, this.last.at, now, this.failures) : [];
   }
 

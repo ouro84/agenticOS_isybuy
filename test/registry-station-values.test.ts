@@ -196,6 +196,17 @@ describe('valeurs de poste : refus (D437, D438, D443)', () => {
     }
   });
 
+  it('#227 : seule une valeur pas encore en place (introuvable, non réglée) est marquée kind poste', () => {
+    const b = bench(`${DECLARE}actions:\n${claude('spec', "    allowedTools: ['Bash(git -C {{poste.code}} log *)', 'Bash({{poste.python}} *)']\n")}`);
+    const pending = (values: Record<string, string>) => load(b, { AgentX: values }).errors.map((issue) => issue.kind ?? 'autre');
+    assert.deepEqual(pending({ code: path.join(b.root, 'absent'), python: b.python }), ['poste'], 'dossier pas encore créé');
+    assert.deepEqual(pending({ python: b.python }), ['poste'], 'valeur requise non réglée');
+    assert.deepEqual(pending({ code: 'dev\\ibatsolution', python: b.python }), ['autre'], 'valeur refusée : faute à corriger');
+    assert.deepEqual(pending({ code: b.python, python: b.python }), ['autre'], 'mauvais genre');
+    const undeclared = bench(`${DECLARE}actions:\n${claude('a', "    add_dirs: ['{{poste.inconnu}}']\n")}`);
+    assert.deepEqual(load(undeclared, { AgentX: { code: undeclared.code, python: undeclared.python } }).errors.map((issue) => issue.kind ?? 'autre'), ['autre'], 'faute du manifeste');
+  });
+
   it('allowedTools : référence hors des parenthèses d\'une règle Outil(…) refusée', () => {
     const b = bench(`${DECLARE}actions:\n${claude('nu', "    allowedTools: ['{{poste.code}}']\n")}${claude('tete', "    allowedTools: ['Bash{{poste.code}}(git *)']\n")}${claude('ouvert', "    allowedTools: ['Bash(git -C {{poste.code}} log *']\n")}${claude('entre', "    allowedTools: ['Read(a) {{poste.code}} Edit(b)']\n")}${claude('interieur', "    allowedTools: ['Bash(x (y) {{poste.code}})']\n")}`);
     const registry = load(b, { AgentX: { code: b.code, python: b.python } });

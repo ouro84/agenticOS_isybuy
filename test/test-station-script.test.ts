@@ -67,6 +67,12 @@ describe('Test-Station.ps1 : fichier', () => {
     assert.ok(readFileSync(SCRIPT).every((byte) => byte < 0x80));
   });
 
+  it('winget : la source winget, jamais msstore (#227, passe 1 : code 59 dans la source msstore)', () => {
+    const lines = readFileSync(SCRIPT, 'utf8').split('\n').filter((line) => /"winget \$?\w+ --id/.test(line));
+    assert.ok(lines.length > 0);
+    for (const line of lines) assert.match(line, /--source winget/, line.trim());
+  });
+
   it('aucun verbe d’écriture, d’installation ni de téléchargement dans le script lui-même', () => {
     const code = readFileSync(SCRIPT, 'utf8').replace(/<#[\s\S]*?#>/, '').split('\n').filter((line) => !line.trim().startsWith('#')).join('\n');
     for (const verb of ['Set-Content', 'Add-Content', 'Out-File', 'New-Item', 'Remove-Item', 'Copy-Item', 'Move-Item', 'Set-ItemProperty',

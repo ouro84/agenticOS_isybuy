@@ -190,7 +190,7 @@ $hasWinget = $null -ne (Get-Command winget -CommandType Application -ErrorAction
 function Add-WingetControl {
     param([string]$Id, [string]$Constat, [string]$Code, [string]$Verb, [string]$Package)
     if ($hasWinget) {
-        Add-Control $Id 'ecart' 'bloquant' $Constat $Code 'commande' "winget $Verb --id $Package -e $WINGET_ACCEPT"
+        Add-Control $Id 'ecart' 'bloquant' $Constat $Code 'commande' "winget $Verb --id $Package -e --source winget $WINGET_ACCEPT"
     } else {
         Add-Control $Id 'ecart' 'bloquant' ($Constat + ' ; winget est absent (App Installer du Microsoft Store)') $Code 'info'
     }

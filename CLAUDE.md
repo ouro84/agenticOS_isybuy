@@ -16,7 +16,7 @@ Les docs sont volumineuses (guide 220 Ko, ADR 570 Ko) : ne jamais lire un docume
 - `docs/bascule-routines.md` : procédure pour passer une routine AgentPO d'`Invoke-Routine.ps1` à `izy-os run` (M5, R23). Geste d'Arnaud : runs réels et tâches planifiées.
 - `docs/pieges.md` : pièges vérifiés du poste et de Claude Code, une section par piège (index plus bas).
 - `.paul/` : état du jalon et du plan en cours (méthode PAUL, comme AgentPO). `STATE.md` garde le présent ; ce qui est achevé part dans `.paul/archive/STATE-historique.md`.
-- GitHub : repo privé `ouro84/izy-os` (ancien nom `agenticOS_isybuy`, redirigé), projet [« AgenticOS — Roadmap »](https://github.com/users/ouro84/projects/9) (vues Kanban et Roadmap). Un jalon de la roadmap = un milestone GitHub.
+- GitHub : repo public `ouro84/izy-os` (ancien nom `agenticOS_isybuy`, redirigé), projet [« AgenticOS — Roadmap »](https://github.com/users/ouro84/projects/9) (vues Kanban et Roadmap). Un jalon de la roadmap = un milestone GitHub.
 
 ## Traçabilité des sessions
 
@@ -81,7 +81,7 @@ Détail dans `docs/pieges.md`, une section par piège : la lire avant de toucher
 - Docs, commentaires de haut niveau et messages de commit en français ; identifiants de code en anglais.
 - Stack : Node 24 + TypeScript (types retirés nativement côté serveur), Hono, React + Vite + Motion + cmdk + Radix (ADR-0007). La direction visuelle passe par le skill `/impeccable:impeccable` (plugin `impeccable`), jamais par l'ancienne copie `/anthropic-skills:impeccable`.
 - Le style compte autant que la fonction : une interface terne est un défaut produit, pas un détail (voir PRD, section « Expérience »).
-- CI locale avant tout push (règle d'Arnaud du 24 novembre 2026, #32) : `npm run ci` (typecheck, suite complète lancée seule et veille bloquée, build) doit être vert avant chaque `git push`. Les minutes GitHub Actions Windows du repo privé sont comptées double ; une passe rouge évitable les gaspille. Une PR de docs seules (`docs/`, `.paul/`, `*.md`) ne lance pas de CI (`paths-ignore` du workflow). La CI ne tourne que sur les PR, jamais sur un push dans `main` : une PR n'est donc fusionnée qu'à jour de `main` et avec sa CI verte. Regrouper : une PR par lot de travail, corrections de revue comprises dans le même push, jamais une PR par petit correctif (18 passes en 5 h le 24 novembre : trop).
+- CI locale avant tout push (règle d'Arnaud du 24 novembre 2026, #32) : `npm run ci` (typecheck, suite complète lancée seule et veille bloquée, build) doit être vert avant chaque `git push`. Une passe rouge évitable gaspille des minutes GitHub Actions Windows (comptées double tant que le repo était privé). Une PR de docs seules (`docs/`, `.paul/`, `*.md`) ne lance pas de CI (`paths-ignore` du workflow). La CI ne tourne que sur les PR, jamais sur un push dans `main` : une PR n'est donc fusionnée qu'à jour de `main` et avec sa CI verte. Regrouper : une PR par lot de travail, corrections de revue comprises dans le même push, jamais une PR par petit correctif (18 passes en 5 h le 24 novembre : trop).
 - Journal des versions (D421, D509) : toute PR qui change le comportement d'un poste installé ajoute son entrée en tête de `CHANGELOG.md`, `## AAAA-MM-JJ (#n)`, avec les rubriques « Ajouts », « Changements » et, si un poste existant a un geste à faire, « Migration ». Une migration ne cite que des commandes existantes, et un état ne se réécrit que par son seul écrivain (ADR-0068). Un test vérifie le format, pas la présence de l'entrée.
 
 ## graphify

@@ -23,7 +23,7 @@ Le code est public, mais l'outil est conçu pour le poste et l'organisation de s
 
 iZy OS ne contient aucun savoir métier. Les consignes, les skills et les scripts d'une action restent chez son fournisseur, qui les déclare dans un manifeste. Livré seul, iZy OS n'embarque que quelques actions de plomberie, comme la santé des connecteurs claude.ai. Pour écrire ton propre fournisseur, voir [Déclarer un fournisseur](docs/guide/14-declarer-une-action/05-declarer-un-fournisseur.md).
 
-Le seul fournisseur que propose la procédure d'installation est AgentPO, qui rassemble des actions pour les Product Owners : refinement, spécifications, rituels, releases, usage, veille, suivi client. Son dépôt, `ouro84/agentpo`, est privé : l'auteur en donne l'accès. `ouro84/izy-os`, lui, est public.
+Le seul fournisseur que propose la procédure d'installation est AgentPO, qui rassemble des actions pour les Product Owners : refinement, spécifications, rituels, releases, usage, veille, suivi client. Son dépôt, `ouro84/agentpo`, est public, comme `ouro84/izy-os` : aucun compte GitHub n'est demandé.
 
 ## Prérequis
 
@@ -32,7 +32,7 @@ iZy OS est un projet perso. La procédure d'installation suppose :
 - un PC Windows 11 (le diagnostic du poste tourne sous PowerShell 5.1, et les tâches passent par le Planificateur de tâches) ;
 - Claude Code, dans l'onglet Code de l'app desktop Claude ou en ligne de commande avec `claude` ;
 - un compte claude.ai de l'organisation de l'auteur, où la procédure fait brancher les connecteurs Notion, Atlassian et Microsoft 365 ;
-- l'accès en lecture à `ouro84/agentpo` sur GitHub, à demander à l'auteur avant l'installation : sans lui, la procédure s'arrête ;
+- pour AgentPO, l'accès à l'espace Bitbucket `ibatsolution` (code iSYBUY) et à la bibliothèque SharePoint de l'équipe produit qui publie les graphes, à demander avant l'installation ;
 - Git, et Node 24 ou plus : la procédure te propose de les installer avec winget.
 
 Sans ce compte et sans cet accès, iZy OS ne s'installe pas de bout en bout. Tu peux quand même lire le code et la documentation.

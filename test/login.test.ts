@@ -10,7 +10,7 @@ import { createApp } from '../src/server/app.ts';
 import type { IndexReader } from '../src/server/app.ts';
 import { resetConfigCache } from '../src/config.ts';
 import {
-  LOGIN_DEBUG_MAX_BYTES, LOGIN_FIX, LOGIN_SLOW_MS, LOGIN_TIMEOUT_MS, LOGIN_TTL_MS, LoginProbe, loginHealthErrors, parseAuthStatus, runAuthStatus,
+  LOGIN_DEBUG_MAX_BYTES, LOGIN_FIX, LOGIN_RETRY_MS, LOGIN_RETRY_WINDOW_MS, LOGIN_SLOW_MS, LOGIN_TIMEOUT_MS, LOGIN_TTL_MS, LoginProbe, loginHealthErrors, parseAuthStatus, runAuthStatus,
 } from '../src/server/login.ts';
 import type { LoginOutcome } from '../src/server/login.ts';
 import { MarksStore } from '../src/server/marks.ts';
@@ -258,7 +258,8 @@ describe('login — cache et sonde unique', () => {
     probe.healthErrors();
     const refreshing = probe.refresh();
     assert.equal(calls.length, 1, 'une seule sonde malgré trois demandes');
-    calls[0](status({ loggedIn: false }));
+    // Connecté, login qui expire bientôt : un verdict avec alerte, gardé 5 minutes (non connecté : voir LOGIN_RETRY_MS).
+    calls[0](status({ loginExpiresAt: new Date(NOW + 2 * DAY).toISOString() }));
     await refreshing;
     assert.equal(probe.healthErrors()[0]?.id, 'login');
     assert.equal(calls.length, 1, 'résultat frais : pas de nouvelle sonde');
@@ -286,6 +287,52 @@ describe('login — cache et sonde unique', () => {
   });
 });
 
+describe('login — sonde sans verdict (#227, passe 1)', () => {
+  it('claude introuvable ou non connecté : nouvelle sonde après 30 s, pas 5 min ; verdict daté seulement pour un état lu', async () => {
+    let clock = NOW;
+    const outcomes: LoginOutcome[] = [{ kind: 'missing' }, status({ loggedIn: false }), status({})];
+    let calls = 0;
+    const probe = new LoginProbe({ run: async () => { calls += 1; return outcomes.shift()!; }, now: () => clock });
+    assert.equal(probe.checkedAt(), null, 'aucune sonde encore');
+    await probe.refresh();
+    assert.equal(probe.checkedAt(), null, 'claude introuvable : aucun verdict sur le login');
+    clock += LOGIN_RETRY_MS;
+    probe.healthErrors();
+    await probe.refresh();
+    assert.equal(calls, 2, 'claude installé après le démarrage : relu au bout de 30 s');
+    assert.equal(probe.checkedAt(), clock);
+    assert.equal(probe.healthErrors()[0]?.id, 'login');
+    clock += LOGIN_RETRY_MS;
+    probe.healthErrors();
+    await probe.refresh();
+    assert.equal(calls, 3, 'non connecté : le login fait dans un terminal est vu au bout de 30 s');
+    assert.deepEqual(probe.healthErrors(), []);
+    clock += LOGIN_RETRY_MS;
+    probe.healthErrors();
+    assert.equal(calls, 3, 'connecté : cache de 5 minutes');
+  });
+
+  it('poste laissé sans login : relecture rapide bornée à 15 min, puis cache de 5 min', async () => {
+    let clock = NOW;
+    let calls = 0;
+    const probe = new LoginProbe({ run: async () => { calls += 1; return status({ loggedIn: false }); }, now: () => clock });
+    await probe.refresh();
+    while (clock + LOGIN_RETRY_MS < NOW + LOGIN_RETRY_WINDOW_MS) {
+      clock += LOGIN_RETRY_MS;
+      probe.healthErrors();
+      await probe.refresh();
+    }
+    const fastCalls = calls;
+    clock = NOW + LOGIN_RETRY_WINDOW_MS + LOGIN_RETRY_MS;
+    probe.healthErrors();
+    await probe.refresh();
+    assert.equal(calls, fastCalls + 1, 'dernière sonde : la fenêtre est passée');
+    clock += LOGIN_RETRY_MS;
+    probe.healthErrors();
+    assert.equal(calls, fastCalls + 1, 'hors fenêtre : plus de relecture à 30 s');
+  });
+});
+
 describe('login — /api/health', () => {
   const empty: IndexReader = { epoch: 0, startedAt: '', list: () => [], get: () => undefined, report: () => null, errors: () => [] };
   const make = (login: LoginProbe, found: boolean) => {
@@ -294,7 +341,7 @@ describe('login — /api/health', () => {
       getPort: () => 1, login,
       claude: { find: () => (found ? { path: 'C:\\x\\claude.exe', via: 'npm', tried: ['npm'] } : { path: null, via: null, tried: ['npm'] }) },
     });
-    return async () => (await app.request('/api/health', { headers: { host: '127.0.0.1:1' } })).json() as Promise<{ errors: { id: string; fix?: string }[] }>;
+    return async () => (await app.request('/api/health', { headers: { host: '127.0.0.1:1' } })).json() as Promise<{ errors: { id: string; fix?: string }[]; claude: { loginCheckedAt?: string | null } }>;
   };
 
   it('erreur login avec son fix, sans email ni organisation ; rien quand claude est introuvable', async () => {
@@ -306,5 +353,7 @@ describe('login — /api/health', () => {
     assert.equal(login.fix, 'claude auth login');
     assert.doesNotMatch(JSON.stringify(body), /example\.test|org-factice|orgName|email/);
     assert.equal((await make(real, false)()).errors.some((error) => error.id === 'login'), false, 'pas de doublon avec l’erreur claude');
+    assert.match(body.claude.loginCheckedAt ?? '', /^\d{4}-\d{2}-\d{2}T/, 'heure du verdict');
+    assert.equal((await make(new LoginProbe({ run: async () => ({ kind: 'missing' }) }), true)()).claude.loginCheckedAt, null, 'aucun verdict');
   });
 });

@@ -55,7 +55,8 @@ export interface NodeDiagnostic {
 
 /** Ce que le diagnostic lit de /api/health : jamais de chemin, seulement la voie de claude et les erreurs. */
 export interface HealthReading {
-  claude: { found: boolean; via: string | null };
+  /** `loginCheckedAt` : heure du dernier verdict de la sonde du login (#227) ; null sans verdict ; absent d'un serveur plus ancien. */
+  claude: { found: boolean; via: string | null; loginCheckedAt?: string | null };
   errors: { id: string; message: string; level?: string; fix?: string }[];
   startedAt: string | null;
   /** Commit servi, lu par le serveur à son démarrage (#50, D507) ; null pour un serveur d'avant #50. */
@@ -170,14 +171,23 @@ export function providerControls(providers: readonly ProviderStatus[], consent: 
   return controls;
 }
 
-/** Vrai pour une erreur de valeur de poste (ADR-0065) : champ `poste.<fournisseur>.<nom>` ou `poste`. */
-function isStationIssue(issue: RegistryIssue): boolean {
+/** Erreur du bloc `poste:` d'un manifeste ou de `config.yaml` (ADR-0065) : champ `poste.<fournisseur>.<nom>` ou `poste`. */
+function isStationDeclarationIssue(issue: RegistryIssue): boolean {
   return issue.field !== undefined && (issue.field === 'poste' || issue.field.startsWith('poste.'));
+}
+
+/** Vrai pour une erreur de valeur de poste : déclaration, ou valeur citée qui ne se substitue pas (#227). */
+function isStationIssue(issue: RegistryIssue): boolean {
+  return issue.kind === 'poste' || isStationDeclarationIssue(issue);
 }
 
 /**
  * Valeurs de poste (ADR-0065) : une valeur absente ou invalide fait disparaître les actions qui la citent. Une facultative
  * non réglée (#231, D479) laisse le contrôle vert ; il la cite.
+ *
+ * Une valeur citée qui n'est pas encore en place (dossier pas créé, clone pas fait) donne une erreur par champ et par action
+ * qui la cite : le constat la compte une fois (#227, D551). Elle est facultative ici : la procédure du fournisseur la met en
+ * place, et son propre diagnostic dit lesquelles bloquent. Une erreur de déclaration du bloc `poste:` reste bloquante.
  */
 export function stationValuesControl(errors: readonly RegistryIssue[], actions: readonly Pick<Action, 'provider' | 'stationOmitted'>[] = []): Control {
   const issues = errors.filter(isStationIssue);
@@ -186,9 +196,18 @@ export function stationValuesControl(errors: readonly RegistryIssue[], actions: 
     const tail = omitted.length > 0 ? ` ; facultative(s) non réglée(s) : ${omitted.join(', ')}` : '';
     return ok('valeurs-poste', `aucune valeur de poste manquante ou invalide${tail}`);
   }
+  // Une ligne par valeur : la première erreur qui la cite, sans le champ substitué (le même texte revient pour chaque action).
+  const byValue = new Map<string, string>();
+  for (const issue of issues) {
+    // Une valeur par fournisseur : le fichier du manifeste distingue deux fournisseurs qui nomment pareil une valeur.
+    const named = isStationDeclarationIssue(issue) ? null : /\{\{((?:poste|os)\.[^}]{1,80})\}\}/.exec(issue.message);
+    const key = named ? `${issue.file}\u0000${named[1]!}` : issueText(issue);
+    if (!byValue.has(key)) byValue.set(key, named ? issue.message : issueText(issue));
+  }
   return {
-    id: 'valeurs-poste', etat: 'ecart', gravite: 'bloquant', correction: { code: 'regler-valeur-poste', mode: 'info' },
-    constat: cap(`${issues.length} valeur(s) de poste à régler dans config.yaml : ${listMessages(issues.map(issueText))}`),
+    id: 'valeurs-poste', etat: 'ecart', gravite: issues.some(isStationDeclarationIssue) ? 'bloquant' : 'facultatif',
+    correction: { code: 'regler-valeur-poste', mode: 'info' },
+    constat: cap(`${byValue.size} valeur(s) de poste à régler dans config.yaml ou à mettre en place par la procédure du fournisseur ; les actions qui les citent sont retirées : ${listMessages([...byValue.values()])}`),
   };
 }
 
@@ -322,6 +341,16 @@ export function loginControl(input: LoginInput): Control {
   if (input.health !== null && input.health.claude.found) {
     const fromErrors = loginFromErrors(input.health.errors);
     if (fromErrors !== null) return fromErrors;
+    // Serveur qui date son verdict (#227) : sans verdict, l'absence d'alerte ne prouve rien (claude installé après son
+    // démarrage, première sonde en vol) ; avec, le login est vérifié.
+    const checkedAt = input.health.claude.loginCheckedAt;
+    if (checkedAt === null) {
+      return {
+        id: 'login', etat: 'avertissement', gravite: 'bloquant', correction: { code: 'relancer-diagnostic', mode: 'info' },
+        constat: 'le serveur n\'a pas encore vérifié le login (sonde en cours, ou claude installé après son démarrage) : relancer le diagnostic dans une minute',
+      };
+    }
+    if (checkedAt !== undefined) return ok('login', `login claude.ai vérifié par le serveur (${checkedAt})`);
     const started = input.health.startedAt === null ? Number.NaN : Date.parse(input.health.startedAt);
     if (Number.isNaN(started) || input.now - started < LOGIN_PROBE_GRACE_MS) {
       return {
@@ -359,8 +388,13 @@ export function parseHealth(value: unknown): HealthReading | null {
       message: typeof entry.message === 'string' ? entry.message : '',
       ...(typeof entry.level === 'string' && { level: entry.level }),
     }));
+  const checked = claude.loginCheckedAt;
   return {
-    claude: { found: claude.found, via: typeof claude.via === 'string' ? claude.via : null },
+    claude: {
+      found: claude.found, via: typeof claude.via === 'string' ? claude.via : null,
+      // Donnée relue (ADR-0015) : jamais reprise telle quelle, seulement l'instant normalisé.
+      ...('loginCheckedAt' in claude && { loginCheckedAt: typeof checked === 'string' && checked.length <= 40 && /^\d{4}-\d{2}-\d{2}T/.test(checked) && !Number.isNaN(Date.parse(checked)) ? new Date(checked).toISOString() : null }),
+    },
     errors,
     startedAt: typeof raw.startedAt === 'string' ? raw.startedAt : null,
     commit: typeof raw.commit === 'string' && /^[0-9a-f]{40}$/.test(raw.commit) ? raw.commit : null,
