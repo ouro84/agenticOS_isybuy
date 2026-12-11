@@ -373,9 +373,10 @@ export function createRun(action: Action, params: ParamValues, invocation: RunIn
       ...(link.declencheur ? { declencheur: link.declencheur } : {}),
       ...(link.cloud ? { cloud: link.cloud } : {}),
     };
-    // Sans racine déclarée, l'instantané reste identique à l'octet à celui d'avant #250 ; la relecture remet `[]` (ADR-0015).
-    const { outputRoots, ...snapshotRest } = action;
-    writeJsonAtomic(runPath(id, 'meta.json'), outputRoots.length > 0 ? meta : { ...meta, action: snapshotRest });
+    // Les racines déclarées ne sont jamais écrites dans l'instantané : relues, elles ne fourniraient aucune racine (ADR-0015, la
+    // garde lit le registre courant), et meta.json reste identique à l'octet à celui d'avant #250.
+    const { outputRoots: _roots, ...snapshotRest } = action;
+    writeJsonAtomic(runPath(id, 'meta.json'), { ...meta, action: snapshotRest });
     // Présent même si le run n'écrit rien : un run a toujours ses trois fichiers (R12).
     writeFileSync(runPath(id, 'transcript.jsonl'), '', 'utf8');
     return meta;
