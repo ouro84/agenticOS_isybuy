@@ -4,7 +4,7 @@ iZy OS s'installe et se met à jour par une seule procédure, versionnée dans l
 
 ## Installer
 
-Avant : un compte claude.ai de l'organisation. Les dépôts d'iZy OS et d'AgentPO sont publics sur GitHub ; AgentPO demande l'accès à l'espace Bitbucket `ibatsolution` et à la bibliothèque SharePoint des graphes de l'équipe produit.
+Avant : un compte claude.ai de l'organisation. Le dépôt d'iZy OS est public ; celui d'AgentPO est privé, et l'auteur m'y invite (compte GitHub, invitation acceptée). AgentPO demande aussi l'accès à l'espace Bitbucket `ibatsolution` et à la bibliothèque SharePoint des graphes de l'équipe produit. Le clone d'AgentPO est un geste terminal : je me connecte à GitHub dans le navigateur qu'ouvre Git Credential Manager.
 
 1. Ouvrir une session Claude Code dans son dossier personnel.
 2. Coller le prompt du [README](../../../README.md). Il vérifie Git, demande le dossier d'installation (`%USERPROFILE%\izy` par défaut, jamais dans OneDrive), clone iZy OS, puis fait suivre `INSTALL.md`.
