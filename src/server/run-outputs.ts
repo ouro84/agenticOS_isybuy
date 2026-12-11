@@ -95,8 +95,9 @@ export function inheritedOutputsOf(entry: IndexedRun, context: InheritedContext)
       if (!isOutputPathShape(file)) return;
       const key = keyOf(file);
       if (seen.has(key)) return;
-      seen.add(key);
+      // Une pièce écartée par un plafond ne masque pas la même pièce chez un ancêtre plus loin.
       if (n >= MAX_RUN_OUTPUTS || total + listed.length >= MAX_INHERITED_OUTPUTS) return;
+      seen.add(key);
       listed.push({ n, name: safeDisplayName(file), state: outputStateOf(ancestor.meta, n, action, context.documentsFs, realRootOf) });
     });
     if (listed.length === 0) continue;

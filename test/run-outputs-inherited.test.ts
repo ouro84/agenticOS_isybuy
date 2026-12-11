@@ -150,7 +150,7 @@ describe('ancestorOutputs du détail d’un run', () => {
   it('seuls les ancêtres qui ont au moins une pièce apparaissent', async () => {
     const withoutB = runs.map((run) => (run.folder === 'b' ? fakeRun('b', 'act-b', 'a', []) : run));
     const { detail } = await detailOf(makeApp(withoutB, () => true), 'c');
-    assert.deepEqual(detail.ancestorOutputs!.map((group) => group.runId), ['a', 'r']);
+    assert.deepEqual(detail.ancestorOutputs.map((group) => group.runId), ['a', 'r']);
   });
 
   it('une pièce propre identique à celle d’un ancêtre n’apparaît que dans outputs', async () => {
@@ -158,7 +158,7 @@ describe('ancestorOutputs du détail d’un run', () => {
     const withOwn = runs.map((run) => (run.folder === 'c' ? fakeRun('c', 'act-c', 'b', own) : run));
     const { detail } = await detailOf(makeApp(withOwn, () => true), 'c');
     assert.deepEqual(detail.outputs.map((out) => out.name), ['a.md']);
-    const a = detail.ancestorOutputs!.find((group) => group.runId === 'a')!;
+    const a = detail.ancestorOutputs.find((group) => group.runId === 'a')!;
     assert.deepEqual(a.outputs.map((out) => out.name), ['shared.pptx', 'deck.pptx']);
   });
 
@@ -167,7 +167,7 @@ describe('ancestorOutputs du détail d’un run', () => {
     const sansB = runs.map((run) => (run.folder === 'b' ? fakeRun('b', 'act-b', 'a', [gone]) : run));
     unlinkSync(gone);
     const withRoot = await detailOf(makeApp(sansB, () => true), 'c');
-    const states = (detail: RunDetail, runId: string) => detail.ancestorOutputs!.find((group) => group.runId === runId)!.outputs.map((out) => out.state);
+    const states = (detail: RunDetail, runId: string) => detail.ancestorOutputs.find((group) => group.runId === runId)!.outputs.map((out) => out.state);
     assert.deepEqual(states(withRoot.detail, 'a'), ['ok', 'ok', 'ok']);
     assert.deepEqual(states(withRoot.detail, 'b'), ['absent']);
     // Sans la racine déclarée, les pièces de a sous `sorties` sortent du registre ; r, sous son cwd, reste ok.
@@ -183,7 +183,7 @@ describe('ancestorOutputs du détail d’un run', () => {
   it('boucle dans la lignée (a.parentRunId = c) : la réponse arrive, chaque ancêtre une fois', async () => {
     const looping = runs.map((run) => (run.folder === 'r' ? fakeRun('r', 'act-r', 'c', run.meta.outputs) : run));
     const { detail } = await detailOf(makeApp(looping, () => true), 'c');
-    assert.deepEqual(detail.ancestorOutputs!.map((group) => group.runId), ['b', 'a', 'r']);
+    assert.deepEqual(detail.ancestorOutputs.map((group) => group.runId), ['b', 'a', 'r']);
   });
 
   it('aucun chemin absolu dans le JSON du détail', async () => {
@@ -210,12 +210,12 @@ describe('ancestorOutputs du détail d’un run', () => {
   it('parent absent de l’index : la remontée s’arrête, les ancêtres déjà vus restent', async () => {
     const orphaned = runs.map((run) => (run.folder === 'a' ? fakeRun('a', 'act-a', 'disparu', run.meta.outputs) : run));
     const { detail } = await detailOf(makeApp(orphaned, () => true), 'c');
-    assert.deepEqual(detail.ancestorOutputs!.map((group) => group.runId), ['b', 'a']);
+    assert.deepEqual(detail.ancestorOutputs.map((group) => group.runId), ['b', 'a']);
   });
 
   it('le détail d’un ancêtre garde ses propres sorties : l’héritage ne remonte pas vers les frères ni les descendants', async () => {
     const { detail } = await detailOf(makeApp(runs, () => true), 'a');
-    assert.deepEqual(detail.ancestorOutputs!.map((group) => group.runId), ['r']);
+    assert.deepEqual(detail.ancestorOutputs.map((group) => group.runId), ['r']);
   });
 });
 
@@ -223,14 +223,14 @@ describe('plafonds', () => {
   it('10 ancêtres au plus, 50 pièces au plus au total, les plus proches d’abord', async () => {
     const dir = cwds['act-r']!;
     const runs: IndexedRun[] = [];
-    // 14 ancêtres de 6 pièces chacun : le plafond de 10 groupes tombe avant celui des 50 pièces (60 > 50 → 8 groupes pleins + 2).
+    // 14 ancêtres de 6 pièces chacun : le plafond de 50 pièces tombe avant celui des 10 groupes (8 groupes pleins + 1 de 2 pièces = 9 groupes).
     for (let i = 0; i < 14; i++) {
       const files = Array.from({ length: 6 }, (_, j) => write(dir, `cap/${i}-${j}.md`));
       runs.push(fakeRun(`g${i}`, 'act-r', i === 0 ? null : `g${i - 1}`, files));
     }
     runs.push(fakeRun('leaf', 'act-a', 'g13', []));
     const { detail } = await detailOf(makeApp(runs, () => true), 'leaf');
-    const groups = detail.ancestorOutputs!;
+    const groups = detail.ancestorOutputs;
     assert.equal(MAX_ANCESTOR_GROUPS, 10);
     assert.equal(MAX_INHERITED_OUTPUTS, 50);
     assert.equal(groups.reduce((sum, group) => sum + group.outputs.length, 0), 50);
@@ -239,13 +239,23 @@ describe('plafonds', () => {
     assert.deepEqual(groups.map((group) => group.runId), ['g13', 'g12', 'g11', 'g10', 'g9', 'g8', 'g7', 'g6', 'g5']);
   });
 
+  it('une pièce écartée par le plafond de position (n ≥ 50) chez un ancêtre proche reste visible chez un ancêtre plus loin', async () => {
+    const shared = write(cwds['act-r']!, 'cap3/shared.md');
+    // 50 entrées invalides occupent les positions 0 à 49 : la pièce valide est en position 50, hors plafond.
+    const near = [...Array.from({ length: 50 }, () => 'pas-un-chemin'), shared];
+    const runs = [fakeRun('far', 'act-r', null, [shared]), fakeRun('near', 'act-r', 'far', near), fakeRun('leaf', 'act-a', 'near', [])];
+    const { detail } = await detailOf(makeApp(runs, () => true), 'leaf');
+    assert.deepEqual(detail.ancestorOutputs.map((group) => group.runId), ['far']);
+    assert.deepEqual(detail.ancestorOutputs[0]!.outputs, [{ n: 0, name: 'shared.md', state: 'ok' }]);
+  });
+
   it('10 groupes d’une pièce : le onzième n’apparaît pas', async () => {
     const dir = cwds['act-r']!;
     const runs: IndexedRun[] = [];
     for (let i = 0; i < 12; i++) runs.push(fakeRun(`h${i}`, 'act-r', i === 0 ? null : `h${i - 1}`, [write(dir, `cap2/${i}.md`)]));
     runs.push(fakeRun('leaf', 'act-a', 'h11', []));
     const { detail } = await detailOf(makeApp(runs, () => true), 'leaf');
-    assert.equal(detail.ancestorOutputs!.length, 10);
-    assert.equal(detail.ancestorOutputs![9]!.runId, 'h2');
+    assert.equal(detail.ancestorOutputs.length, 10);
+    assert.equal(detail.ancestorOutputs[9]!.runId, 'h2');
   });
 });

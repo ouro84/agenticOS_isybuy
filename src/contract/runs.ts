@@ -478,7 +478,7 @@ export interface RunDetail extends RunSummary {
    * Pièces des ancêtres d'une suite, groupées par run d'origine, le plus proche d'abord ; seuls les ancêtres qui en ont
    * apparaissent, un fichier déjà listé plus près (ou dans `outputs`) n'est pas répété. `[]` pour un run sans parent.
    */
-  ancestorOutputs?: AncestorOutputs[];
+  ancestorOutputs: AncestorOutputs[];
   permissionDenials: unknown[] | null;
   /** Propositions du CR d'un run A_VALIDER ; null sinon. Le bloc brut est retiré de `report.body`. */
   proposals?: ProposalsView | null;

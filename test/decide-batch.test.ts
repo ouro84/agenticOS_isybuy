@@ -27,7 +27,7 @@ function proposal(n: number, tool: string, grantable = true): Proposal {
   return { n, tool, target: 't', preview: 'p', previewTruncated: false, issue: null, grantable, blockedReason: null, attempted: false };
 }
 function detail(id: string, items: Proposal[], fingerprint = `fp-${id}`): RunDetail {
-  return { ...run(id), proposals: { items, error: null, fingerprint }, marks: { readAt: null }, meta: null, report: null, outputs: [], permissionDenials: null };
+  return { ...run(id), proposals: { items, error: null, fingerprint }, marks: { readAt: null }, meta: null, report: null, outputs: [], ancestorOutputs: [], permissionDenials: null };
 }
 
 describe('planBatch', () => {
@@ -285,7 +285,7 @@ describe('collecte de pièces classée = tout écarter (#77)', () => {
   });
   const withPieces = (id: string, items: PieceItem[], fingerprint = 'fp-' + id): RunDetail => ({
     ...run(id), pieces: { fingerprint, items, pending: { pieces: items.length, subjects: 1 }, error: null },
-    marks: { readAt: null }, meta: null, report: null, outputs: [], permissionDenials: null,
+    marks: { readAt: null }, meta: null, report: null, outputs: [], ancestorOutputs: [], permissionDenials: null,
   });
   const collecte = (id: string) => item('pieces', id, { pieces: { total: 2, subjects: 1 } });
 
