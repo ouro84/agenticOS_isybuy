@@ -4,7 +4,7 @@ Cockpit local pour lancer, suivre et relire des agents Claude Code sur un PC Win
 
 ## Installer
 
-Prérequis : un PC Windows 11, Claude Code (onglet **Code** de l'app desktop Claude, ou le CLI `claude`), un compte claude.ai de l'organisation, et l'accès en lecture aux dépôts privés `ouro84/izy-os` et `ouro84/agentpo` sur GitHub.
+Prérequis : un PC Windows 11, Claude Code (onglet **Code** de l'app desktop Claude, ou le CLI `claude`), un compte claude.ai de l'organisation. Les dépôts `ouro84/izy-os` et `ouro84/agentpo` sont publics sur GitHub : aucun compte GitHub n'est demandé. AgentPO demande en plus l'accès à l'espace Bitbucket `ibatsolution` (code iSYBUY) et à la bibliothèque SharePoint de l'équipe produit qui publie les graphes.
 
 Ouvrir une session Claude Code dans son dossier personnel, puis coller ce prompt :
 

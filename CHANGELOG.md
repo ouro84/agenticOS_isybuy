@@ -10,6 +10,18 @@ Une entrée par livraison (PR fusionnée qui change le comportement), la plus r�
 
 Le journal commence avec la porte « mise à jour » (#50).
 
+## 2026-12-11 (#227)
+
+Corrections de la première passe d'installation sur un poste vierge (Windows Sandbox).
+
+### Changements
+
+- Diagnostic : une valeur de poste pas encore en place (dossier pas créé, clone pas fait) passe dans `valeurs-poste`, comptée une fois, en écart facultatif ; le contrôle `registre` ne la compte plus et n'accuse plus le manifeste du fournisseur.
+- Diagnostic : le contrôle `login` ne dit « valide » que sur un verdict daté du serveur. `/api/health` rend `claude.loginCheckedAt`. Un serveur démarré avant l'installation de `claude`, ou un login absent, est relu toutes les 30 secondes au lieu de 5 minutes.
+- Diagnostic : `installer-node`, `mettre-a-jour-node` et `installer-git` passent par `--source winget` (sans source, winget peut échouer sur le Microsoft Store, code 59).
+- README et `INSTALL.md` : les dépôts d'iZy OS et d'AgentPO sont publics, aucun compte GitHub n'est demandé.
+- `INSTALL.md` : clone d'un fournisseur en geste terminal quand GitHub demande une connexion ; terminal hors de l'app, onglet Terminal de l'app compris ; un écart bloquant remis à plus tard arrête la procédure ; diagnostic relancé avant tout résumé ; les valeurs de poste d'un fournisseur fraîchement accepté se règlent par sa procédure ; le serveur lance de lui-même les actions de l'écran « Aujourd'hui » à son démarrage.
+
 ## 2026-12-10 (#225)
 
 iZy OS signale lui-même qu'une nouvelle version d'iZy OS ou d'un fournisseur est publiée.

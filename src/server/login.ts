@@ -21,6 +21,11 @@ import { stateDir } from '../runs/store.ts';
 /** Durée de validité d'un résultat. */
 export const LOGIN_TTL_MS = 5 * 60_000;
 /**
+ * Validité d'un résultat qui attend un geste : claude introuvable (installé après le démarrage du serveur) ou non
+ * connecté (login fait ensuite dans un terminal). Le diagnostic voit le geste au bout de 30 s, pas 5 min (#227).
+ */
+export const LOGIN_RETRY_MS = 30_000;
+/**
  * Au-delà, la sonde est tuée : avertissement « claude lent ». 60 s et non 15 : tuée en pleine écriture de
  * `~\.claude.json`, elle laisse un temporaire `.claude.json.tmp.*` dans le dossier de l'utilisateur.
  */
@@ -293,9 +298,17 @@ export class LoginProbe {
     return this.inFlight;
   }
 
+  /** Instant du dernier verdict sur le login (état lu par `claude auth status`) ; null sans verdict. */
+  checkedAt(): number | null {
+    return this.last !== null && this.last.outcome.kind === 'status' ? this.last.at : null;
+  }
+
   healthErrors(): LoginHealthError[] {
     const now = this.now();
-    if (this.last === null || now - this.last.at >= this.ttlMs) void this.refresh();
+    const outcome = this.last?.outcome;
+    const waiting = outcome !== undefined && (outcome.kind === 'missing' || (outcome.kind === 'status' && !outcome.status.loggedIn));
+    const ttl = waiting ? Math.min(this.ttlMs, LOGIN_RETRY_MS) : this.ttlMs;
+    if (this.last === null || now - this.last.at >= ttl) void this.refresh();
     return this.last ? loginHealthErrors(this.last.outcome, this.last.at, now, this.failures) : [];
   }
 
