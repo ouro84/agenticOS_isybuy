@@ -389,7 +389,7 @@ describe('runSummary, actionSummary', () => {
   });
 
   const scriptAction = (patch: Record<string, unknown> = {}): Action => ({
-    id: 'a', label: 'A', provider: 'P', cwd: '/x', params: [], timeoutMs: 1, allowedTools: [], outputs: [], source: { file: 'f', line: 1 },
+    id: 'a', label: 'A', provider: 'P', cwd: '/x', params: [], timeoutMs: 1, allowedTools: [], outputs: [], outputRoots: [], source: { file: 'f', line: 1 },
     runner: 'script', command: 'x.ps1', args: [], ...patch,
   }) as Action;
 

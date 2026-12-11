@@ -20,6 +20,7 @@ import { checkSendForms, prepareSend, SEND_PREFIX, sendGuard } from './runs/send
 import { dryRunLines, executeRetention, isPartial, planRetention, reportLines, scanRetention } from './runs/retention.ts';
 import { isFinal } from './runs/status.ts';
 import { isForeignHost, isRunIdShape, markOrphan, requestStop, runPath, runsDir } from './runs/store.ts';
+import { rattraperPieces } from './runs/rattraper.ts';
 import { planRun, planSuite, PROMPT_LIMIT } from './runs/suite.ts';
 import type { PromptBytes, PromptLimit, SuiteKind } from './runs/suite.ts';
 import { runWorker } from './runs/worker.ts';
@@ -257,6 +258,14 @@ Commandes :
               Écrit le corps de la routine claude.ai « iZy OS · <action> » dans
               <état>/cloud/<action>.routine.json, à créer ou mettre à jour depuis une
               session Claude après relecture. Heure de Paris. Code 2 si refusé.
+  pieces rattraper [--registry <fichier>] [--] <id>
+              Rattrape les fichiers produits (#250) d'un run terminé qui n'en a aucun d'enregistré : relit
+              les outputs de l'action actuelle du registre (dossier de travail et racines déclarées par une
+              valeur de poste) sur la fenêtre du run, de son début à sa fin (2 s de marge). Écrit
+              meta.outputs, seulement avec le worker ; n'écrase jamais des pièces déjà là. Sortie
+              « Pièces rattrapées : <n> ». Codes : 0 rattrapé (n peut valoir 0), 2 refus
+              « Rattrapage impossible : <raison> » (id invalide, run introuvable ou pas terminé, action
+              absente du registre, début ou fin illisible, pièces déjà présentes) ou erreur d'usage
   prune       Rétention des runs (ADR-0028) : compresse transcript et dossier préparé
               des runs finis depuis 7 jours, les supprime après 90 (réglables dans la
               configuration) ; report.md, meta.json et marks.json sont gardés. Jamais un
@@ -1268,6 +1277,29 @@ function commandCloud(args: string[]): number {
   throw new UsageError(sub ? `sous-commande cloud inconnue : ${sub}` : 'cloud paquet | cloud preparer');
 }
 
+/**
+ * `izy-os pieces rattraper [--registry <f>] [--] <id>` (#250) : remplit `meta.outputs` d'un run terminé qui n'en a pas, depuis
+ * l'action courante du registre et la fenêtre fermée du run. Code 0 et `Pièces rattrapées : <n>` ; refus motivé
+ * `Rattrapage impossible : <raison>` sur stderr (code 2).
+ */
+function commandPieces(args: string[]): number {
+  const [sub, ...rest] = args;
+  if (sub !== 'rattraper') throw new UsageError(sub ? `sous-commande inconnue : pieces ${sub}` : 'sous-commande attendue : pieces rattraper');
+  const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, strict: true, options: { registry: { type: 'string' } } });
+  const form = 'izy-os pieces rattraper [--] <id>';
+  if (positionals.length < 1) throw new UsageError(`id de run manquant : ${form}`);
+  if (positionals.length > 1) throw new UsageError(`argument en trop : ${positionals[1]}`);
+  const id = positionals[0];
+  if (!isRunIdShape(id)) throw new UsageError(`id de run invalide : ${JSON.stringify(id.length > 80 ? `${id.slice(0, 80)}…` : id)}`);
+  const result = rattraperPieces(id, loadPosteRegistry(values.registry ? path.resolve(values.registry) : defaultRegistry()));
+  if (!result.ok) {
+    console.error(`Rattrapage impossible : ${result.reason}`);
+    return 2;
+  }
+  console.log(`Pièces rattrapées : ${result.count}`);
+  return 0;
+}
+
 async function main(argv: string[]): Promise<number> {
   const [command, ...rest] = argv;
   if (command === '-h' || command === '--help') {
@@ -1314,6 +1346,8 @@ async function main(argv: string[]): Promise<number> {
         return await commandPrune(rest);
       case 'cloud':
         return commandCloud(rest);
+      case 'pieces':
+        return commandPieces(rest);
       case 'serve':
         return await commandServe(rest);
       case '__worker':

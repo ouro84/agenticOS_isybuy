@@ -1,6 +1,6 @@
 # ADR-0065 — Valeurs de poste dans le manifeste d'un fournisseur
 
-Statut : Acceptée · 9 décembre 2026 · complétée le 9 décembre 2026 (valeur facultative, #231)
+Statut : Acceptée · 9 décembre 2026 · complétée le 9 décembre 2026 (valeur facultative, #231) · complétée le 11 décembre 2026 par ADR-0070 (glob d'`outputs` à valeur de poste)
 
 Noms techniques renommés par ADR-0066 (#51) : `agenticos` → `izy-os`.
 

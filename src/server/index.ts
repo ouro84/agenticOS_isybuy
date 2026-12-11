@@ -72,7 +72,7 @@ export interface IndexedRun {
 }
 
 /** Remontée vers la racine d'une chaîne : bornée, quel que soit le contenu des meta.json. */
-const MAX_CHAIN_STEPS = 1_000;
+export const MAX_CHAIN_STEPS = 1_000;
 
 /** L'instantané d'action déclare-t-il un paramètre `questions` ? Relu avec méfiance : un meta.json est une donnée modifiable. */
 export function declaresQuestions(action: unknown): boolean {

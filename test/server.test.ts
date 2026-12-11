@@ -473,7 +473,7 @@ describe('serveur — en-têtes de sécurité (AC-9)', () => {
     const empty: IndexReader = { epoch: 0, startedAt: '', list: () => [], get: () => undefined, report: () => null, errors: () => [] };
     const marks = new MarksStore({ index: { ...empty, setMarks: () => {} } });
     const action = {
-      id: 'ok', label: 'OK', provider: 'Test', cwd: tmpdir(), params: [], timeoutMs: 1_000, allowedTools: [], outputs: [],
+      id: 'ok', label: 'OK', provider: 'Test', cwd: tmpdir(), params: [], timeoutMs: 1_000, allowedTools: [], outputs: [], outputRoots: [],
       source: { file: 'test', line: 1 }, runner: 'script' as const, command: 'ok.ps1', args: [],
     };
     const app = createApp({ index: empty, marks, search: new SearchIndex(), distDir: fixture.site, getPort: () => 1, registry: { actions: [action] } });

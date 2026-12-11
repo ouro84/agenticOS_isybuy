@@ -28,7 +28,7 @@ const action: ScriptAction = {
     { name: 'mode', type: 'string', required: false, default: 'complet' },
     { name: 'note', type: 'text', required: false },
   ],
-  timeoutMs: 60_000, allowedTools: [], outputs: [], command: 'x.ps1', args: [], source: { file: 'test', line: 1 },
+  timeoutMs: 60_000, allowedTools: [], outputs: [], outputRoots: [], command: 'x.ps1', args: [], source: { file: 'test', line: 1 },
 };
 
 /** Meta complet (normalizeMeta) d'un run local actif par défaut. */

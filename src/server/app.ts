@@ -50,8 +50,9 @@ import { IZY_OS_ROOT, isRunIdShape, stateDir } from '../runs/store.ts';
 import type { EventHub, EventSink } from './events.ts';
 import { MAX_WATCH } from './events.ts';
 import { answersUnreadable, loadAnswers, markSent, saveDraft } from './answers.ts';
-import { isOpenBlockedOutput, MAX_PREVIEW_BYTES, openVerified, realRootCache, resolveOpenable, resolveRunOutput, safeDisplayName, servedHeaders } from './open.ts';
+import { isOpenBlockedOutput, MAX_PREVIEW_BYTES, openVerified, realRootCache, resolveOpenable, resolveRunOutput, rootsOf, safeDisplayName, servedHeaders } from './open.ts';
 import type { FileOpener, OpenFs } from './open.ts';
+import { inheritedOutputsOf, outputStatesOf } from './run-outputs.ts';
 import { createGuard } from './guard.ts';
 import { latestFinalRun, orphanHealthErrors } from './health.ts';
 import { actionCloudView, cloudFileReader, cloudHealth, packInfoReader, retrievalView } from './cloud.ts';
@@ -98,7 +99,7 @@ import {
   actionSummary, answerRefusal, chainRef, checkAnswerable, checkAuthorizable,
   indexOriginSource, inheritedAnswers, originSends, proposalsView, runDetail, sendExtras, sentReason,
 } from './view.ts';
-import type { ChainRef, OutputState, ChainView, ContinuableView, ProposalsView, QuestionsExtras, QuestionsView, SendIndex } from './view.ts';
+import type { ChainRef, ChainView, ContinuableView, ProposalsView, QuestionsExtras, QuestionsView, SendIndex } from './view.ts';
 import type { RunDetail, RunsResponse, StepsResponse } from '../contract/runs.ts';
 
 /** Avis coupé : aucune surveillance branchée (tests, serveur sans racine). */
@@ -1226,20 +1227,6 @@ export function createApp(options: AppOptions): Hono {
     },
   );
 
-  /** État de chaque fichier produit d'un run (#98), un seul `realpath` du cwd par requête ; plafonné comme les documents d'un sujet. */
-  const outputStatesOf = (entry: IndexedRun, view: RegistryView): OutputState[] => {
-    const outputs: unknown = entry.meta.outputs;
-    if (!Array.isArray(outputs)) return [];
-    const realRootOf = realRootCache(options.documentsFs);
-    const registryAction = registryActionOf(view, entry.meta);
-    return outputs.map((_, n): OutputState => {
-      if (n >= MAX_RUN_OUTPUTS) return 'unknown';
-      const resolved = resolveRunOutput(entry.meta, String(n), registryAction, options.documentsFs, realRootOf);
-      if (resolved.ok) return 'ok';
-      return resolved.reason === 'not-file' ? 'absent' : resolved.reason;
-    });
-  };
-
   /** Action du registre courant d'un run (undefined si retirée). */
   const registryActionOf = (view: RegistryView, meta: IndexedRun['meta']) => view.registry.actions.find((candidate) => candidate.id === meta.actionId);
 
@@ -2073,9 +2060,13 @@ export function createApp(options: AppOptions): Hono {
       ? grantedCalls((offset, maxBytes) => readTranscriptLines(entry.folder, offset, maxBytes), entry.meta.authorization.tools, cwd)
       : null;
     const extras = questionsExtras(view, entry);
+    // Un seul `realpath` par racine et par requête, pour les pièces du run et celles de ses ancêtres (#98, #250).
+    const realRootOf = realRootCache(options.documentsFs);
     const body: RunDetail = {
       ...runDetail(entry, index.report(id), chainOf(view, entry, proposals), {
-        proposals, grantedCalls: granted, outputStates: outputStatesOf(entry, view), ...(extras && { questionsExtras: extras }),
+        proposals, grantedCalls: granted, ...(extras && { questionsExtras: extras }),
+        outputStates: outputStatesOf(entry, registryActionOf(view, entry.meta), options.documentsFs, realRootOf),
+        ancestorOutputs: inheritedOutputsOf(entry, { index, actionOf: (meta) => registryActionOf(view, meta), documentsFs: options.documentsFs, realRootOf }),
         pieces: piecesOfRun(entry),
         cloudRetrieval: entry.meta.cloud ? replayOfRef(entry.meta.cloud.rapatrieDe) : null,
         sendExtras: sendExtras(entry, sendIndex, view.registry.actions, loadAnswers(entry.folder), undefined, index.childrenOf?.(entry.folder) ?? []),
@@ -2088,10 +2079,10 @@ export function createApp(options: AppOptions): Hono {
   /**
    * Fichiers produits adressés par run et position (#40, ADR-0033). Contrôles communs, dans l'ordre : id accepté et run
    * de l'index (sinon 404 `unknown`), fonction d'ouverture configurée pour les POST (sinon 503), puis `resolveRunOutput`
-   * contre le `cwd` de l'action du REGISTRE. Aucune réponse ne cite un chemin : le client ne fournit qu'un id et un `n`.
+   * contre le `cwd` et les racines déclarées de l'action du REGISTRE (`rootsOf`). Aucune réponse ne cite un chemin : le client ne fournit qu'un id et un `n`.
    */
   const resolveOutput = (c: Context, opener?: { configured: boolean; unavailable: string }):
-    { ok: true; file: string; entry: IndexedRun; n: number; root: string } | { ok: false; response: Response } => {
+    { ok: true; file: string; entry: IndexedRun; n: number; roots: string[] } | { ok: false; response: Response } => {
     const id = c.req.param('id') ?? '';
     const n = c.req.param('n') ?? '';
     const fail = (response: Response) => ({ ok: false as const, response });
@@ -2100,8 +2091,10 @@ export function createApp(options: AppOptions): Hono {
     if (opener && !opener.configured) return fail(c.json({ error: opener.unavailable }, 503));
     // Même plafond que la liste : une position au-delà des 50 premières entrées n'existe pas pour le client.
     if (Number(n) >= MAX_RUN_OUTPUTS) return fail(c.json({ error: 'fichier introuvable', code: 'unknown' }, 404));
-    const resolved = resolveRunOutput(entry.meta, n, registryActionOf(viewOf(c), entry.meta), options.documentsFs);
-    if (resolved.ok) return { ok: true, file: resolved.file, entry, n: Number(n), root: registryActionOf(viewOf(c), entry.meta)?.cwd ?? '' };
+    // Les racines viennent de l'action du registre courant (cwd et racines déclarées), jamais d'un meta.json (ADR-0015).
+    const registryAction = registryActionOf(viewOf(c), entry.meta);
+    const resolved = resolveRunOutput(entry.meta, n, registryAction, options.documentsFs);
+    if (resolved.ok) return { ok: true, file: resolved.file, entry, n: Number(n), roots: registryAction ? rootsOf(registryAction) : [] };
     return fail(refusalResponse(c, resolved.reason));
   };
 
@@ -2129,7 +2122,7 @@ export function createApp(options: AppOptions): Hono {
     const headers = servedHeaders(resolved.file, resolved.file);
     if (c.req.method === 'HEAD') return streamFile(c, resolved.file, headers);
     // Ouvrir d'abord, revérifier ensuite (course entre la vérification et la lecture), puis lire dans ce descripteur seul.
-    const opened = openVerified(resolved.file, [resolved.root], options.documentsFs);
+    const opened = openVerified(resolved.file, resolved.roots, options.documentsFs);
     if (opened === null) return c.json({ error: 'fichier introuvable', code: 'absent' }, 404);
     return streamFile(c, resolved.file, headers, (target) => createReadStream(target, { fd: opened.fd }));
   });
@@ -2140,16 +2133,16 @@ export function createApp(options: AppOptions): Hono {
   app.get('/api/runs/:id/outputs/:n/preview', (c) => {
     const resolved = resolveOutput(c);
     if (!resolved.ok) return resolved.response;
-    return previewOf(c, resolved.file, resolved.root, { runId: resolved.entry.folder, n: resolved.n });
+    return previewOf(c, resolved.file, resolved.roots, { runId: resolved.entry.folder, n: resolved.n });
   });
 
   /** Aperçu d'un fichier déjà résolu (produit ou pièce jointe) ; `meta` ouvre le JSON rendu (`runId` et `n`, ou `subjectId`). */
-  function previewOf(c: Context, file: string, root: string, meta: Record<string, unknown>): Response {
-    const resolved = { file, root };
+  function previewOf(c: Context, file: string, roots: readonly string[], meta: Record<string, unknown>): Response {
+    const resolved = { file, roots };
     const kind = PREVIEW_KINDS[path.extname(resolved.file).toLowerCase()];
     if (kind === undefined) return c.json({ error: 'aperçu indisponible pour ce type de fichier', code: 'no-preview' }, 415);
     // Ouverture vérifiée comme la route du fichier (openVerified) ; la taille et les octets viennent de ce descripteur, pas du chemin.
-    const guard = openVerified(resolved.file, [resolved.root], options.documentsFs);
+    const guard = openVerified(resolved.file, resolved.roots, options.documentsFs);
     if (guard === null) return c.json({ error: 'fichier introuvable', code: 'absent' }, 404);
     const io = options.previewIo ?? realPreviewIo;
     const tooLarge = (size: number) => c.json({ error: 'fichier trop volumineux pour l’aperçu', code: 'too-large', size, max: MAX_PREVIEW_BYTES }, 413);
@@ -2307,7 +2300,7 @@ export function createApp(options: AppOptions): Hono {
   app.get('/api/subjects/:id/pj/preview', (c) => {
     const resolved = resolvePiece(c, c.req.query('nom'));
     if (!resolved.ok) return resolved.response;
-    return previewOf(c, resolved.file, resolved.root, { subjectId: resolved.subjectId });
+    return previewOf(c, resolved.file, [resolved.root], { subjectId: resolved.subjectId });
   });
 
   // Affiche le dossier `pj/` dans l'explorateur ; sans corps. Chemin déduit de l'id validé et de `subjectsDir`, jamais reçu.

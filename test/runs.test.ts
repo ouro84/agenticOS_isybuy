@@ -21,7 +21,7 @@ const action: ScriptAction = {
     { name: 'mode', type: 'string', required: false, default: 'complet' },
     { name: 'note', type: 'text', required: false },
   ],
-  timeoutMs: 60_000, allowedTools: [], outputs: [], command: 'x.ps1', args: ['{{dossier}}', '-Mode', '{{mode}}', '{{note}}'],
+  timeoutMs: 60_000, allowedTools: [], outputs: [], outputRoots: [], command: 'x.ps1', args: ['{{dossier}}', '-Mode', '{{mode}}', '{{note}}'],
   source: { file: 'test', line: 1 },
 };
 const invocation = { argv: ['run', 'essai'], cwd: tmpdir(), detached: false };
@@ -156,6 +156,13 @@ describe('stockage', () => {
     assert.deepEqual(readMeta(meta.id).invocation, invocation);
     assert.equal(readMeta(meta.id).action.id, 'essai');
     assert.equal(readFileSync(runPath(meta.id, 'transcript.jsonl'), 'utf8'), '');
+  });
+
+  it("n'écrit jamais outputRoots dans l'instantané de meta.json (#250, ADR-0015)", () => {
+    const vide = createRun(action, {}, invocation);
+    assert.equal('outputRoots' in (JSON.parse(readFileSync(runPath(vide.id, 'meta.json'), 'utf8')).action as object), false);
+    const avec = createRun({ ...action, outputRoots: [{ root: tmpdir(), glob: '*.pptx' }] }, {}, invocation);
+    assert.equal('outputRoots' in (JSON.parse(readFileSync(runPath(avec.id, 'meta.json'), 'utf8')).action as object), false);
   });
 
   it('écrit report.md avant le statut final', () => {
@@ -318,7 +325,7 @@ describe('ADR-0011 : host, file, règles du délai, premier final gagne', () => 
 
   const claudeAction = (cwd: string, key: string): ClaudeAction => ({
     id: 'attend', label: 'Attend', runner: 'claude', provider: 'Test', cwd, params: [], timeoutMs: 60_000,
-    allowedTools: [], outputs: [], prompt: `GO=${key}`, source: { file: 'test', line: 1 },
+    allowedTools: [], outputs: [], outputRoots: [], prompt: `GO=${key}`, source: { file: 'test', line: 1 },
   });
 
   /** Run actif tenu par ce process : il occupe une place. */

@@ -61,6 +61,14 @@ describe('cloud : manifeste', () => {
     });
   }
 
+  it('une racine d’outputs (valeur de poste) rend aussi l’action inéligible', () => {
+    const registry = load(action(...OK));
+    const [eligible] = registry.actions;
+    assert.equal(cloudProblem(eligible), null);
+    const problem = cloudProblem({ ...eligible, outputRoots: [{ root: tmpdir(), glob: '*.pptx' }] });
+    assert.ok(problem?.includes('outputs'), String(problem));
+  });
+
   it('un paramètre facultatif ou avec défaut reste permis', () => {
     const registry = load(action(...OK, 'params:', '  - { name: n, type: string, default: "3" }', '  - { name: m, type: string }'));
     assert.deepEqual(registry.errors, []);

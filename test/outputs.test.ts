@@ -14,7 +14,7 @@ const scripts = path.join(import.meta.dirname, 'fixtures', 'scripts');
 
 function actionIn(cwd: string, outputs: string[]): ScriptAction {
   return {
-    id: 'a', label: 'A', runner: 'script', provider: 'P', cwd, params: [], timeoutMs: 1, allowedTools: [], outputs,
+    id: 'a', label: 'A', runner: 'script', provider: 'P', cwd, params: [], timeoutMs: 1, allowedTools: [], outputs, outputRoots: [],
     command: 'x.ps1', args: [], source: { file: 'f', line: 1 },
   };
 }

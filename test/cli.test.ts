@@ -52,3 +52,18 @@ describe('izy-os actions', () => {
     );
   });
 });
+
+describe('izy-os pieces', () => {
+  it('l’aide décrit pieces rattraper', () => {
+    const { code, stdout } = run('--help');
+    assert.equal(code, 0);
+    assert.match(stdout, /pieces rattraper \[--registry <fichier>\] \[--\] <id>/);
+  });
+
+  it('sort en 2 sur une sous-commande inconnue, un id manquant ou un id legacy', () => {
+    assert.equal(run('pieces').code, 2);
+    assert.equal(run('pieces', 'inconnue').code, 2);
+    assert.equal(run('pieces', 'rattraper').code, 2);
+    assert.equal(run('pieces', 'rattraper', 'legacy:abc').code, 2);
+  });
+});

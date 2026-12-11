@@ -297,7 +297,7 @@ export function createReading(deps: ReadingDeps): Reading {
   /**
    * Documents d'un sujet (ADR-0033) : liens de `sujet.yaml` et fichiers produits par les runs rattachés (`attached`, ordre
    * de l'index), rangés par étape de la frise. Lecture seule : la sonde revalide chaque chemin de `meta.outputs` contre
-   * le `cwd` de l'action du registre (`resolveRunOutput`) et ne lève jamais.
+   * le `cwd` et les racines déclarées de l'action du registre (`resolveRunOutput`) et ne lève jamais.
    */
   const documentsOf = (subject: Subject, timeline: Timeline | null, attached: readonly { summary: RunSummary }[], subjectsRoot: string): SubjectDocuments => {
     try {
@@ -306,7 +306,7 @@ export function createReading(deps: ReadingDeps): Reading {
       const steps: DocumentStep[] = (timeline?.steps ?? []).map((step) => {
         const actionId = step.action?.id ?? null;
         const declared = actionId === null ? undefined : actions.find((candidate) => candidate.id === actionId);
-        return { id: step.id, label: step.label, actionId, declaresOutputs: (declared?.outputs.length ?? 0) > 0 };
+        return { id: step.id, label: step.label, actionId, declaresOutputs: (declared?.outputs.length ?? 0) + (declared?.outputRoots?.length ?? 0) > 0 };
       });
       const documentRuns: DocumentRun[] = attached.map(({ summary }) => {
         let outputs: unknown[] | null = null;

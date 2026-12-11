@@ -43,7 +43,7 @@ function pastRun(dir: string, id: string, actionId: string, qualite: unknown, ex
 }
 
 const snapshot = (extra: Record<string, unknown> = {}) => ({
-  id: 'rituel', label: 'rituel', provider: 'P', runner: 'claude', cwd: scratch, params: [], timeoutMs: 20_000, allowedTools: ['Read'], outputs: [],
+  id: 'rituel', label: 'rituel', provider: 'P', runner: 'claude', cwd: scratch, params: [], timeoutMs: 20_000, allowedTools: ['Read'], outputs: [], outputRoots: [],
   prompt: 'Bonjour.', source: { file: 'f', line: 1 }, corrections: { count: 5, approved: 3, days: 30 }, ...extra,
 }) as ClaudeSnapshot;
 

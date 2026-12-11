@@ -3,7 +3,7 @@
 import path from 'node:path';
 import { runFactsOf } from '../contract/run-facts.ts';
 import type {
-  ActionsJourney, ActionsJourneyStep, AnswerableView, AuthorizableView, ChainRef, ContinuableView, InboxGroup, InboxItem, InboxResponse,
+  ActionsJourney, ActionsJourneyStep, AncestorOutputs, AnswerableView, AuthorizableView, ChainRef, ContinuableView, InboxGroup, InboxItem, InboxResponse,
   InheritedAnswer, OutputLink, OutputState, ProposalView, ProposalsView, QuestionsExtras, RunCloudView, RunDetail, RunParamPreview,
   RunsSubjectRef, RunSummary, SendDetail, TargetRefusal, TargetView,
 } from '../contract/runs.ts';
@@ -514,6 +514,8 @@ export interface DetailExtras {
   questionsExtras?: QuestionsExtras;
   /** État de chaque fichier produit (même ordre que `meta.outputs`), calculé par la route ; sans lui, `unknown`. */
   outputStates?: readonly OutputState[];
+  /** Pièces des ancêtres d'une suite, groupées par run d'origine (#250), calculées par la route ; sans elles, `[]`. */
+  ancestorOutputs?: readonly AncestorOutputs[];
   /** Pièces proposées et leur état (ADR-0053), calculées par la route ; sans elles, `null`. */
   pieces?: PiecesView | null;
   /** Run de rapatriement d'un run cloud (ADR-0056), cherché par la route dans l'index ; sans lui, `null`. */
@@ -673,6 +675,8 @@ export function runDetail(
     outputs: (Array.isArray(entry.meta.outputs) ? entry.meta.outputs : []).map((file: unknown, n) => ({
       n, name: displayName(file), state: extras.outputStates?.[n] ?? 'unknown',
     })),
+    // Ancêtres d'une suite (#250) : `[]` sans parent, le reste du détail ne change pas.
+    ancestorOutputs: [...(extras.ancestorOutputs ?? [])],
     permissionDenials: entry.meta.permissionDenials,
     proposals: extras.proposals,
     questions: withQuestionsExtras(questionsView(entry.meta, report?.body ?? null), extras.questionsExtras),

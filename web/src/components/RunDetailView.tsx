@@ -9,6 +9,7 @@ import type { LiveState } from '../liveSteps.ts';
 import { errorCount, feedOf } from '../runDetailModel.ts';
 import { useNow } from '../homeData.ts';
 import { digestSteps, readReport } from '../runLive.ts';
+import { outputGroupsOf } from '../runOutputsModel.ts';
 import type { StepsDigest } from '../runLive.ts';
 import { ChainList } from './Chain.tsx';
 import { useScreenError } from '../healthState.ts';
@@ -133,7 +134,7 @@ function DoneBody({ run, reload, read, live, digest, stepsActive, errors, fold, 
       </div>
       <aside className="run-side">
         <RunFiche run={run} read={read} />
-        {run.outputs.length > 0 ? <RunOutputs run={run} /> : null}
+        {outputGroupsOf(run).length > 0 ? <RunOutputs run={run} /> : null}
       </aside>
     </div>
   );

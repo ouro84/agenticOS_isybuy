@@ -1,6 +1,6 @@
 # ADR-0033 — Documents d'un sujet : sources, lecture sans copie, garde d'ouverture et filtres de la liste
 
-Statut : Acceptée · 26 novembre 2026
+Statut : Acceptée · 26 novembre 2026 · complétée le 11 décembre 2026 par ADR-0070 (racines déclarées hors `cwd`, pièces héritées par les suites)
 
 Issue #40 (M7), décisions D75 à D78 et D90 à D97 du grilling du 26 novembre 2026, complétées par D113 à D117 après les maquettes (section finale). Précise ADR-0001, ADR-0003, ADR-0010, ADR-0015, ADR-0025, ADR-0029 et ADR-0032 sans les remplacer. Étend la garde d'ouverture de fichier de #29 (`src/server/open.ts`, `scripts/Open-File.ps1`). Prépare #76 (pièces jointes) sans la faire.
 

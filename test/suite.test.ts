@@ -54,7 +54,7 @@ after(() => {
 
 const claudeAction = (overrides: Partial<ClaudeAction> = {}): ClaudeAction => ({
   id: 'agent', label: 'Agent', runner: 'claude', provider: 'P', cwd: workDir, params: [], timeoutMs: 60_000,
-  allowedTools: ['Read'], outputs: [], prompt: 'Consigne', model: 'haiku', source: { file: 'f', line: 1 }, ...overrides,
+  allowedTools: ['Read'], outputs: [], outputRoots: [], prompt: 'Consigne', model: 'haiku', source: { file: 'f', line: 1 }, ...overrides,
 });
 
 const item = (n: number): Proposal => ({ n, tool: T1, target: `IDT-${n}`, preview: 'labels', previewTruncated: false, issue: null });

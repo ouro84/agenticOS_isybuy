@@ -57,6 +57,7 @@ actions:
 | `allowedTools`, autre règle (`Bash`…) | entre les parenthèses de la règle | `C:/dev/isybuy` |
 | `args` d'une action script, `args` du bloc `prepare` | n'importe où | `C:/dev/isybuy` |
 | `add_dirs`, `skill_file`, `prompt_file`, `command`, `prepare.command` | en tête, suivie au plus d'un chemin relatif (`{{poste.specs}}/archives`) | le chemin résolu, `C:\dev\isybuy` |
+| `outputs` | en tête d'un glob, valeur de type `dossier` non facultative (voir [Un dossier de sortie hors du `cwd`](#un-dossier-de-sortie-hors-du-cwd--outputs)) | le dossier devient une racine de fichiers produits |
 
 Tu écris toujours `{{poste.x}}` : iZy OS choisit la forme qu'attend l'outil. Une règle `Edit` avec un chemin absolu doit commencer par `//`, sinon claude le lit comme relatif au dossier de l'action. Dans une règle `Bash`, mets toi-même les guillemets autour d'un chemin qui peut contenir des espaces.
 
@@ -109,6 +110,25 @@ La fiche de l'action le dit en une ligne discrète sous ses paramètres (« Vale
 Avant l'accord d'un fournisseur découvert, l'encart « Fournisseurs à accepter » montre ses règles telles qu'écrites, `{{poste.x}}` compris : rien n'est lu sur le poste avant ton accord.
 
 Un manifeste repris par `include:` ne déclare pas de valeurs (avertissement « poste ignoré ») ; il cite celles du manifeste qui l'inclut. Un manifeste sans `poste:` ni `{{poste.…}}` se charge exactement comme avant.
+
+## Un dossier de sortie hors du `cwd` : `outputs`
+
+Un agent qui écrit hors du `cwd` de son action déclare ce dossier en tête d'un glob d'`outputs` (#250, ADR-0070) :
+
+```yaml
+actions:
+  - id: preparer-reunion
+    runner: claude
+    outputs: ['{{poste.supports}}/*.pptx']
+```
+
+- La référence est seule en tête, suivie d'un glob relatif : `{{poste.nom}}/*.pptx`, `{{poste.nom}}/**/*.md`. Pas de référence au milieu d'une chaîne, pas de `..`, pas de `:`.
+- La valeur est de type `dossier` et non facultative. Une valeur facultative, un `{{os.…}}` ou une valeur de type `fichier` refusent l'action au chargement, avec la clé nommée.
+- Les fichiers modifiés pendant le run dans ce dossier entrent dans « Fichiers produits », avec les gardes habituelles (pas de UNC, pas de lien qui sort du dossier, extensions de la liste blanche).
+- Un dossier absent n'est pas une erreur : l'action se charge et part, le run n'a aucun fichier de ce dossier.
+- Les dossiers se relèvent à la fin du run, dans le registre configuré (`registry` de `config.yaml`), pas dans un fichier passé à `--registry`. Si ce registre est illisible à ce moment ou n'a plus l'action, le run finit normalement sans fichier hors du `cwd`.
+- Une action qui déclare un tel glob n'est pas éligible aux [runs cloud](../03-le-tour-des-ecrans/07-faire-tourner-une-action-sur-claude-ai.md), comme avec n'importe quel `outputs`.
+- Le dossier se lit toujours dans le registre du moment : si la valeur change après un run, ses fichiers passent en grisé. Pour un run déjà fini qui n'a rien listé, voir [Les fichiers produits d'un run](../13-suivre-un-sujet/16-les-fichiers-produits-d-un-run.md#deux-runs-en-même-temps-et-les-runs-déjà-finis).
 
 ## Les dossiers de l'OS : `{{os.runs}}` et `{{os.sujets}}`
 

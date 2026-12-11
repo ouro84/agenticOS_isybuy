@@ -24,7 +24,7 @@ let outside: string;
 let runs: ReturnType<typeof fakeRun>[] = [];
 
 const action = (cwd: string): ScriptAction => ({
-  id: 'spec', label: 'Spec', runner: 'script', provider: 'P', cwd, params: [], timeoutMs: 1, allowedTools: [], outputs: ['*.md'],
+  id: 'spec', label: 'Spec', runner: 'script', provider: 'P', cwd, params: [], timeoutMs: 1, allowedTools: [], outputs: ['*.md'], outputRoots: [],
   command: 'x.ps1', args: [], source: { file: 'f', line: 1 },
 });
 

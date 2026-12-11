@@ -40,7 +40,7 @@ function RunLink({ version, className = 'doc__run' }: { version: DocumentVersion
   const when = formatDate(version.createdAt);
   return (
     <Link to={runPath(version.runId)} className={className} title={`Ouvrir le run du ${when}`}>
-      <StatusBadge status={version.status} compact />
+      {version.status !== null ? <StatusBadge status={version.status} compact /> : null}
       <span>
         run du <b className="num">{when}</b>
       </span>

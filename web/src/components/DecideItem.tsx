@@ -15,10 +15,12 @@ import { triggerKey, triggerSource } from '../historyRow.ts';
 import { useLinkState, useRun } from '../hooks.ts';
 import { rowsOfItems } from '../piecesModel.ts';
 import { readReport } from '../runLive.ts';
+import { outputsShownInDecide } from '../runOutputsModel.ts';
 import { isWaiting } from '../skeletonGate.ts';
 import { runPath, subjectPath } from '../routes.ts';
 import { AutoGlyph, CalGlyph } from './AutonomyBits.tsx';
 import { Link } from './Link.tsx';
+import { RunOutputs } from './OutputRow.tsx';
 import { PiecesPanel } from './PiecesPanel.tsx';
 import { Proposals } from './Proposals.tsx';
 import { QuestionsPanel } from './QuestionsPanel.tsx';
@@ -393,6 +395,7 @@ export function DecideBody({ item, onDecided, onProgress }: BodyProps) {
           {item.kind === 'recette' ? <FicheButton run={run} /> : null}
         </p>
         <ReportExcerpt run={run} />
+        {outputsShownInDecide(item.kind, run) ? <RunOutputs run={run} /> : null}
         <GestureBar item={item} onDecided={onDecided} />
       </>
     );

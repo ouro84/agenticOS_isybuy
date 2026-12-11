@@ -84,7 +84,7 @@ export interface DocumentStep {
   label: string;
   /** Action résolue (`TimelineStep.action?.id`), null pour un jalon. */
   actionId: string | null;
-  /** L'action du registre a au moins un glob `outputs`. */
+  /** L'action du registre a au moins un glob `outputs`, relatif au cwd ou en tête d'une valeur de poste (racine déclarée). */
   declaresOutputs: boolean;
 }
 

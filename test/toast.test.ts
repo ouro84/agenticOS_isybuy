@@ -25,7 +25,7 @@ const forced = { IZY_OS_TOAST_FORCE: '1', SystemRoot: 'C:\\Windows' };
 
 const action: ScriptAction = {
   id: 'essai', label: 'Essai', runner: 'script', provider: 'Test', cwd: tmpdir(), params: [], timeoutMs: 60_000,
-  allowedTools: [], outputs: [], command: process.execPath, args: ['-e', 'process.exit(3)'], source: { file: 'test', line: 1 },
+  allowedTools: [], outputs: [], outputRoots: [], command: process.execPath, args: ['-e', 'process.exit(3)'], source: { file: 'test', line: 1 },
 };
 const invocation = { argv: ['run', 'essai'], cwd: tmpdir(), detached: true };
 

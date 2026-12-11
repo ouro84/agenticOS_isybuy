@@ -33,7 +33,7 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 
 const claudeAction = (overrides: Partial<ClaudeAction> = {}): ClaudeAction => ({
   id: 'agent', label: 'Agent', runner: 'claude', provider: 'P', cwd: workDir, params: [], timeoutMs: 60_000,
-  allowedTools: ['Read', 'Grep'], outputs: [], prompt: 'Consigne {{now}}', model: 'haiku', stateOf: 'brief-matinal',
+  allowedTools: ['Read', 'Grep'], outputs: [], outputRoots: [], prompt: 'Consigne {{now}}', model: 'haiku', stateOf: 'brief-matinal',
   source: { file: 'f', line: 1 }, ...overrides,
 });
 

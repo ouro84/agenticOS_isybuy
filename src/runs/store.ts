@@ -373,7 +373,10 @@ export function createRun(action: Action, params: ParamValues, invocation: RunIn
       ...(link.declencheur ? { declencheur: link.declencheur } : {}),
       ...(link.cloud ? { cloud: link.cloud } : {}),
     };
-    writeJsonAtomic(runPath(id, 'meta.json'), meta);
+    // Les racines déclarées ne sont jamais écrites dans l'instantané : relues, elles ne fourniraient aucune racine (ADR-0015, la
+    // garde lit le registre courant), et meta.json reste identique à l'octet à celui d'avant #250.
+    const { outputRoots: _roots, ...snapshotRest } = action;
+    writeJsonAtomic(runPath(id, 'meta.json'), { ...meta, action: snapshotRest });
     // Présent même si le run n'écrit rien : un run a toujours ses trois fichiers (R12).
     writeFileSync(runPath(id, 'transcript.jsonl'), '', 'utf8');
     return meta;
@@ -439,7 +442,7 @@ function fillMeta(raw: Record<string, unknown>): RunMeta {
   const provider = text(raw.provider) ?? text(snapshot?.provider) ?? '';
   const runner = (text(raw.runner) ?? text(snapshot?.runner) ?? 'script') as Action['runner'];
   const action = (snapshot ?? {
-    id: actionId, label: actionId, provider, runner, cwd: '', params: [], timeoutMs: 0, allowedTools: [], outputs: [],
+    id: actionId, label: actionId, provider, runner, cwd: '', params: [], timeoutMs: 0, allowedTools: [], outputs: [], outputRoots: [],
     source: { file: '', line: 0 },
   }) as unknown as Action;
   const invocation = isRecord(raw.invocation)

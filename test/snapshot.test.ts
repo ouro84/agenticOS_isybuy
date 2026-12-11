@@ -14,7 +14,7 @@ import { LaunchError } from '../src/runners/process.ts';
 
 const SID = '0f8e2c1a-1111-4222-8333-444455556666';
 const base: ClaudeAction = {
-  id: 'a', label: 'A', runner: 'claude', provider: 'P', cwd: '.', params: [], timeoutMs: 1, outputs: [], allowedTools: [],
+  id: 'a', label: 'A', runner: 'claude', provider: 'P', cwd: '.', params: [], timeoutMs: 1, outputs: [], outputRoots: [], allowedTools: [],
   prompt: 'x', source: { file: 'f', line: 1 },
 };
 const step = (over: Partial<PrepareStep> = {}): PrepareStep => ({ command: 'C:\\prep\\prepare.ps1', args: ['{{prepare_dir}}'], timeoutMs: 60_000, successCodes: [0], ...over });
@@ -106,6 +106,21 @@ describe('readActionSnapshot : étape de préparation', () => {
 
   it('le runner garde son export : la même fonction', () => {
     assert.equal(prepareProblemOfRunner, prepareProblem);
+  });
+});
+
+describe('readActionSnapshot : racines d’outputs (#250, ADR-0015)', () => {
+  it('un instantané ne fournit jamais de racine : forgée ou absente, outputRoots vaut []', () => {
+    const forged = { ...base, outputRoots: [{ root: 'C:\\Windows', glob: '*.dll' }] } as ClaudeSnapshot;
+    const result = read(forged);
+    assert.ok(result.ok);
+    assert.equal(result.action, forged);
+    assert.deepEqual(result.action.outputRoots, []);
+    const old = { ...base } as unknown as Record<string, unknown>;
+    delete old.outputRoots;
+    const reread = read(old);
+    assert.ok(reread.ok);
+    assert.deepEqual(reread.action.outputRoots, []);
   });
 });
 
