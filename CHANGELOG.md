@@ -10,6 +10,22 @@ Une entrée par livraison (PR fusionnée qui change le comportement), la plus r�
 
 Le journal commence avec la porte « mise à jour » (#50).
 
+## 2026-12-11 (#250)
+
+Les fichiers produits d'un run : ceux qu'il écrit hors de son dossier de travail, et ceux des runs dont une suite descend.
+
+### Ajouts
+
+- Pièces hors du dossier de travail : un glob d'`outputs` peut commencer par une valeur de poste (`{{poste.nom}}/*.pptx`). Le dossier de la valeur devient un dossier de plus que l'action déclare ; ses fichiers modifiés pendant le run entrent dans « Fichiers produits », avec les gardes habituelles. Un dossier absent ne refuse pas l'action et ne donne aucune pièce.
+- Une suite montre aussi les pièces des runs dont elle descend, groupées par run d'origine (« Ce run » d'abord, 10 groupes et 50 pièces héritées au plus). Un fichier cité par plusieurs runs de la lignée n'apparaît qu'une fois, sous le run le plus proche.
+- La section « Fichiers produits » est aussi dans l'item « À décider » (brouillon, révision, recette), sous le résumé du compte rendu.
+- `izy-os pieces rattraper <id>` : relève les pièces d'un run fini qui n'en a pas, dans la fenêtre de ce run (début à fin, 2 secondes de marge), sur le registre actuel.
+
+### Migration
+
+1. Facultatif, pour un fournisseur dont une action écrit hors de son dossier de travail : déclarer la valeur de poste du dossier, puis `outputs: ['{{poste.nom}}/*.ext']` dans l'action. Sans cette ligne, rien ne change.
+2. Pour qu'un run ancien montre ses pièces après cette déclaration : `izy-os pieces rattraper <id>` (une commande par run ; elle refuse un run qui a déjà des pièces).
+
 ## 2026-12-11 (#251)
 
 ### Changements

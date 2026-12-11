@@ -48,7 +48,7 @@ Les autres champs :
 | `allowedTools` | aucun | Règles d'outil accordées en plus des réglages du dossier |
 | `add_dirs` | aucun | Dossiers lisibles en plus du `cwd` : un chemin, `{{param}}` d'un paramètre `path`, ou une [valeur de poste](06-declarer-des-valeurs-de-poste.md#déclarer-des-valeurs-de-poste) (`{{poste.nom}}`, aussi permise dans `allowedTools`, `skill_file`, `prompt_file`, `command` et `args`) |
 | `proposable_tools` | aucun | Outils MCP que l'agent peut proposer (nom complet, 20 au plus) |
-| `outputs` | aucun | Globs des fichiers produits, sous le `cwd` |
+| `outputs` | aucun | Globs des fichiers produits, sous le `cwd`. Un glob peut commencer par une [valeur de poste](06-declarer-des-valeurs-de-poste.md#un-dossier-de-sortie-hors-du-cwd--outputs) pour un dossier hors du `cwd` : `{{poste.nom}}/*.pptx` |
 | `model` | celui de la fiche d'agent, sinon `defaultModel` de la [configuration](../17-configuration-par-utilisateur.md#configuration-par-utilisateur) (Sonnet) | Passé à `--model`. Un choix au lancement passe avant (ADR-0042) |
 | `prepare` | aucun | Script lancé avant claude (voir plus bas) |
 | `mcp` | aucun serveur | `claudeai` : connecteurs claude.ai (Notion, Datadog…) et serveurs des réglages ; chaque outil de lecture se nomme dans `allowedTools`. Demande un `claude auth login` valide fait dans un terminal hors de l'app desktop (le jeton de `setup-token` ne porte pas les connecteurs). `none` équivaut au défaut (ADR-0020) |
