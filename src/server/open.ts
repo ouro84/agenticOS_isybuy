@@ -215,14 +215,24 @@ export function resolveOpenable(
 }
 
 /**
+ * Racines des pièces produites d'une action du REGISTRE (#250) : son `cwd`, puis les dossiers déclarés par une valeur de
+ * poste en tête d'un glob d'`outputs` (`Action.outputRoots`). Jamais lues d'un meta.json, dont l'instantané n'en porte pas
+ * (ADR-0015). Une action sans `outputRoots` (doublure de test) n'a que son `cwd`.
+ */
+export function rootsOf(action: Action): string[] {
+  return [action.cwd, ...(action.outputRoots ?? []).map((entry) => entry.root)];
+}
+
+/**
  * Fichier produit désigné par un run et une position `n` dans `meta.outputs` (jamais par un chemin du client) :
  *  1. `n` au motif `^\d{1,3}$`, inférieur au nombre d'entrées, entrée de la bonne forme (sinon `unknown`) ;
- *  2. l'action du REGISTRE (absente ou `cwd` vide : `action-absente`) ; seule racine : son `cwd` (`collectOutputs` ne
- *     cherche que là), jamais un dossier du `meta.json` ;
- *  3. `resolveUnderRoots` (UNC, appareil, flux alterné, sortie des racines, liens et jonctions, extension).
- * `folder` : dossier du fichier relatif au `cwd` réel de l'action (`''` à la racine), `null` si hors racine.
- * `realRootOf` : `realRootCache` d'une requête qui résout une série de fichiers, pour ne passer qu'une fois par `cwd`
- * (le même appel sert à la vérification des racines et au dossier) ; absent, un mémo local résout le `cwd` une fois.
+ *  2. l'action du REGISTRE (absente ou `cwd` vide : `action-absente`) ; racines : son `cwd` et ses racines déclarées
+ *     (`rootsOf`, là où `collectOutputs` cherche), jamais un dossier du `meta.json` ;
+ *  3. `resolveUnderRoots` (UNC, appareil, flux alterné, sortie des racines, liens et jonctions, extension), mêmes gardes
+ *     sur chaque racine.
+ * `folder` : dossier du fichier relatif à la racine réelle qui le contient (`''` à la racine), `null` si aucune.
+ * `realRootOf` : `realRootCache` d'une requête qui résout une série de fichiers, pour ne passer qu'une fois par racine
+ * (le même appel sert à la vérification des racines et au dossier) ; absent, un mémo local résout chaque racine une fois.
  * Le chemin absolu ne doit pas quitter le serveur : l'appelant n'en cite jamais dans une réponse.
  */
 export function resolveRunOutput(
@@ -239,13 +249,19 @@ export function resolveRunOutput(
   const entry = outputs[index];
   if (!isOutputPathShape(entry)) return { ok: false, reason: 'unknown' };
   if (action === undefined || typeof action.cwd !== 'string' || action.cwd === '') return { ok: false, reason: 'action-absente' };
-  const resolved = resolveUnderRoots(entry, [action.cwd], fs, MAX_OUTPUT_PATH_LENGTH, realRootOf);
+  const roots = rootsOf(action);
+  const resolved = resolveUnderRoots(entry, roots, fs, MAX_OUTPUT_PATH_LENGTH, realRootOf);
   if (!resolved.ok) return { ok: false, reason: resolved.reason === 'missing' ? 'absent' : resolved.reason };
+  // Dossier relatif à la première racine (cwd d'abord) qui contient le fichier.
   let folder: string | null = null;
-  const realRoot = realRootOf(action.cwd);
-  if (realRoot !== null) {
+  for (const root of roots) {
+    const realRoot = realRootOf(root);
+    if (realRoot === null) continue;
     const relative = path.relative(realRoot, path.dirname(resolved.file));
-    folder = relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative)) ? relative : null;
+    if (relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative))) {
+      folder = relative;
+      break;
+    }
   }
   return { ok: true, file: resolved.file, folder };
 }
