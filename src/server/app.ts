@@ -52,6 +52,7 @@ import { MAX_WATCH } from './events.ts';
 import { answersUnreadable, loadAnswers, markSent, saveDraft } from './answers.ts';
 import { isOpenBlockedOutput, MAX_PREVIEW_BYTES, openVerified, realRootCache, resolveOpenable, resolveRunOutput, rootsOf, safeDisplayName, servedHeaders } from './open.ts';
 import type { FileOpener, OpenFs } from './open.ts';
+import { inheritedOutputsOf, outputStatesOf } from './run-outputs.ts';
 import { createGuard } from './guard.ts';
 import { latestFinalRun, orphanHealthErrors } from './health.ts';
 import { actionCloudView, cloudFileReader, cloudHealth, packInfoReader, retrievalView } from './cloud.ts';
@@ -98,7 +99,7 @@ import {
   actionSummary, answerRefusal, chainRef, checkAnswerable, checkAuthorizable,
   indexOriginSource, inheritedAnswers, originSends, proposalsView, runDetail, sendExtras, sentReason,
 } from './view.ts';
-import type { ChainRef, OutputState, ChainView, ContinuableView, ProposalsView, QuestionsExtras, QuestionsView, SendIndex } from './view.ts';
+import type { ChainRef, ChainView, ContinuableView, ProposalsView, QuestionsExtras, QuestionsView, SendIndex } from './view.ts';
 import type { RunDetail, RunsResponse, StepsResponse } from '../contract/runs.ts';
 
 /** Avis coupé : aucune surveillance branchée (tests, serveur sans racine). */
@@ -1226,20 +1227,6 @@ export function createApp(options: AppOptions): Hono {
     },
   );
 
-  /** État de chaque fichier produit d'un run (#98), un seul `realpath` du cwd par requête ; plafonné comme les documents d'un sujet. */
-  const outputStatesOf = (entry: IndexedRun, view: RegistryView): OutputState[] => {
-    const outputs: unknown = entry.meta.outputs;
-    if (!Array.isArray(outputs)) return [];
-    const realRootOf = realRootCache(options.documentsFs);
-    const registryAction = registryActionOf(view, entry.meta);
-    return outputs.map((_, n): OutputState => {
-      if (n >= MAX_RUN_OUTPUTS) return 'unknown';
-      const resolved = resolveRunOutput(entry.meta, String(n), registryAction, options.documentsFs, realRootOf);
-      if (resolved.ok) return 'ok';
-      return resolved.reason === 'not-file' ? 'absent' : resolved.reason;
-    });
-  };
-
   /** Action du registre courant d'un run (undefined si retirée). */
   const registryActionOf = (view: RegistryView, meta: IndexedRun['meta']) => view.registry.actions.find((candidate) => candidate.id === meta.actionId);
 
@@ -2073,9 +2060,13 @@ export function createApp(options: AppOptions): Hono {
       ? grantedCalls((offset, maxBytes) => readTranscriptLines(entry.folder, offset, maxBytes), entry.meta.authorization.tools, cwd)
       : null;
     const extras = questionsExtras(view, entry);
+    // Un seul `realpath` par racine et par requête, pour les pièces du run et celles de ses ancêtres (#98, #250).
+    const realRootOf = realRootCache(options.documentsFs);
     const body: RunDetail = {
       ...runDetail(entry, index.report(id), chainOf(view, entry, proposals), {
-        proposals, grantedCalls: granted, outputStates: outputStatesOf(entry, view), ...(extras && { questionsExtras: extras }),
+        proposals, grantedCalls: granted, ...(extras && { questionsExtras: extras }),
+        outputStates: outputStatesOf(entry, registryActionOf(view, entry.meta), options.documentsFs, realRootOf),
+        ancestorOutputs: inheritedOutputsOf(entry, { index, actionOf: (meta) => registryActionOf(view, meta), documentsFs: options.documentsFs, realRootOf }),
         pieces: piecesOfRun(entry),
         cloudRetrieval: entry.meta.cloud ? replayOfRef(entry.meta.cloud.rapatrieDe) : null,
         sendExtras: sendExtras(entry, sendIndex, view.registry.actions, loadAnswers(entry.folder), undefined, index.childrenOf?.(entry.folder) ?? []),

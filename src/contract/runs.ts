@@ -162,6 +162,17 @@ export interface OutputLink {
   state: OutputState;
 }
 
+/**
+ * Pièces produites par un ancêtre d'une suite (#250) : groupe d'un run d'origine. `n` de chaque pièce est sa position dans
+ * `meta.outputs` du run d'origine : les gestes adressent `(runId, n)`, sans route nouvelle. Jamais de chemin (ADR-0015).
+ */
+export interface AncestorOutputs {
+  runId: string;
+  actionId: string;
+  createdAt: string;
+  outputs: OutputLink[];
+}
+
 /** Run lié affiché dans le détail (parent, suite, relance, original). */
 export interface ChainRef {
   id: string;
@@ -463,6 +474,11 @@ export interface RunDetail extends RunSummary {
   pieces?: PiecesView | null;
   report: ParsedReport | null;
   outputs: OutputLink[];
+  /**
+   * Pièces des ancêtres d'une suite, groupées par run d'origine, le plus proche d'abord ; seuls les ancêtres qui en ont
+   * apparaissent, un fichier déjà listé plus près (ou dans `outputs`) n'est pas répété. `[]` pour un run sans parent.
+   */
+  ancestorOutputs?: AncestorOutputs[];
   permissionDenials: unknown[] | null;
   /** Propositions du CR d'un run A_VALIDER ; null sinon. Le bloc brut est retiré de `report.body`. */
   proposals?: ProposalsView | null;
