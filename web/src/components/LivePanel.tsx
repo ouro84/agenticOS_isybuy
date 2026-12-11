@@ -7,6 +7,7 @@ import { screenTitleRef } from '../routes.ts';
 import { SIGN_ALERT_MS, deadlineProgress } from '../runDetailModel.ts';
 import type { FeedItem } from '../runDetailModel.ts';
 import { bootPending, formatChrono, formatHm, prettyTool, stepKey, timeOf } from '../runLive.ts';
+import { outputGroupsOf } from '../runOutputsModel.ts';
 import type { StepsDigest } from '../runLive.ts';
 import { RankNumber } from './Queue.tsx';
 import { RunOutputs } from './OutputRow.tsx';
@@ -172,7 +173,7 @@ export function LiveBody({ run, live, digest, now, feed, errors, fold, children 
       </div>
       <aside className="run-side">
         <RunFiche run={run} />
-        {run.outputs.length > 0 ? <RunOutputs run={run} /> : null}
+        {outputGroupsOf(run).length > 0 ? <RunOutputs run={run} /> : null}
         <RunIzyCard state={izy} tool={tool} line={line} />
       </aside>
     </div>

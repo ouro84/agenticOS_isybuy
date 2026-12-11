@@ -604,7 +604,8 @@ export interface DocumentVersion {
   /** Position dans `meta.outputs` de ce run. */
   n: number;
   actionId: string;
-  status: RunStatus;
+  /** Null pour une pièce héritée d'un ancêtre (#250) : le détail du run ne donne pas son statut, l'aperçu n'affiche pas de pastille. */
+  status: RunStatus | null;
   createdAt: string;
   /** Étape qui reçoit l'action du run, null hors parcours. */
   stepId: string | null;

@@ -1,12 +1,17 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ApiError, openOutput, revealOutput } from '../api.ts';
 import type { DocumentAccess, RunDetail, RunDocument, RunOutput } from '../api.ts';
 import { accessOfState, fileKindText, HTML_NO_OPEN_NOTE, isMissingReason, outputErrorText, refusalExplanation, refusalText } from '../documentModel.ts';
+import { useActions } from '../hooks.ts';
+import { outputGesture, outputGroupsOf, outputNameId, performOutputGesture, totalOutputs } from '../runOutputsModel.ts';
+import type { OutputGroup } from '../runOutputsModel.ts';
+import { runPath } from '../routes.ts';
 import { EyeIcon, FileIcon, MonitorIcon } from './DocumentIcons.tsx';
 import { DocumentPreview } from './DocumentPreview.tsx';
 import type { DocumentGesture } from './DocumentPreview.tsx';
 import { Slot } from './Hud.tsx';
+import { Link } from './Link.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
 import { FolderIcon } from './SubjectIcons.tsx';
 import '../documents.css';
@@ -140,27 +145,24 @@ export function OutputRow({ name, extension, access, folder = null, busy, previe
   );
 }
 
-/** Id du bouton « nom » d'un fichier produit de la page d'un run : le focus y revient à la fermeture de l'aperçu. */
-const runOutputNameId = (n: number): string => `run-file-${n}`;
-
 const extensionOf = (name: string): string => {
   const dot = name.lastIndexOf('.');
   return dot >= 0 ? name.slice(dot).toLowerCase() : '';
 };
 
 /**
- * Fichier produit de la page d'un run sous la forme d'un `RunDocument` : ce que l'aperçu latéral attend. Pas de version
- * ancienne ici (on est sur ce run), étape inconnue.
+ * Fichier produit sous la forme d'un `RunDocument` : ce que l'aperçu latéral attend. Pas de version ancienne ici, étape
+ * inconnue. Le groupe donne le run d'origine : celui de la page pour une pièce propre, un ancêtre sinon (statut inconnu).
  */
-function asDocument(run: RunDetail, output: RunOutput, access: DocumentAccess): RunDocument {
+function asDocument(run: RunDetail, group: OutputGroup, output: RunOutput, access: DocumentAccess): RunDocument {
   return {
     source: 'run',
-    id: `run:${run.id}:${output.n}`,
+    id: `run:${group.runId}:${output.n}`,
     name: output.name,
     extension: extensionOf(output.name),
     folder: null,
     stepId: null,
-    head: { runId: run.id, n: output.n, actionId: run.actionId, status: run.status, createdAt: run.createdAt, stepId: null },
+    head: { runId: group.runId, n: output.n, actionId: group.actionId, status: group.own ? run.status : null, createdAt: group.createdAt, stepId: null },
     older: [],
     access,
   };
@@ -170,6 +172,14 @@ interface Note {
   tone: 'ok' | 'error';
   text: string;
 }
+
+/** Une pièce est adressée par son run d'origine et sa position : `n` seul se répète d'un groupe à l'autre. */
+interface OutputRef {
+  runId: string;
+  n: number;
+}
+
+const sameRef = (a: OutputRef | null, runId: string, n: number): boolean => a !== null && a.runId === runId && a.n === n;
 
 /** Unité de l'en-tête : « fichiers » et, s'il y en a, le nombre d'indisponibles. */
 function unitText(total: number, unavailable: number): ReactNode {
@@ -183,14 +193,18 @@ function unitText(total: number, unavailable: number): ReactNode {
 }
 
 /**
- * Section « Fichiers produits » de la page d'un run (#98) : les mêmes lignes et gestes que le panneau Documents d'un sujet,
- * sur l'état que le serveur a revalidé pour chaque fichier. Le lien brut vers `outputs/:n` n'existe plus dans l'IHM.
+ * Section « Fichiers produits » (#98, #250) : les mêmes lignes et gestes que le panneau Documents d'un sujet, sur l'état
+ * que le serveur a revalidé pour chaque fichier. Les pièces du run viennent d'abord ; une suite montre ensuite celles de
+ * ses ancêtres, un groupe par run d'origine, et chaque geste vise ce run-là. Le lien brut vers `outputs/:n` n'existe plus
+ * dans l'IHM. Page d'un run, panneau en direct et item « À décider » : le même composant.
  */
 export function RunOutputs({ run }: { run: RunDetail }) {
-  const [previewN, setPreviewN] = useState<number | null>(null);
-  const [busy, setBusy] = useState<{ n: number; kind: DocumentGesture } | null>(null);
+  const [preview, setPreview] = useState<OutputRef | null>(null);
+  const [busy, setBusy] = useState<(OutputRef & { kind: DocumentGesture }) | null>(null);
   const [note, setNote] = useState<Note | null>(null);
   const busyRef = useRef(false);
+  const actions = useActions().data?.items;
+  const labels = useMemo(() => new Map((actions ?? []).map((action) => [action.id, action.label])), [actions]);
 
   // Un succès s'efface seul ; une erreur reste jusqu'au geste suivant.
   useEffect(() => {
@@ -199,47 +213,52 @@ export function RunOutputs({ run }: { run: RunDetail }) {
     return () => window.clearTimeout(timer);
   }, [note]);
 
-  const rows = run.outputs.map((output) => {
-    const access = accessOfState(output.state, extensionOf(output.name));
-    return { output, access, doc: asDocument(run, output, access) };
-  });
-  const previewRow = previewN === null ? null : (rows.find((row) => row.output.n === previewN && row.access.preview) ?? null);
+  const groups = useMemo(() => outputGroupsOf(run, (actionId) => labels.get(actionId) ?? null), [run, labels]);
+  const rows = groups.map((group) => ({
+    group,
+    rows: group.outputs.map((output) => {
+      const access = accessOfState(output.state, extensionOf(output.name));
+      return { output, access, doc: asDocument(run, group, output, access) };
+    }),
+  }));
+  const flat = rows.flatMap((entry) => entry.rows.map((row) => ({ group: entry.group, ...row })));
+  const previewRow = preview === null ? null : (flat.find((row) => sameRef(preview, row.group.runId, row.output.n) && row.access.preview) ?? null);
 
   // Le fichier de l'aperçu n'est plus disponible : l'aperçu se ferme et le focus va au nom de la ligne si elle existe encore,
   // sinon au titre de la section (le focus ne reste jamais sur un élément retiré).
   useEffect(() => {
-    if (previewN === null || previewRow !== null) return;
+    if (preview === null || previewRow !== null) return;
     // Le focus ne bouge que s'il était dans l'aperçu (ou sur rien) : un utilisateur ailleurs dans la page garde sa place.
     const active = document.activeElement;
     const inPreview = active === null || active === document.body || (active instanceof Element && active.closest('[role="dialog"]') !== null);
-    setPreviewN(null);
-    if (inPreview) (document.getElementById(runOutputNameId(previewN)) ?? document.getElementById('outputs-title'))?.focus();
-  }, [previewN, previewRow]);
+    setPreview(null);
+    if (inPreview) (document.getElementById(outputNameId(preview.runId, preview.n)) ?? document.getElementById('outputs-title'))?.focus();
+  }, [preview, previewRow]);
 
   const close = useCallback((): void => {
-    if (previewN !== null) document.getElementById(runOutputNameId(previewN))?.focus();
-    setPreviewN(null);
-  }, [previewN]);
+    if (preview !== null) document.getElementById(outputNameId(preview.runId, preview.n))?.focus();
+    setPreview(null);
+  }, [preview]);
 
-  const gesture = useCallback(
-    async (output: RunOutput, kind: DocumentGesture): Promise<void> => {
-      if (busyRef.current) return;
-      busyRef.current = true;
-      setBusy({ n: output.n, kind });
-      try {
-        await (kind === 'open' ? openOutput : revealOutput)(run.id, output.n);
-        setNote({ tone: 'ok', text: kind === 'open' ? `Ouverture demandée : ${output.name}.` : `Explorateur demandé : ${output.name}.` });
-      } catch (error) {
-        setNote({ tone: 'error', text: outputErrorText(error instanceof ApiError ? error : { status: -1, code: null, reason: null }) });
-      } finally {
-        busyRef.current = false;
-        setBusy(null);
-      }
-    },
-    [run.id],
-  );
+  const gesture = useCallback(async (group: OutputGroup, output: RunOutput, kind: DocumentGesture): Promise<void> => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    const call = outputGesture(group, output, kind);
+    setBusy({ runId: call.runId, n: call.n, kind });
+    try {
+      await performOutputGesture(call, { open: openOutput, reveal: revealOutput });
+      setNote({ tone: 'ok', text: kind === 'open' ? `Ouverture demandée : ${output.name}.` : `Explorateur demandé : ${output.name}.` });
+    } catch (error) {
+      setNote({ tone: 'error', text: outputErrorText(error instanceof ApiError ? error : { status: -1, code: null, reason: null }) });
+    } finally {
+      busyRef.current = false;
+      setBusy(null);
+    }
+  }, []);
 
-  const unavailable = rows.filter((row) => row.access.reason !== null).length;
+  const total = totalOutputs(groups);
+  const unavailable = flat.filter((row) => row.access.reason !== null).length;
+  const grouped = groups.length > 1 || groups.some((group) => !group.own);
   return (
     <section className="panel run-files docs" aria-labelledby="outputs-title">
       <header className="zone-head">
@@ -247,40 +266,57 @@ export function RunOutputs({ run }: { run: RunDetail }) {
           Fichiers produits
         </h2>
         <span className="zone-head__count">
-          <b className="num">{rows.length}</b>
-          <span className="zone-head__unit">{unitText(rows.length, unavailable)}</span>
+          <b className="num">{total}</b>
+          <span className="zone-head__unit">{unitText(total, unavailable)}</span>
         </span>
       </header>
       <p className="docs-note" role="status" data-tone={note?.tone}>
         {note?.tone === 'error' ? <StatusGlyph status="ECHEC" /> : null}
         {note?.text}
       </p>
-      <ul className="docs-list">
-        {rows.map(({ output, access, doc }) => (
-          <OutputRow
-            key={output.n}
-            name={output.name}
-            extension={doc.extension}
-            access={access}
-            nameId={runOutputNameId(output.n)}
-            busy={busy?.n === output.n ? busy.kind : null}
-            previewing={previewN === output.n}
-            onPreview={() => {
-              setNote(null);
-              setPreviewN(output.n);
-            }}
-            onGesture={(kind) => void gesture(output, kind)}
-          />
-        ))}
-      </ul>
+      {rows.map(({ group, rows: groupRows }) => (
+        <div className="docs-group" key={group.runId}>
+          {grouped ? (
+            <div className="docs-group__head docs-group__head--run">
+              <h3 className="docs-group__title">{group.own ? 'Ce run' : group.label}</h3>
+              {group.own ? null : (
+                <Link to={runPath(group.runId)} className="docs-group__link">
+                  Ouvrir ce run
+                </Link>
+              )}
+              <span className="docs-group__count">
+                <b className="num">{group.outputs.length}</b> {group.outputs.length > 1 ? 'fichiers' : 'fichier'}
+              </span>
+            </div>
+          ) : null}
+          <ul className="docs-list">
+            {groupRows.map(({ output, access, doc }) => (
+              <OutputRow
+                key={output.n}
+                name={output.name}
+                extension={doc.extension}
+                access={access}
+                nameId={outputNameId(group.runId, output.n)}
+                busy={sameRef(busy, group.runId, output.n) ? (busy?.kind ?? null) : null}
+                previewing={sameRef(preview, group.runId, output.n)}
+                onPreview={() => {
+                  setNote(null);
+                  setPreview({ runId: group.runId, n: output.n });
+                }}
+                onGesture={(kind) => void gesture(group, output, kind)}
+              />
+            ))}
+          </ul>
+        </div>
+      ))}
       <p className="docs-foot">Les fichiers s’ouvrent là où le run les a écrits, sans copie.</p>
       {previewRow ? (
         <DocumentPreview
           doc={previewRow.doc}
           stepLabel={null}
-          busy={busy?.n === previewRow.output.n ? busy.kind : null}
+          busy={sameRef(busy, previewRow.group.runId, previewRow.output.n) ? (busy?.kind ?? null) : null}
           onClose={close}
-          onGesture={(kind) => void gesture(previewRow.output, kind)}
+          onGesture={(kind) => void gesture(previewRow.group, previewRow.output, kind)}
         />
       ) : null}
     </section>

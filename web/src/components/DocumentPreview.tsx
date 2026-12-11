@@ -132,7 +132,7 @@ export function DocumentPreview({ doc, subjectId = '', stepLabel, busy, onClose,
                 {/* Sur la page de ce run, le lien mènerait à la page courante : masqué (revue de #98). */}
                 {showsRunLink(doc.head.runId, route) ? (
                   <Link to={runPath(doc.head.runId)} className="doc__run" title={`Ouvrir le run du ${formatDate(doc.head.createdAt)}`}>
-                    <StatusBadge status={doc.head.status} compact />
+                    {doc.head.status !== null ? <StatusBadge status={doc.head.status} compact /> : null}
                     <span>
                       run du <b className="num">{formatDate(doc.head.createdAt)}</b>
                     </span>

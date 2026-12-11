@@ -702,3 +702,18 @@
 .preview__body:has(> .skeleton-zone > [aria-busy='true']) {
   overflow: hidden;
 }
+
+/* ---------- Encart groupé par run d'origine (#250) : en-tête d'un groupe, lien vers le run ---------- */
+
+/* Titre plus discret que celui d'un groupe du panneau d'un sujet : l'encart est déjà une section titrée. */
+.run-files .docs-group__head--run .docs-group__title {
+  font-size: var(--text-s);
+  letter-spacing: 0.02em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.docs-group__link {
+  font-family: var(--font-display);
+  font-size: var(--text-s);
+  font-weight: var(--weight-bold);
+}
