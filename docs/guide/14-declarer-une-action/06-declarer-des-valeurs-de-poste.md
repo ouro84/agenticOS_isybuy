@@ -126,6 +126,7 @@ actions:
 - La valeur est de type `dossier` et non facultative. Une valeur facultative, un `{{os.…}}` ou une valeur de type `fichier` refusent l'action au chargement, avec la clé nommée.
 - Les fichiers modifiés pendant le run dans ce dossier entrent dans « Fichiers produits », avec les gardes habituelles (pas de UNC, pas de lien qui sort du dossier, extensions de la liste blanche).
 - Un dossier absent n'est pas une erreur : l'action se charge et part, le run n'a aucun fichier de ce dossier.
+- Les dossiers se relèvent à la fin du run, dans le registre configuré (`registry` de `config.yaml`), pas dans un fichier passé à `--registry`. Si ce registre est illisible à ce moment ou n'a plus l'action, le run finit normalement sans fichier hors du `cwd`.
 - Une action qui déclare un tel glob n'est pas éligible aux [runs cloud](../03-le-tour-des-ecrans/07-faire-tourner-une-action-sur-claude-ai.md), comme avec n'importe quel `outputs`.
 - Le dossier se lit toujours dans le registre du moment : si la valeur change après un run, ses fichiers passent en grisé. Pour un run déjà fini qui n'a rien listé, voir [Les fichiers produits d'un run](../13-suivre-un-sujet/16-les-fichiers-produits-d-un-run.md#deux-runs-en-même-temps-et-les-runs-déjà-finis).
 

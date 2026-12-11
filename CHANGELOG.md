@@ -16,7 +16,7 @@ Les fichiers produits d'un run : ceux qu'il écrit hors de son dossier de travai
 
 ### Ajouts
 
-- Pièces hors du dossier de travail : un glob d'`outputs` peut commencer par une valeur de poste (`{{poste.nom}}/*.pptx`). Le dossier de la valeur devient un dossier de plus que l'action déclare ; ses fichiers modifiés pendant le run entrent dans « Fichiers produits », avec les gardes habituelles. Un dossier absent ne refuse pas l'action et ne donne aucune pièce.
+- Pièces hors du dossier de travail : un glob d'`outputs` peut commencer par une valeur de poste (`{{poste.nom}}/*.pptx`). Le dossier de la valeur devient un dossier de plus que l'action déclare ; ses fichiers modifiés pendant le run entrent dans « Fichiers produits », avec les gardes habituelles. Un dossier absent ne refuse pas l'action et ne donne aucune pièce. Les dossiers se lisent dans le registre configuré au moment où le run se termine : s'il est illisible ou si l'action en a disparu, le run finit normalement, sans pièce hors du dossier de travail.
 - Une suite montre aussi les pièces des runs dont elle descend, groupées par run d'origine (« Ce run » d'abord, 10 groupes et 50 pièces héritées au plus). Un fichier cité par plusieurs runs de la lignée n'apparaît qu'une fois, sous le run le plus proche.
 - La section « Fichiers produits » est aussi dans l'item « À décider » (brouillon, révision, recette), sous le résumé du compte rendu.
 - `izy-os pieces rattraper <id>` : relève les pièces d'un run fini qui n'en a pas, dans la fenêtre de ce run (début à fin, 2 secondes de marge), sur le registre actuel.

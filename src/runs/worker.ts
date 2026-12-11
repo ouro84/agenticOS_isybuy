@@ -26,7 +26,8 @@ import { readSubject } from '../subjects/store.ts';
 import { recordReleves } from '../subjects/followup.ts';
 import type { RecordResult } from '../subjects/followup.ts';
 import { readPieces } from '../subjects/pieces.ts';
-import type { Action, ClaudeAction, PrepareStep } from '../registry/schema.ts';
+import type { Action, ClaudeAction, OutputRoot, PrepareStep } from '../registry/schema.ts';
+import { loadPosteRegistry } from '../federation/poste.ts';
 import { continuationCostByModel, differentialCost, referenceCost } from './continue.ts';
 import { correctionsContextFor } from './corrections.ts';
 import { runAutoFollowUp } from './auto.ts';
@@ -59,6 +60,23 @@ import type { RunMeta, StopRequest } from './store.ts';
 export interface Outcome {
   status: RunStatus;
   cause: string | null;
+}
+
+/**
+ * Pièces produites d'un run à sa fin (#250) : le cwd et les globs de l'instantané, plus les racines déclarées de l'action
+ * COURANTE du registre de la configuration (même id). L'instantané d'un meta.json n'en porte jamais (ADR-0015). Registre
+ * illisible ou action absente : aucune racine, jamais d'erreur qui casse la fin du run. Un run lancé avec
+ * `izy-os run --registry <f>` lit ici le registre configuré, pas `<f>`. Lu une fois par fin de run (les deux fermetures
+ * `outputs` ne sont appelées qu'une fois chacune).
+ */
+function collectRunOutputs(action: Action, startedAt: string): string[] {
+  let outputRoots: OutputRoot[] = [];
+  try {
+    outputRoots = loadPosteRegistry(currentConfig().values.registry).actions.find((candidate) => candidate.id === action.id)?.outputRoots ?? [];
+  } catch {
+    // Registre illisible : aucune pièce hors cwd.
+  }
+  return collectOutputs({ ...action, outputRoots }, startedAt);
 }
 
 /** Champ `resume` à écrire (absent sans phrase gardée) ; un refus ou une coupe laisse une ligne dans le transcript. */
@@ -353,7 +371,7 @@ async function runWorkerCore(id: string): Promise<PendingTriggers | undefined> {
     }
     const meta = readMeta(id);
     const startedAt = meta.startedAt!;
-    const outputs = (target: Action) => ({ outputs: collectOutputs(target, startedAt) });
+    const outputs = (target: Action) => ({ outputs: collectRunOutputs(target, startedAt) });
 
     if (!existsSync(meta.action.cwd) || !statSync(meta.action.cwd).isDirectory()) {
       fail(`dossier de travail introuvable : ${meta.action.cwd}`);
@@ -554,7 +572,7 @@ ${said}`);
  */
 async function finishClaude(id: string, meta: RunMeta, action: ClaudeAction, run: ClaudeRun, stop: StopRequest | null): Promise<PendingTriggers | undefined> {
   const startedAt = meta.startedAt!;
-  const outputs = (target: Action) => ({ outputs: collectOutputs(target, startedAt) });
+  const outputs = (target: Action) => ({ outputs: collectRunOutputs(target, startedAt) });
   const outcome = claudeOutcome(run, action.timeoutMs, stop);
   const reported = run.result?.total_cost_usd ?? null;
   const cost = meta.parentRunId ? differentialCost(reported, parentReferenceCost(meta.parentRunId)) : { costUsd: reported, note: null };
