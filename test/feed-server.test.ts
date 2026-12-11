@@ -24,6 +24,7 @@ const NOW = Date.parse('2026-12-03T10:00:00.000Z');
 const minutes = (n: number) => n * 60_000;
 const at = (offsetMs: number) => new Date(NOW + offsetMs).toISOString();
 const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+const utcTime = (ms: number) => new Date(ms).toISOString().slice(11, 16).replace(':', '');
 
 const agendaAction = { id: 'agenda-jour', label: 'Agenda', runner: 'claude', provider: 'AgentPO', provides: 'agenda', params: [] };
 const attentesAction = { id: 'attentes-jour', label: 'Attentes', runner: 'claude', provider: 'AgentPO', provides: 'attentes', params: [] };
@@ -72,6 +73,7 @@ class Harness {
       registry: () => ({ registry: { actions: this.actions } as never }),
       index: {
         list: () => this.runs as never,
+        get: (folder: string) => this.runs.find((entry) => entry.folder === folder) as never,
         childrenOf: (folder: string) => this.runs.filter((entry) => entry.meta.parentRunId === folder) as never,
       },
       launch: (request: LaunchRequest) => this.launch(request),
@@ -89,7 +91,7 @@ class Harness {
   }
 
   agenda(extra: Record<string, unknown> = {}): AgendaService {
-    return new AgendaService({ ...this.common(), dayOf: utcDay, ...extra } as never);
+    return new AgendaService({ ...this.common(), dayOf: utcDay, timeOf: utcTime, ...extra } as never);
   }
 
   attentes(extra: Record<string, unknown> = {}): AttentesService {
@@ -385,7 +387,7 @@ describe('AgendaService : préparation d’une réunion', () => {
     h.files.set('run-agenda', agendaFile([meetingFile({ actionId: 'declencheur' })]));
     assert.equal(prepOf(h), null, 'cloud-trigger');
     h.files.set('run-agenda', agendaFile([meetingFile({ actionId: 'prepa-qa' })]));
-    assert.deepEqual(prepOf(h), { actionId: 'prepa-qa', label: 'Préparer le suivi QA', param: 'jour', launchable: true, support: null });
+    assert.deepEqual(prepOf(h), { actionId: 'prepa-qa', label: 'Préparer le suivi QA', param: 'jour', value: '2026-12-03', launchable: true, support: null });
   });
 
   it('launchable : faux si un autre paramètre est requis sans défaut ; vrai s’il est facultatif ou a un défaut', () => {
@@ -421,9 +423,9 @@ describe('AgendaService : préparation d’une réunion', () => {
       return prepOf(h)!.support;
     };
     assert.deepEqual(prep('OK', { outputs: ['C:\\x\\notes.md', 'C:\\x\\deck.PPTX', 'C:\\x\\autre.pptx'] }),
-      { state: 'ready', runId: 'run-prep', at: at(-minutes(2)), output: { n: 1, name: 'deck.PPTX' }, pending: true });
+      { state: 'ready', runId: 'run-prep', at: at(-minutes(2)), output: { runId: 'run-prep', n: 1, name: 'deck.PPTX' }, pending: true });
     assert.deepEqual(prep('PARTIEL', { outputs: ['/x/notes.md'] }),
-      { state: 'ready', runId: 'run-prep', at: at(-minutes(2)), output: { n: 0, name: 'notes.md' }, pending: true });
+      { state: 'ready', runId: 'run-prep', at: at(-minutes(2)), output: { runId: 'run-prep', n: 0, name: 'notes.md' }, pending: true });
     assert.deepEqual(prep('OK', {}), { state: 'ready', runId: 'run-prep', at: at(-minutes(2)), output: null, pending: true });
     const relu = prep('OK', { outputs: ['d.pptx'] }, { brouillon: { outcome: 'relu', at: at(-minutes(1)) } });
     assert.equal(relu?.state === 'ready' && relu.pending, false);
@@ -438,7 +440,7 @@ describe('AgendaService : préparation d’une réunion', () => {
     const h = new Harness();
     withMeeting(h);
     h.runs.push(fakeRun('run-prep', 'OK', -minutes(2), 'prepa-qa', { params: { jour: '2026-12-03' }, outputs: ['d.pptx'] }));
-    assert.deepEqual(prepOf(h)!.support, { state: 'ready', runId: 'run-prep', at: at(-minutes(2)), output: { n: 0, name: 'd.pptx' }, pending: false });
+    assert.deepEqual(prepOf(h)!.support, { state: 'ready', runId: 'run-prep', at: at(-minutes(2)), output: { runId: 'run-prep', n: 0, name: 'd.pptx' }, pending: false });
   });
 
   it('fenêtre : une réunion avant la veille ou après J+7 n’est pas montrée, même dans les jours lus', () => {
@@ -461,6 +463,139 @@ describe('AgendaService : préparation d’une réunion', () => {
     assert.deepEqual(supportOutput([12, null]), null);
     assert.deepEqual(supportOutput(['page.HTML', 'notes.md']), { n: 1, name: 'notes.md' }, 'une sortie .html ne s’ouvre jamais : sautée');
     assert.equal(supportOutput(['page.html']), null);
+  });
+});
+
+describe('AgendaService : échéance au jour et à l’heure (#250)', () => {
+  const PATTERN = '\\d{4}-\\d{2}-\\d{2}(?:_\\d{4})?';
+  const quandAction = (pattern?: string) => ({
+    id: 'prepa-qa', label: 'Préparer', runner: 'claude', provider: 'AgentPO', echeance: 'quand',
+    params: [{ name: 'quand', type: 'string', required: true, ...(pattern !== undefined && { pattern }) }],
+  });
+  const twoMeetings = (h: Harness) => {
+    h.runs.push(fakeRun('run-agenda', 'OK', -minutes(5), 'agenda-jour'));
+    h.files.set('run-agenda', agendaFile([
+      meetingFile({ title: 'Matin', start: '2026-12-03T10:00:00.000Z', end: '2026-12-03T11:00:00.000Z', actionId: 'prepa-qa' }),
+      meetingFile({ title: 'Après-midi', start: '2026-12-03T15:00:00.000Z', end: '2026-12-03T16:00:00.000Z', actionId: 'prepa-qa' }),
+    ]));
+  };
+  const supports = (h: Harness) => asAgenda(h.agenda().view()).meetings.map((meeting) => {
+    const support = meeting.prep!.support;
+    return support === null ? null : support.runId;
+  });
+
+  it('deux réunions le même jour : chaque ligne a le support de son run', () => {
+    const h = new Harness();
+    h.actions = [agendaAction, quandAction(PATTERN)];
+    twoMeetings(h);
+    h.runs.push(fakeRun('run-matin', 'OK', -minutes(4), 'prepa-qa', { params: { quand: '2026-12-03_1000' }, outputs: ['m.pptx'] }));
+    h.runs.push(fakeRun('run-aprem', 'OK', -minutes(3), 'prepa-qa', { params: { quand: '2026-12-03_1500' }, outputs: ['a.pptx'] }));
+    assert.deepEqual(supports(h), ['run-matin', 'run-aprem']);
+  });
+
+  it('une réunion sans run à son heure n’emprunte pas le run de l’autre', () => {
+    const h = new Harness();
+    h.actions = [agendaAction, quandAction(PATTERN)];
+    twoMeetings(h);
+    h.runs.push(fakeRun('run-matin', 'OK', -minutes(4), 'prepa-qa', { params: { quand: '2026-12-03_1000' } }));
+    assert.deepEqual(supports(h), ['run-matin', null]);
+  });
+
+  it('échéance au jour seul : règle d’avant, le dernier run du jour sert les deux réunions', () => {
+    const h = new Harness();
+    h.actions = [agendaAction, quandAction(PATTERN)];
+    twoMeetings(h);
+    h.runs.push(fakeRun('run-jour', 'OK', -minutes(4), 'prepa-qa', { params: { quand: '2026-12-03' } }));
+    assert.deepEqual(supports(h), ['run-jour', 'run-jour']);
+  });
+
+  it('value : jour + heure locale du début si le motif l’accepte, sinon le jour (pas de motif, motif qui refuse)', () => {
+    const h = new Harness();
+    twoMeetings(h);
+    const values = () => asAgenda(h.agenda().view()).meetings.map((meeting) => meeting.prep!.value);
+    h.actions = [agendaAction, quandAction(PATTERN)];
+    assert.deepEqual(values(), ['2026-12-03_1000', '2026-12-03_1500']);
+    h.actions = [agendaAction, quandAction()];
+    assert.deepEqual(values(), ['2026-12-03', '2026-12-03']);
+    h.actions = [agendaAction, quandAction('\\d{4}-\\d{2}-\\d{2}')];
+    assert.deepEqual(values(), ['2026-12-03', '2026-12-03']);
+  });
+
+  it('timeOf décide de l’heure : un fuseau décalé change la valeur et la correspondance', () => {
+    const h = new Harness();
+    h.actions = [agendaAction, quandAction(PATTERN)];
+    twoMeetings(h);
+    h.runs.push(fakeRun('run-matin', 'OK', -minutes(4), 'prepa-qa', { params: { quand: '2026-12-03_1100' } }));
+    const plusOne = (ms: number) => utcTime(ms + 3_600_000);
+    const view = asAgenda(h.agenda({ timeOf: plusOne }).view());
+    assert.deepEqual(view.meetings.map((meeting) => meeting.prep!.value), ['2026-12-03_1100', '2026-12-03_1600']);
+    assert.equal(view.meetings[0]!.prep!.support?.runId, 'run-matin');
+    assert.equal(view.meetings[1]!.prep!.support, null);
+  });
+});
+
+describe('AgendaService : le support suit la lignée du run (#250)', () => {
+  const setup = () => {
+    const h = new Harness();
+    h.runs.push(fakeRun('run-agenda', 'OK', -minutes(5), 'agenda-jour'));
+    h.files.set('run-agenda', agendaFile([meetingFile({ actionId: 'prepa-qa' })]));
+    return h;
+  };
+  const support = (h: Harness) => asAgenda(h.agenda().view()).meetings[0]!.prep!.support;
+  const readyOf = (h: Harness) => {
+    const value = support(h);
+    assert.equal(value?.state, 'ready');
+    return value as Extract<NonNullable<typeof value>, { state: 'ready' }>;
+  };
+
+  it('suite sans pièce propre : la pièce du parent, avec le runId du parent et sa position', () => {
+    const h = setup();
+    h.runs.push(fakeRun('run-parent', 'OK', -minutes(30), 'prepa-qa', { params: { jour: '2026-12-03' }, outputs: ['C:\\x\\notes.md', 'C:\\x\\deck.pptx'] }));
+    h.runs.push(fakeRun('run-suite', 'OK', -minutes(2), 'prepa-qa', { params: { jour: '2026-12-03' }, parentRunId: 'run-parent' }));
+    const ready = readyOf(h);
+    assert.equal(ready.runId, 'run-suite');
+    assert.deepEqual(ready.output, { runId: 'run-parent', n: 1, name: 'deck.pptx' });
+  });
+
+  it('pièce propre : le runId est celui du dernier run, même si un ancêtre en a une', () => {
+    const h = setup();
+    h.runs.push(fakeRun('run-parent', 'OK', -minutes(30), 'prepa-qa', { params: { jour: '2026-12-03' }, outputs: ['vieux.pptx'] }));
+    h.runs.push(fakeRun('run-suite', 'OK', -minutes(2), 'prepa-qa', { params: { jour: '2026-12-03' }, parentRunId: 'run-parent', outputs: ['neuf.pptx'] }));
+    assert.deepEqual(readyOf(h).output, { runId: 'run-suite', n: 0, name: 'neuf.pptx' });
+  });
+
+  it('le plus proche ancêtre qui a une pièce ouvrable gagne ; un .html ne compte pas', () => {
+    const h = setup();
+    h.runs.push(fakeRun('run-racine', 'OK', -minutes(50), 'prepa-qa', { params: { jour: '2026-12-03' }, outputs: ['racine.pptx'] }));
+    h.runs.push(fakeRun('run-milieu', 'OK', -minutes(30), 'prepa-qa', { params: { jour: '2026-12-03' }, parentRunId: 'run-racine', outputs: ['page.html'] }));
+    h.runs.push(fakeRun('run-suite', 'OK', -minutes(2), 'prepa-qa', { params: { jour: '2026-12-03' }, parentRunId: 'run-milieu' }));
+    assert.deepEqual(readyOf(h).output, { runId: 'run-racine', n: 0, name: 'racine.pptx' });
+  });
+
+  it('brouillon en attente : l’icône a quand même sa pièce', () => {
+    const h = setup();
+    h.runs.push(fakeRun('run-parent', 'OK', -minutes(30), 'prepa-qa', { params: { jour: '2026-12-03' }, outputs: ['d.pptx'] }));
+    h.runs.push(fakeRun('run-suite', 'OK', -minutes(2), 'prepa-qa', { params: { jour: '2026-12-03' }, parentRunId: 'run-parent', action: { provides: 'brouillon' } }));
+    const ready = readyOf(h);
+    assert.equal(ready.pending, true);
+    assert.deepEqual(ready.output, { runId: 'run-parent', n: 0, name: 'd.pptx' });
+  });
+
+  it('aucune pièce dans la lignée, ou boucle de parentRunId : output null, sans blocage', () => {
+    const h = setup();
+    h.runs.push(fakeRun('run-a', 'OK', -minutes(30), 'prepa-qa', { params: { jour: '2026-12-03' }, parentRunId: 'run-b' }));
+    h.runs.push(fakeRun('run-b', 'OK', -minutes(2), 'prepa-qa', { params: { jour: '2026-12-03' }, parentRunId: 'run-a' }));
+    assert.equal(readyOf(h).output, null);
+  });
+
+  it('un index sans get : seules les pièces propres comptent', () => {
+    const h = setup();
+    h.runs.push(fakeRun('run-parent', 'OK', -minutes(30), 'prepa-qa', { params: { jour: '2026-12-03' }, outputs: ['d.pptx'] }));
+    h.runs.push(fakeRun('run-suite', 'OK', -minutes(2), 'prepa-qa', { params: { jour: '2026-12-03' }, parentRunId: 'run-parent' }));
+    const service = h.agenda({ index: { list: () => h.runs, childrenOf: () => [] } });
+    const view = asAgenda(service.view());
+    const value = view.meetings[0]!.prep!.support;
+    assert.equal(value?.state === 'ready' ? value.output : 'x', null);
   });
 });
 

@@ -122,16 +122,41 @@ function isCalendarDate(value: string): boolean {
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
-/**
- * Échéance d'un run (#47, D323) : l'action du registre courant déclare `echeance: <param>` ; la valeur de ce paramètre,
- * relue de `meta.params` (donnée modifiable, ADR-0015), n'est gardée que si c'est une vraie date AAAA-MM-JJ. Action absente
- * du registre, clé absente, paramètre absent ou valeur fausse : null. Jamais passée à une ligne de commande.
- */
-export function echeanceOf(action: { echeance?: string } | undefined, params: unknown): string | null {
+/** `AAAA-MM-JJ_HHMM` (#250, ADR-0071) : jour réel du calendrier, heure 00-23 et minute 00-59, rien d'autre. */
+const ECHEANCE_TIME_PATTERN = /^(\d{4}-\d{2}-\d{2})_([01]\d|2[0-3])([0-5]\d)$/;
+
+/** Valeur brute du paramètre d'échéance, relue de `meta.params` (donnée modifiable) ; null si absente. */
+function echeanceValueOf(action: { echeance?: string } | undefined, params: unknown): string | null {
   if (!action || typeof action.echeance !== 'string' || action.echeance === '') return null;
   if (!params || typeof params !== 'object' || !Object.hasOwn(params, action.echeance)) return null;
   const value = (params as Record<string, unknown>)[action.echeance];
-  return typeof value === 'string' && isCalendarDate(value) ? value : null;
+  return typeof value === 'string' ? value : null;
+}
+
+/** Jour et heure d'une valeur d'échéance bien formée : `AAAA-MM-JJ` (heure null) ou `AAAA-MM-JJ_HHMM`. */
+function echeanceParts(value: string | null): { day: string; time: string | null } | null {
+  if (value === null) return null;
+  if (isCalendarDate(value)) return { day: value, time: null };
+  const match = ECHEANCE_TIME_PATTERN.exec(value);
+  // La longueur écarte un saut de ligne final que `$` ne tolère pas ici mais qu'on ne laisse pas au hasard.
+  if (!match || value.length !== 15 || !isCalendarDate(match[1]!)) return null;
+  return { day: match[1]!, time: `${match[2]}${match[3]}` };
+}
+
+/**
+ * Échéance d'un run (#47, D323) : l'action du registre courant déclare `echeance: <param>` ; la valeur de ce paramètre,
+ * relue de `meta.params` (donnée modifiable, ADR-0015), n'est gardée que si c'est une vraie date AAAA-MM-JJ, ou
+ * AAAA-MM-JJ_HHMM (#250, ADR-0071) : on rend alors **le jour seul**, pour que le tri, les bandes et `DecideItem.echeance`
+ * ne changent pas. Action absente du registre, clé absente, paramètre absent ou valeur fausse : null. Jamais passée à
+ * une ligne de commande.
+ */
+export function echeanceOf(action: { echeance?: string } | undefined, params: unknown): string | null {
+  return echeanceParts(echeanceValueOf(action, params))?.day ?? null;
+}
+
+/** Heure `HHMM` de l'échéance quand la valeur est `AAAA-MM-JJ_HHMM` ; null pour un jour seul ou une valeur fausse. */
+export function echeanceTimeOf(action: { echeance?: string } | undefined, params: unknown): string | null {
+  return echeanceParts(echeanceValueOf(action, params))?.time ?? null;
 }
 
 /** Jour local du poste, AAAA-MM-JJ. */

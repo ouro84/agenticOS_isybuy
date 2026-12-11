@@ -1,6 +1,6 @@
 # ADR-0054 — Rituels préparés depuis l'agenda : une sonde du fournisseur, clé par jour, clé de manifeste `echeance`, cibles de sonde sans `proposable_tools`
 
-Statut : Acceptée · 3 décembre 2026
+Statut : Acceptée · 3 décembre 2026 · complétée le 11 décembre 2026 par ADR-0071 (échéance au jour et à l'heure)
 
 Issue #47 (M9), design du grilling du 24 novembre 2026 (corps de l'issue) et décisions D315 à D329 du grilling du 3 décembre 2026 (`.paul/phases/10-autonomie/47-grilling.md`). Précise ADR-0052 (sonde d'événements) et ADR-0038 (file « À décider ») sans les remplacer ; dans le cadre d'ADR-0001 (coquille neutre), ADR-0050 (garde-fous des départs) et ADR-0051 (planification). Maquette validée : `docs/design/agenda-rituels-47/`.
 

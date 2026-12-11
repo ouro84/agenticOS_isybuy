@@ -71,7 +71,7 @@ function run(id: string, status: RunSummary['status'], endedAt: string | null, o
 }
 
 function meeting(start: string, end: string, title: string, day = '2026-12-04', support: NonNullable<MeetingView['prep']>['support'] = null): MeetingView {
-  return { start, end, title, url: null, day, prep: support ? { actionId: 'prep', label: 'Préparation', param: 'date', launchable: true, support } : null };
+  return { start, end, title, url: null, day, prep: support ? { actionId: 'prep', label: 'Préparation', param: 'date', value: day, launchable: true, support } : null };
 }
 
 const feed = (over: Partial<{ readAt: string | null; runningRunId: string | null; lastFailure: { runId: string; at: string; status: string } | null }> = {}) => ({

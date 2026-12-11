@@ -968,7 +968,8 @@ function readAction(map: YAMLMap, manifest: ManifestInfo, ctx: Context): void {
   if (stateOf !== undefined && !ID_PATTERN.test(stateOf)) fail('state_of', 'id d\'action attendu : minuscules, chiffres et tirets seulement', node('state_of'));
   const stateOfOk = stateOf !== undefined && ID_PATTERN.test(stateOf);
 
-  // echeance (#47, D323) : nom d'un paramètre string de l'action, dont la valeur (une date AAAA-MM-JJ) date l'item d'« À décider ».
+  // echeance (#47, D323) : nom d'un paramètre string de l'action, dont la valeur (un jour AAAA-MM-JJ, ou un jour + heure
+  // AAAA-MM-JJ_HHMM, #250, ADR-0071) date l'item d'« À décider » ; l'agenda relie une réunion à son run par ce jour et cette heure.
   const echeance = text('echeance', false);
   if (echeance !== undefined) {
     const declared = params.find((param) => param.name === echeance);

@@ -10,6 +10,25 @@ Une entrée par livraison (PR fusionnée qui change le comportement), la plus r�
 
 Le journal commence avec la porte « mise à jour » (#50).
 
+## 2026-12-11 (#253)
+
+Dans l'agenda de l'Accueil, une réunion préparée ouvre son fichier d'une icône, et deux réunions le même jour ne partagent plus leur support.
+
+### Ajouts
+
+- Une icône du fichier (PPT ou DOC) à côté du titre d'une réunion dont la préparation est prête, y compris quand le brouillon n'est pas encore relu dans « À décider ». Un clic ouvre le fichier dans l'application associée.
+- Un lien « Pièces » sur la ligne de la réunion : la liste des fichiers du run et de ceux dont il descend, avec « Ouvrir » et « Afficher dans l'explorateur », lue à l'ouverture seulement.
+
+### Changements
+
+- L'échéance d'une action peut être un jour et une heure, `AAAA-MM-JJ_HHMM` (le jour seul reste valable). Quand le run porte une heure, il n'est relié qu'à la réunion qui commence à cette heure : deux réunions le même jour n'ont plus le même support. « Préparer » envoie le jour et l'heure de la réunion si le motif du paramètre d'échéance l'accepte, le jour seul sinon.
+- Le support d'une réunion dont le dernier run est une suite sans fichier propre ouvre le fichier du run le plus proche dont elle descend.
+- « Ouvrir le support » affiche, en cas d'échec, une phrase précise (indisponible, introuvable, refusé) et non plus le texte brut de l'erreur.
+
+### Migration
+
+1. Facultatif, pour un fournisseur qui prépare des réunions : déclarer `echeance: <param>` sur un paramètre dont le `pattern` accepte `AAAA-MM-JJ_HHMM`, et lui faire envoyer le jour et l'heure de la réunion. Sans cette déclaration, le support reste relié au jour seul, comme avant. Les runs déjà lancés avec la date seule restent reliés au jour.
+
 ## 2026-12-11 (#250)
 
 Les fichiers produits d'un run : ceux qu'il écrit hors de son dossier de travail, et ceux des runs dont une suite descend.

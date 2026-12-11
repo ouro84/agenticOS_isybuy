@@ -1027,7 +1027,7 @@ export interface FeedReadState {
 /** Support d'une réunion : le dernier run de l'action qui la prépare, pour ce jour (D331, D348). */
 type MeetingSupport =
   | { state: 'running'; runId: string; since: string }
-  | { state: 'ready'; runId: string; at: string; output: { n: number; name: string } | null; pending: boolean }
+  | { state: 'ready'; runId: string; at: string; output: { runId: string; n: number; name: string } | null; pending: boolean }
   | { state: 'waiting'; runId: string; status: string }
   | { state: 'failed'; runId: string; status: string; at: string };
 
@@ -1040,7 +1040,7 @@ export interface MeetingView {
   url: string | null;
   /** Jour local de la réunion, AAAA-MM-JJ (calculé par le serveur). */
   day: string;
-  prep: { actionId: string; label: string; param: string; launchable: boolean; support: MeetingSupport | null } | null;
+  prep: { actionId: string; label: string; param: string; value: string; launchable: boolean; support: MeetingSupport | null } | null;
 }
 
 export type AgendaView =

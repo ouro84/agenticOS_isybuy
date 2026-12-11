@@ -378,3 +378,43 @@ export function wantsDayRefresh(view: ({ available: true } & FeedReadState) | { 
   if (view.lastFailure !== null && dayOfIso(view.lastFailure.at) >= today) return false;
   return true;
 }
+
+// --- Icône du support dans l'agenda (#250, ADR-0071) ------------------------------------------------------------------
+
+/** Pièce du support d'une réunion, pour l'icône de sa ligne. */
+export interface SupportIcon {
+  /** Run qui possède le fichier : le dernier run de la réunion ou son plus proche ancêtre. Adresse l'ouverture. */
+  runId: string;
+  /** Dernier run de la réunion : son détail liste ses pièces et celles de ses ancêtres (dépliant « Pièces »). */
+  detailRunId: string;
+  n: number;
+  name: string;
+  /** Forme de l'icône : PPT pour un `.pptx`, DOC sinon. */
+  kind: 'PPT' | 'DOC';
+  /** Nom accessible du bouton ; l'application associée dépend du poste, elle n'est jamais nommée. */
+  label: string;
+}
+
+/**
+ * Icône du support : seulement quand la préparation est prête et qu'elle a une pièce ouvrable, **même en brouillon**
+ * (l'item « À décider » n'est pas encore relu). Prêt sans pièce, en cours, à décider ou échoué : pas d'icône.
+ */
+export function supportIconOf(meeting: MeetingView): SupportIcon | null {
+  const support = meeting.prep?.support;
+  if (!support || support.state !== 'ready' || support.output === null) return null;
+  const { runId, n, name } = support.output;
+  return {
+    runId, detailRunId: support.runId, n, name, kind: name.toLowerCase().endsWith('.pptx') ? 'PPT' : 'DOC',
+    label: `Ouvrir ${name} dans l’application associée`,
+  };
+}
+
+/**
+ * Date montrée par la confirmation « Préparer » : le jour de la réunion, avec son heure quand la valeur envoyée en porte
+ * une (`AAAA-MM-JJ_HHMM`) : c'est ce qui distingue deux réunions le même jour.
+ */
+export function prepWhenOf(meeting: MeetingView): string {
+  const value = meeting.prep?.value;
+  const match = typeof value === 'string' ? /^(\d{4}-\d{2}-\d{2})_(\d{2})(\d{2})$/.exec(value) : null;
+  return match ? `${match[1]} à ${match[2]}:${match[3]}` : meeting.day;
+}

@@ -22,11 +22,12 @@ import type { ActionSummary, AgendaView, AttenteView, HealthError, InboxItem, Me
 import { decidePath } from '../decideModel.ts';
 import { localDayOf } from '../decideView.ts';
 import { useDecide } from '../decide.tsx';
+import { outputErrorText } from '../documentModel.ts';
 import { fixIsCommand, isUnreachable } from '../health.ts';
 import type { IssueView } from '../health.ts';
 import { useScreenError } from '../healthState.ts';
 import { DAY_MS, arrival, localDayKey, passages, useNow, usePersona } from '../homeData.ts';
-import { useActions, useAgenda, useAttentes, useHealth, useLinkState, useRuns, useSubjects, useTabVisible } from '../hooks.ts';
+import { useActions, useAgenda, useAttentes, useHealth, useLinkState, useRun, useRuns, useSubjects, useTabVisible } from '../hooks.ts';
 import { useInbox } from '../inbox.tsx';
 import { IZY_STATE_LABELS, IzyFigure } from '../izy/IzyFigure.tsx';
 import { Snowfall } from '../izy/Snowfall.tsx';
@@ -59,7 +60,9 @@ import {
   sinceDayLabel,
   sinceLabel,
   sortedAttentes,
+  prepWhenOf,
   stopsOf,
+  supportIconOf,
   wantsDayRefresh,
   watchIssues,
 } from '../todayModel.ts';
@@ -73,6 +76,7 @@ import { HomeMission } from './HomeMission.tsx';
 import { HomeSubjects } from './HomeSubjects.tsx';
 import { Panel, ZoneHeader } from './Hud.tsx';
 import { Link } from './Link.tsx';
+import { RunOutputs } from './OutputRow.tsx';
 import { StatusGlyph } from './StatusGlyph.tsx';
 import { ExternalIcon } from './SubjectIcons.tsx';
 import '../home.css';
@@ -121,7 +125,8 @@ function TdSlot({ kind, tone }: { kind: Shape | RunStatus; tone: string }) {
   );
 }
 
-const errMessage = (err: unknown): string => (err instanceof ApiError || err instanceof Error ? err.message : 'Erreur inattendue.');
+/** Texte d'une ouverture refusée : un code connu donne une phrase précise, jamais le texte reçu (il pourrait citer un chemin). */
+const openFailure = (err: unknown): string => outputErrorText(err instanceof ApiError ? err : { status: -1, code: null, reason: null });
 const dayOfIso = (iso: string): string => localDayOf(new Date(iso));
 
 /** « 08:02 », « hier à 17:00 », « le 2 déc. à 17:00 ». */
@@ -362,7 +367,7 @@ function SupportCell({ meeting, now, today, open, onPrepare }: { meeting: Meetin
           title={`Ouvrir ${output.name} dans l’application associée`}
           onClick={() => {
             setError(null);
-            openOutput(support.runId, output.n).catch((err: unknown) => setError(errMessage(err)));
+            openOutput(output.runId, output.n).catch((err: unknown) => setError(openFailure(err)));
           }}
         >
           <TdSlot kind={output.name.toLowerCase().endsWith('.pptx') ? 'PPT' : 'DOC'} tone="s" />
@@ -399,7 +404,7 @@ function PrepareConfirm({ meeting, action, onClose }: { meeting: MeetingView; ac
         <dt>Action</dt>
         <dd>{prep.label}</dd>
         <dt>Date</dt>
-        <dd>{meeting.day}</dd>
+        <dd>{prepWhenOf(meeting)}</dd>
         <dt>Modèle</dt>
         <dd>{model ? `${model.label} (${model.note ?? 'défaut'})` : 'défaut de l’action'}</dd>
       </dl>
@@ -416,7 +421,7 @@ function PrepareConfirm({ meeting, action, onClose }: { meeting: MeetingView; ac
           onClick={() => {
             setBusy(true);
             setError(null);
-            launchRun(prep.actionId, { [prep.param]: meeting.day })
+            launchRun(prep.actionId, { [prep.param]: prep.value })
               .then(() => onClose())
               .catch((err: unknown) => {
                 setBusy(false);
@@ -434,8 +439,34 @@ function PrepareConfirm({ meeting, action, onClose }: { meeting: MeetingView; ac
   );
 }
 
-function StopLine({ stop, now, today, open, onToggle, action }: { stop: Stop; now: number; today: string; open: boolean; onToggle: () => void; action: ActionSummary | null }) {
+/** Pièces d'une réunion préparée : le détail du dernier run, chargé à l'ouverture du dépliant seulement (composant monté ouvert). */
+function SupportPieces({ runId }: { runId: string }) {
+  const { data, error } = useRun(runId);
+  return (
+    <div className="td-pieces" id={`td-pieces-${runId}`}>
+      {data ? (
+        <RunOutputs run={data} />
+      ) : error ? (
+        <p className="td-err" role="alert">
+          Les pièces n’ont pas pu être lues.
+        </p>
+      ) : (
+        <p className="td-calm" role="status">
+          Lecture des pièces…
+        </p>
+      )}
+    </div>
+  );
+}
+
+function StopLine({
+  stop, now, today, open, onToggle, action, piecesOpen, onTogglePieces,
+}: {
+  stop: Stop; now: number; today: string; open: boolean; onToggle: () => void; action: ActionSummary | null; piecesOpen: boolean; onTogglePieces: () => void;
+}) {
   const { meeting, when } = stop;
+  const icon = supportIconOf(meeting);
+  const [iconError, setIconError] = useState<string | null>(null);
   const label = when === 'past' ? 'passée' : when === 'now' ? 'en cours' : null;
   return (
     <li className="td-stop" data-when={when}>
@@ -444,7 +475,23 @@ function StopLine({ stop, now, today, open, onToggle, action }: { stop: Stop; no
       </span>
       <span className="td-wp" aria-hidden="true" />
       <span className="td-what">
-        <span className="td-what__title">{meeting.title}</span>
+        <span className="td-what__head">
+          <span className="td-what__title">{meeting.title}</span>
+          {icon ? (
+            <button
+              type="button"
+              className="td-doc"
+              aria-label={icon.label}
+              title={icon.label}
+              onClick={() => {
+                setIconError(null);
+                openOutput(icon.runId, icon.n).catch((err: unknown) => setIconError(openFailure(err)));
+              }}
+            >
+              <TdSlot kind={icon.kind} tone="s" />
+            </button>
+          ) : null}
+        </span>
         <span className="td-what__meta">
           {label ? <span className="td-when">{label}</span> : null}
           <span>
@@ -457,12 +504,24 @@ function StopLine({ stop, now, today, open, onToggle, action }: { stop: Stop; no
               <span className="visually-hidden"> (nouvel onglet)</span>
             </a>
           ) : null}
+          {icon ? (
+            <button type="button" className="td-piecesbtn" aria-expanded={piecesOpen} aria-controls={`td-pieces-${icon.detailRunId}`} onClick={onTogglePieces}>
+              Pièces
+              <Chevron />
+            </button>
+          ) : null}
         </span>
+        {iconError ? (
+          <span className="td-err" role="alert">
+            {iconError}
+          </span>
+        ) : null}
       </span>
       <span className="td-sup">
         <SupportCell meeting={meeting} now={now} today={today} open={open} onPrepare={onToggle} />
       </span>
       {open && meeting.prep ? <PrepareConfirm meeting={meeting} action={action} onClose={onToggle} /> : null}
+      {piecesOpen && icon ? <SupportPieces runId={icon.detailRunId} /> : null}
     </li>
   );
 }
@@ -476,6 +535,7 @@ const Chevron = () => (
 
 function AgendaPanel({ agenda, now, today, actions }: { agenda: AgendaView | null; now: number; today: string; actions: ActionSummary[] }) {
   const [open, setOpen] = useState<string | null>(null);
+  const [pieces, setPieces] = useState<string | null>(null);
   if (!agenda || !agenda.available || !agendaShown(agenda, today)) return null;
   const stops = stopsOf(agenda.meetings, today, now);
   const mark = nowIndex(stops);
@@ -520,6 +580,8 @@ function AgendaPanel({ agenda, now, today, actions }: { agenda: AgendaView | nul
                 open={open === key}
                 onToggle={() => setOpen((current) => (current === key ? null : key))}
                 action={stop.meeting.prep ? actionOf(stop.meeting.prep.actionId) : null}
+                piecesOpen={pieces === key}
+                onTogglePieces={() => setPieces((current) => (current === key ? null : key))}
               />
             );
             return index === mark ? [nowLine, line] : [line];
