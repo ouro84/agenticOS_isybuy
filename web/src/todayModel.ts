@@ -408,3 +408,13 @@ export function supportIconOf(meeting: MeetingView): SupportIcon | null {
     label: `Ouvrir ${name} dans l’application associée`,
   };
 }
+
+/**
+ * Date montrée par la confirmation « Préparer » : le jour de la réunion, avec son heure quand la valeur envoyée en porte
+ * une (`AAAA-MM-JJ_HHMM`) : c'est ce qui distingue deux réunions le même jour.
+ */
+export function prepWhenOf(meeting: MeetingView): string {
+  const value = meeting.prep?.value;
+  const match = typeof value === 'string' ? /^(\d{4}-\d{2}-\d{2})_(\d{2})(\d{2})$/.exec(value) : null;
+  return match ? `${match[1]} à ${match[2]}:${match[3]}` : meeting.day;
+}

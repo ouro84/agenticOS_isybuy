@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import type { MeetingView } from '../web/src/api.ts';
-import { supportIconOf } from '../web/src/todayModel.ts';
+import { prepWhenOf, supportIconOf } from '../web/src/todayModel.ts';
 
 type Support = NonNullable<NonNullable<MeetingView['prep']>['support']>;
 const meeting = (support: Support | null): MeetingView => ({
@@ -52,6 +52,20 @@ describe('supportIconOf', () => {
   });
 });
 
+describe('prepWhenOf : la date de la confirmation « Préparer »', () => {
+  const withValue = (value: string): MeetingView => ({ ...meeting(null), prep: { ...meeting(null).prep!, value } });
+  it('jour + heure envoyés : « AAAA-MM-JJ à HH:MM »', () => {
+    assert.equal(prepWhenOf(withValue('2026-12-14_1000')), '2026-12-14 à 10:00');
+    assert.equal(prepWhenOf(withValue('2026-12-14_0905')), '2026-12-14 à 09:05');
+  });
+  it('jour seul envoyé : le jour de la réunion, comme avant', () => {
+    assert.equal(prepWhenOf(withValue('2026-12-14')), '2026-12-14');
+  });
+  it('sans préparation : le jour de la réunion', () => {
+    assert.equal(prepWhenOf({ ...meeting(null), prep: null }), '2026-12-14');
+  });
+});
+
 describe('câblage de l’agenda (lu dans la source)', () => {
   const source = readFileSync(join(import.meta.dirname, '..', 'web', 'src', 'components', 'TodayView.tsx'), 'utf8').replace(/\r\n/g, '\n');
 
@@ -68,7 +82,11 @@ describe('câblage de l’agenda (lu dans la source)', () => {
 
   it('une erreur d’ouverture passe par outputErrorText : jamais le texte reçu, donc jamais un chemin', () => {
     assert.match(source, /outputErrorText\(/);
-    assert.doesNotMatch(source, /openOutput\([^)]*\)\.catch\(\(err: unknown\) => setError\(errMessage\(err\)\)\)/);
+    assert.doesNotMatch(source, /\b(?:err|error)\.message\b/, 'aucun texte d’erreur brut à l’écran');
+  });
+
+  it('la confirmation « Préparer » montre la date envoyée, heure comprise', () => {
+    assert.match(source, /<dd>\{prepWhenOf\(meeting\)\}<\/dd>/);
   });
 
   it('le détail du run ne se charge qu’à l’ouverture du dépliant : useRun est dans un composant monté ouvert seulement', () => {

@@ -60,6 +60,7 @@ import {
   sinceDayLabel,
   sinceLabel,
   sortedAttentes,
+  prepWhenOf,
   stopsOf,
   supportIconOf,
   wantsDayRefresh,
@@ -403,7 +404,7 @@ function PrepareConfirm({ meeting, action, onClose }: { meeting: MeetingView; ac
         <dt>Action</dt>
         <dd>{prep.label}</dd>
         <dt>Date</dt>
-        <dd>{meeting.day}</dd>
+        <dd>{prepWhenOf(meeting)}</dd>
         <dt>Modèle</dt>
         <dd>{model ? `${model.label} (${model.note ?? 'défaut'})` : 'défaut de l’action'}</dd>
       </dl>
