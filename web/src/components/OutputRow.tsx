@@ -280,7 +280,7 @@ export function RunOutputs({ run }: { run: RunDetail }) {
             <div className="docs-group__head docs-group__head--run">
               <h3 className="docs-group__title" id={`docs-group-${group.runId}`}>{group.own ? 'Ce run' : group.label}</h3>
               {group.own ? null : (
-                <Link to={runPath(group.runId)} className="docs-group__link">
+                <Link to={runPath(group.runId)} className="docs-group__link" aria-describedby={`docs-group-${group.runId}`}>
                   Ouvrir ce run
                 </Link>
               )}
