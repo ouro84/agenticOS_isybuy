@@ -3,11 +3,12 @@
 // (ADR-0054) vaut le jour de la réunion. Lecture seule : rien n'est écrit, aucune valeur de l'agenda ne passe à une ligne
 // de commande (« Préparer » passe par POST /api/runs, qui revalide tout).
 
+import { paramPatternRegExp } from '../registry/schema.ts';
 import type { Action, Registry } from '../registry/schema.ts';
 import { AGENDA_FILE, MAX_AGENDA_BLOCK_BYTES, parseAgendaFile } from '../runs/agenda.ts';
 import type { Agenda, Meeting } from '../runs/agenda.ts';
 import { isFinal } from '../runs/status.ts';
-import { echeanceOf, isBrouillonPending, isBrouillonRun, localDay } from './decide.ts';
+import { echeanceOf, echeanceTimeOf, isBrouillonPending, isBrouillonRun, localDay } from './decide.ts';
 import { ProvidedFeed } from './feed.ts';
 import type { FeedOptions, FeedState } from './feed.ts';
 import type { IndexedRun, RunIndex } from './index.ts';
@@ -23,8 +24,13 @@ export type Support =
 export interface MeetingPrep {
   actionId: string;
   label: string;
-  /** Paramètre d'échéance de l'action (`echeance`), qui reçoit le jour de la réunion. */
+  /** Paramètre d'échéance de l'action (`echeance`), qui reçoit le jour de la réunion, ou son jour + heure. */
   param: string;
+  /**
+   * Valeur que « Préparer » envoie dans `param` : `AAAA-MM-JJ_HHMM` du début local de la réunion quand le motif du
+   * paramètre l'accepte (#250, ADR-0071), sinon le jour `AAAA-MM-JJ`.
+   */
+  value: string;
   /** L'action se lance avec ce seul paramètre (aucun autre requis sans défaut) : « Préparer » est proposé. */
   launchable: boolean;
   support: Support | null;
@@ -57,6 +63,14 @@ export interface AgendaOptions extends Omit<FeedOptions<Agenda>, 'role' | 'file'
   index: Pick<RunIndex, 'list'> & Partial<Pick<RunIndex, 'get' | 'ingest' | 'childrenOf' | 'rootOf'>>;
   /** Jour local d'un instant (AAAA-MM-JJ) ; injectable (tests, fuseau). */
   dayOf?: (ms: number) => string;
+  /** Heure locale d'un instant (HHMM) ; injectable (tests, fuseau). */
+  timeOf?: (ms: number) => string;
+}
+
+/** Heure locale du poste, HHMM. */
+function localTime(ms: number): string {
+  const date = new Date(ms);
+  return `${String(date.getHours()).padStart(2, '0')}${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
 const DAY_MS = 86_400_000;
@@ -86,16 +100,27 @@ export function supportOutput(outputs: unknown): { n: number; name: string } | n
   return { n, name: name.slice(0, 200) };
 }
 
+/** Le motif d'un paramètre accepte la valeur entière ; un motif illisible n'accepte rien (le chargeur l'a déjà refusé). */
+function acceptsValue(pattern: string, value: string): boolean {
+  try {
+    return paramPatternRegExp(pattern).test(value);
+  } catch {
+    return false;
+  }
+}
+
 export class AgendaService {
   private readonly feed: ProvidedFeed<Agenda>;
   private readonly options: AgendaOptions;
   private readonly now: () => number;
   private readonly dayOf: (ms: number) => string;
+  private readonly timeOf: (ms: number) => string;
 
   constructor(options: AgendaOptions) {
     this.options = options;
     this.now = options.now ?? Date.now;
     this.dayOf = options.dayOf ?? ((ms) => localDay(new Date(ms)));
+    this.timeOf = options.timeOf ?? localTime;
     this.feed = new ProvidedFeed<Agenda>({
       ...options, role: 'agenda', file: AGENDA_FILE, maxBytes: MAX_AGENDA_FILE_BYTES, parse: parseAgendaFile, label: 'agenda',
     });
@@ -120,22 +145,31 @@ export class AgendaService {
       // de la veille à J+7 : le jour d'une réunion devient l'échéance d'une préparation, il reste proche.
       if (!agenda!.days.includes(day) || !inWindow(day, today)) continue;
       const { actionId, ...rest } = meeting;
-      meetings.push({ ...rest, day, prep: actionId === null ? null : this.prepOf(actions, runs, actionId, day) });
+      meetings.push({ ...rest, day, prep: actionId === null ? null : this.prepOf(actions, runs, actionId, day, this.timeOf(Date.parse(meeting.start))) });
     }
     return {
       available: true, ...current.state, truncated: agenda?.truncated ?? false, days: agenda?.days ?? [], today, meetings,
     };
   }
 
-  /** Préparation d'une réunion : action du registre courant qui déclare `echeance`, et état de son dernier run pour ce jour. */
-  private prepOf(actions: readonly Action[], runs: readonly IndexedRun[], actionId: string, day: string): MeetingPrep | null {
+  /**
+   * Préparation d'une réunion : action du registre courant qui déclare `echeance`, et état de son dernier run pour ce jour
+   * (et, quand l'échéance du run porte une heure, pour cette heure : deux réunions le même jour ont chacune leur support).
+   */
+  private prepOf(actions: readonly Action[], runs: readonly IndexedRun[], actionId: string, day: string, time: string): MeetingPrep | null {
     const action = actions.find((candidate) => candidate.id === actionId);
     if (!action || action.runner === 'cloud-trigger' || typeof action.echeance !== 'string' || action.echeance === '') return null;
     const param = action.echeance;
     const launchable = action.params.every((entry) => entry.name === param || !entry.required || entry.default !== undefined);
-    const mine = runs.filter((entry) => entry.meta.actionId === actionId && echeanceOf(action, entry.meta.params) === day);
+    const mine = runs.filter((entry) => {
+      if (entry.meta.actionId !== actionId || echeanceOf(action, entry.meta.params) !== day) return false;
+      const runTime = echeanceTimeOf(action, entry.meta.params);
+      return runTime === null || runTime === time;
+    });
     const last = [...mine].sort((a, b) => createdOf(b) - createdOf(a) || (a.folder < b.folder ? 1 : -1))[0];
-    return { actionId, label: action.label, param, launchable, support: last ? this.supportOf(last) : null };
+    const declared = action.params.find((entry) => entry.name === param);
+    const value = declared?.pattern !== undefined && acceptsValue(declared.pattern, `${day}_${time}`) ? `${day}_${time}` : day;
+    return { actionId, label: action.label, param, value, launchable, support: last ? this.supportOf(last) : null };
   }
 
   private supportOf(entry: IndexedRun): Support {

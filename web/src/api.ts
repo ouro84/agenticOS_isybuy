@@ -1040,7 +1040,7 @@ export interface MeetingView {
   url: string | null;
   /** Jour local de la réunion, AAAA-MM-JJ (calculé par le serveur). */
   day: string;
-  prep: { actionId: string; label: string; param: string; launchable: boolean; support: MeetingSupport | null } | null;
+  prep: { actionId: string; label: string; param: string; value: string; launchable: boolean; support: MeetingSupport | null } | null;
 }
 
 export type AgendaView =

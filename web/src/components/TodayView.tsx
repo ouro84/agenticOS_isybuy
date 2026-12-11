@@ -416,7 +416,7 @@ function PrepareConfirm({ meeting, action, onClose }: { meeting: MeetingView; ac
           onClick={() => {
             setBusy(true);
             setError(null);
-            launchRun(prep.actionId, { [prep.param]: meeting.day })
+            launchRun(prep.actionId, { [prep.param]: prep.value })
               .then(() => onClose())
               .catch((err: unknown) => {
                 setBusy(false);
